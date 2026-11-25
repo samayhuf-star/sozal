@@ -1,0 +1,206 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { entitlementsFor } from "@/lib/entitlements";
+import { rollUsagePeriod } from "@/lib/limits";
+import { publishPost, schedulePostJob } from "@/lib/publishing";
+import { replaceDateKeepTime, zonedInputToUtc } from "@/lib/time";
+
+async function editorContext() {
+  const user = await requireUser();
+  const { current } = await resolveWorkspace(user.id);
+  if (!current) return { error: "Create a brand first." as const };
+  if (!hasRole(current.role, "EDITOR")) return { error: "You have view-only access to this brand." as const };
+  return { user, current };
+}
+
+export async function savePost(input: {
+  postId?: string;
+  title?: string;
+  caption: string;
+  timezone: string;
+  scheduledLocal?: string;
+  intent: "draft" | "schedule" | "now";
+  accountIds: string[];
+  overrides: { accountId: string; caption: string }[];
+  mediaIds: string[];
+}) {
+  const context = await editorContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const { user, current } = context;
+  const workspace = current.workspace;
+  const entitlements = entitlementsFor(workspace.billingAccount);
+
+  const caption = input.caption.trim();
+  const title = input.title?.trim() || null;
+  if (caption.length === 0 && input.intent !== "draft") return { ok: false as const, error: "Write a caption before publishing." };
+  if (caption.length > 10000) return { ok: false as const, error: "Caption is too long." };
+  if (input.accountIds.length === 0 && input.intent !== "draft") {
+    return { ok: false as const, error: "Select at least one account." };
+  }
+
+  const accounts = await prisma.socialAccount.findMany({
+    where: { id: { in: input.accountIds }, workspaceId: workspace.id, health: { not: "DISCONNECTED" } },
+  });
+  if (accounts.length !== input.accountIds.length && input.intent !== "draft") {
+    return { ok: false as const, error: "One of the selected accounts is not connected." };
+  }
+
+  const media = await prisma.mediaAsset.findMany({
+    where: { id: { in: input.mediaIds }, workspaceId: workspace.id, status: "ready" },
+  });
+  if (media.length !== input.mediaIds.length) return { ok: false as const, error: "One of the files is still uploading." };
+  const videos = media.filter((item) => item.kind === "VIDEO");
+  const images = media.filter((item) => item.kind === "IMAGE");
+  if (videos.length > 1) return { ok: false as const, error: "A post can include one video." };
+  if (videos.length && images.length) return { ok: false as const, error: "Use images or a video, not both." };
+
+  if (input.intent !== "draft" && !entitlements.active) {
+    return { ok: false as const, error: "Your trial has ended. Choose a plan to publish." };
+  }
+
+  let scheduledAt: Date | null = null;
+  if (input.intent === "now") scheduledAt = new Date();
+  if (input.intent === "schedule") {
+    if (!input.scheduledLocal) return { ok: false as const, error: "Pick a date and time." };
+    scheduledAt = zonedInputToUtc(input.scheduledLocal, input.timezone || workspace.timezone);
+    if (Number.isNaN(scheduledAt.getTime())) return { ok: false as const, error: "That date is not valid." };
+    if (scheduledAt.getTime() < Date.now() + 30_000) {
+      return { ok: false as const, error: "Schedule at least a minute ahead, or use Post now." };
+    }
+  }
+  if (input.intent === "draft" && input.scheduledLocal) {
+    scheduledAt = zonedInputToUtc(input.scheduledLocal, input.timezone || workspace.timezone);
+  }
+
+  const existing = input.postId
+    ? await prisma.post.findFirst({ where: { id: input.postId, workspaceId: workspace.id } })
+    : null;
+  if (input.postId && !existing) return { ok: false as const, error: "That post is no longer here." };
+  if (existing && (existing.status === "PUBLISHED" || existing.status === "PUBLISHING")) {
+    return { ok: false as const, error: "This post has already been sent." };
+  }
+
+  if (input.intent !== "draft" && !existing?.countedAt) {
+    const usage = await rollUsagePeriod(workspace.id, workspace.timezone);
+    if (usage && usage.postsThisPeriod >= entitlements.monthlyPosts) {
+      return { ok: false as const, error: `This brand has used its ${entitlements.monthlyPosts} posts for the month.` };
+    }
+  }
+
+  const status = input.intent === "draft" ? "DRAFT" : "SCHEDULED";
+  const post = existing
+    ? await prisma.post.update({
+        where: { id: existing.id },
+        data: {
+          title,
+          caption,
+          timezone: input.timezone || workspace.timezone,
+          scheduledAt,
+          status,
+          failureReason: null,
+          authorId: user.id,
+        },
+      })
+    : await prisma.post.create({
+        data: {
+          workspaceId: workspace.id,
+          authorId: user.id,
+          title,
+          caption,
+          timezone: input.timezone || workspace.timezone,
+          scheduledAt,
+          status,
+        },
+      });
+
+  await prisma.postTarget.deleteMany({ where: { postId: post.id } });
+  if (input.accountIds.length) {
+    await prisma.postTarget.createMany({
+      data: input.accountIds.map((accountId) => ({
+        postId: post.id,
+        socialAccountId: accountId,
+        captionOverride: input.overrides.find((item) => item.accountId === accountId)?.caption?.trim() || null,
+        status: status === "DRAFT" ? "PENDING" : "SCHEDULED",
+      })),
+    });
+  }
+  await prisma.postMedia.deleteMany({ where: { postId: post.id } });
+  if (media.length) {
+    await prisma.postMedia.createMany({
+      data: input.mediaIds.map((mediaAssetId, sortOrder) => ({ postId: post.id, mediaAssetId, sortOrder })),
+    });
+  }
+
+  if (input.intent !== "draft" && !existing?.countedAt) {
+    await prisma.post.update({ where: { id: post.id }, data: { countedAt: new Date() } });
+    await prisma.workspace.update({ where: { id: workspace.id }, data: { postsThisPeriod: { increment: 1 } } });
+  }
+
+  if (status === "SCHEDULED" && scheduledAt) {
+    await schedulePostJob(post.id, scheduledAt);
+    if (input.intent === "now") await publishPost(post.id);
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/calendar");
+  redirect(`/dashboard/posts/${post.id}`);
+}
+
+export async function reschedulePost(postId: string, day: string) {
+  const context = await editorContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false as const, error: "That day is not valid." };
+  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  if (!post) return { ok: false as const, error: "Post not found." };
+  if (post.status === "PUBLISHED" || post.status === "PUBLISHING") {
+    return { ok: false as const, error: "Published posts stay on the day they went out." };
+  }
+  const scheduledAt = replaceDateKeepTime(post.scheduledAt, day, post.timezone);
+  const nextStatus = post.status === "FAILED" ? "SCHEDULED" : post.status;
+  await prisma.post.update({
+    where: { id: post.id },
+    data: { scheduledAt, status: nextStatus, failureReason: nextStatus === "SCHEDULED" ? null : post.failureReason },
+  });
+  if (nextStatus === "SCHEDULED") await schedulePostJob(post.id, scheduledAt);
+  revalidatePath("/dashboard/calendar");
+  return { ok: true as const };
+}
+
+export async function retryPost(postId: string) {
+  const context = await editorContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  if (!post) return { ok: false as const, error: "Post not found." };
+  if (post.status !== "FAILED" && post.status !== "PARTIAL") {
+    return { ok: false as const, error: "Only a failed post can be retried." };
+  }
+  const when = new Date();
+  await prisma.post.update({
+    where: { id: post.id },
+    data: { status: "SCHEDULED", scheduledAt: when, failureReason: null },
+  });
+  await prisma.postTarget.updateMany({
+    where: { postId: post.id, status: "FAILED" },
+    data: { status: "SCHEDULED", failureReason: null },
+  });
+  await schedulePostJob(post.id, when);
+  await publishPost(post.id);
+  revalidatePath(`/dashboard/posts/${post.id}`);
+  revalidatePath("/dashboard/calendar");
+  return { ok: true as const };
+}
+
+export async function deleteDraft(postId: string) {
+  const context = await editorContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  if (!post || post.status !== "DRAFT") return { ok: false as const, error: "Only drafts can be deleted." };
+  await prisma.post.delete({ where: { id: post.id } });
+  revalidatePath("/dashboard/calendar");
+  redirect("/dashboard/calendar");
+}

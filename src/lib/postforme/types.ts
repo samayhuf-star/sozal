@@ -1,0 +1,48 @@
+export interface RemoteAccount {
+  id: string;
+  platform: string;
+  displayName: string;
+  username: string;
+  avatarUrl?: string | null;
+  externalId?: string | null;
+  status?: string | null;
+}
+
+export interface RemoteResult {
+  accountId?: string | null;
+  status: "success" | "failed" | "pending";
+  error?: string | null;
+  platformUrl?: string | null;
+  metrics?: {
+    likes?: number | null;
+    comments?: number | null;
+    views?: number | null;
+    shares?: number | null;
+  } | null;
+}
+
+export interface CreateRemotePostInput {
+  postId: string;
+  caption: string;
+  title?: string | null;
+  scheduledAt: string;
+  accountIds: string[];
+  mediaUrls: string[];
+  captionOverrides: { accountId: string; caption: string }[];
+}
+
+export interface CreatedRemotePost {
+  id: string;
+  results: RemoteResult[];
+}
+
+export interface PostForMeAdapter {
+  mode: "mock" | "live";
+  createAuthUrl(input: { platform: string; externalId: string }): Promise<{ url: string }>;
+  listAccounts(): Promise<RemoteAccount[]>;
+  getAccount(id: string): Promise<RemoteAccount | null>;
+  updateExternalId(id: string, externalId: string): Promise<void>;
+  disconnectAccount(id: string): Promise<void>;
+  createPost(input: CreateRemotePostInput): Promise<CreatedRemotePost>;
+  getFeedMetrics(accountId: string): Promise<RemoteResult[]>;
+}

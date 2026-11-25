@@ -1,0 +1,82 @@
+"use client";
+
+import { useState } from "react";
+
+import { openBillingPortal, startCheckout } from "@/actions/billing";
+import { cueMascot } from "@/lib/mascot";
+import { Button } from "@/components/ui/button";
+import { PLAN_LIST, formatMoney, type CurrencyCode, type IntervalId, type PlanId } from "@/lib/pricing";
+
+export function BillingPanel({
+  canBill,
+  stripeReady,
+  planName,
+  status,
+  notice,
+}: {
+  canBill: boolean;
+  stripeReady: boolean;
+  planName: string;
+  status: string;
+  notice?: string;
+}) {
+  const [currency, setCurrency] = useState<CurrencyCode>("usd");
+  const [interval, setInterval] = useState<IntervalId>("month");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PlanId | null>(null);
+
+  async function checkout(planId: PlanId) {
+    setPending(planId);
+    setError(null);
+    const result = await startCheckout(planId, currency, interval);
+    if (result && !result.ok) {
+      setError(result.error);
+      setPending(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Current plan: {planName} · {status.toLowerCase().replaceAll("_", " ")}. The subscription belongs to the brand owner and covers every workspace that plan includes.</p>
+      </div>
+      {notice ? <p className="rounded-xl bg-muted px-4 py-3 text-sm">{notice}</p> : null}
+      {!stripeReady ? (
+        <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm">Card checkout is not open on this workspace yet. The prices below are the real plan prices.</p>
+      ) : null}
+      <div className="flex flex-wrap gap-2 text-sm">
+        <button type="button" className={`rounded-lg px-3 py-1.5 ${currency === "usd" ? "bg-primary text-primary-foreground" : "border border-border"}`} onClick={() => setCurrency("usd")}>USD</button>
+        <button type="button" className={`rounded-lg px-3 py-1.5 ${currency === "inr" ? "bg-primary text-primary-foreground" : "border border-border"}`} onClick={() => setCurrency("inr")}>INR</button>
+        <button type="button" className={`rounded-lg px-3 py-1.5 ${interval === "month" ? "bg-primary text-primary-foreground" : "border border-border"}`} onClick={() => setInterval("month")}>Monthly</button>
+        <button type="button" className={`rounded-lg px-3 py-1.5 ${interval === "year" ? "bg-primary text-primary-foreground" : "border border-border"}`} onClick={() => setInterval("year")}>Yearly</button>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {PLAN_LIST.map((plan) => {
+          const price = plan.prices[currency][interval];
+          return (
+            <article key={plan.id} onMouseEnter={() => cueMascot("excited", 1600)} className="lift rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+              <h2 className="text-lg font-semibold">{plan.name}</h2>
+              <p className="mt-2 text-3xl font-semibold">{formatMoney(price.amountCents, currency)}<span className="text-sm font-normal text-muted-foreground">/{interval === "year" ? "yr" : "mo"}</span></p>
+              <p className="mt-2 text-sm text-muted-foreground">{plan.workspaces} workspaces · {plan.accountsPerWorkspace} accounts · {plan.monthlyPosts} posts/mo</p>
+              {canBill ? (
+                <Button className="mt-4" variant="outline" disabled={pending !== null} onClick={() => checkout(plan.id)}>
+                  {pending === plan.id ? "Opening Checkout…" : "Choose"}
+                </Button>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {canBill && stripeReady ? (
+        <form action={async () => {
+          const result = await openBillingPortal();
+          if (result && !result.ok) setError(result.error);
+        }}>
+          <Button type="submit" variant="outline">Manage billing</Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}

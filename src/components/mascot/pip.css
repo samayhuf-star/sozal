@@ -1,0 +1,111 @@
+.pip .eye-happy,
+.pip .eye-sleep,
+.pip .eye-wide,
+.pip .mouth-laugh,
+.pip .mouth-sad,
+.pip .mouth-o,
+.pip .tears,
+.pip .zzz,
+.pip .sparks {
+  visibility: hidden;
+}
+
+.pip[data-mood="happy"] .eye-open,
+.pip[data-mood="happy"] .mouth-smile,
+.pip[data-mood="excited"] .eye-open,
+.pip[data-mood="excited"] .mouth-smile,
+.pip[data-mood="sleepy"] .eye-open,
+.pip[data-mood="sleepy"] .mouth-smile,
+.pip[data-mood="surprised"] .eye-open,
+.pip[data-mood="surprised"] .mouth-smile,
+.pip[data-mood="sad"] .mouth-smile {
+  visibility: hidden;
+}
+
+.pip[data-mood="happy"] .eye-happy,
+.pip[data-mood="happy"] .mouth-laugh,
+.pip[data-mood="excited"] .eye-happy,
+.pip[data-mood="excited"] .mouth-laugh,
+.pip[data-mood="excited"] .sparks,
+.pip[data-mood="sleepy"] .eye-sleep,
+.pip[data-mood="sleepy"] .zzz,
+.pip[data-mood="surprised"] .eye-wide,
+.pip[data-mood="surprised"] .mouth-o,
+.pip[data-mood="sad"] .mouth-sad,
+.pip[data-mood="sad"] .tears {
+  visibility: visible;
+}
+
+.pip-tail,
+.pip-head,
+.pip-legs,
+.sparks,
+.zzz,
+.tears {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pip[data-mood="roam"] .pip-legs {
+    animation: pip-bob 0.38s ease-in-out infinite;
+  }
+  .pip[data-mood="roam"] .pip-tail,
+  .pip[data-mood="happy"] .pip-tail {
+    animation: pip-wag 0.7s ease-in-out infinite;
+  }
+  .pip[data-mood="happy"] {
+    animation: pip-laugh 0.42s ease-in-out infinite;
+  }
+  .pip[data-mood="excited"] {
+    animation: pip-hop 0.38s ease-in-out infinite;
+  }
+  .pip[data-mood="excited"] .pip-tail {
+    animation: pip-wag 0.2s linear infinite;
+  }
+  .pip[data-mood="excited"] .sparks {
+    animation: pip-spin 1.4s linear infinite;
+  }
+  .pip[data-mood="sleepy"] {
+    animation: pip-breathe 2.6s ease-in-out infinite;
+  }
+  .pip[data-mood="sleepy"] .zzz {
+    animation: pip-float 1.8s ease-in-out infinite;
+  }
+  .pip[data-mood="sad"] .tears {
+    animation: pip-tear 1.1s linear infinite;
+  }
+  .pip[data-mood="surprised"] .pip-head {
+    animation: pip-jump 0.45s ease;
+  }
+}
+
+@keyframes pip-bob {
+  50% { transform: translateY(-2px); }
+}
+@keyframes pip-wag {
+  50% { transform: rotate(14deg); }
+}
+@keyframes pip-laugh {
+  50% { transform: rotate(-3deg) translateY(-1px); }
+}
+@keyframes pip-hop {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes pip-breathe {
+  50% { transform: scale(1.03); }
+}
+@keyframes pip-float {
+  50% { transform: translateY(-4px); opacity: 0.55; }
+}
+@keyframes pip-tear {
+  0% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(8px); opacity: 0; }
+}
+@keyframes pip-jump {
+  40% { transform: translateY(-6px) scale(1.04); }
+}
+@keyframes pip-spin {
+  to { transform: rotate(18deg); }
+}

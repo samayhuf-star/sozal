@@ -1,0 +1,391 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum PlanTier {
+  TRIAL
+  INDIVIDUAL
+  AGENCY
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  NONE
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+enum SocialPlatform {
+  INSTAGRAM
+  FACEBOOK
+  TIKTOK
+  LINKEDIN
+  X
+  YOUTUBE
+  THREADS
+  PINTEREST
+  BLUESKY
+}
+
+enum AccountHealth {
+  HEALTHY
+  EXPIRING
+  RECONNECT
+  DISCONNECTED
+  ERROR
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  PARTIAL
+}
+
+enum TargetStatus {
+  PENDING
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+}
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+}
+
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  name        String?
+  suspendedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  sessions    Session[]
+  memberships WorkspaceMember[]
+  billing     BillingAccount?
+  invitesSent WorkspaceInvite[] @relation("InviteSender")
+  auditLogs   AuditLog[]
+  posts       Post[]
+  media       MediaAsset[]
+}
+
+model OtpChallenge {
+  id         String    @id @default(cuid())
+  email      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email, createdAt])
+}
+
+model RateLimitBucket {
+  key         String   @id
+  count       Int      @default(0)
+  windowStart DateTime
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model BillingAccount {
+  id                   String             @id @default(cuid())
+  ownerUserId          String             @unique
+  owner                User               @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  stripePriceId        String?
+  plan                 PlanTier           @default(TRIAL)
+  status               SubscriptionStatus @default(TRIALING)
+  interval             BillingInterval    @default(MONTH)
+  currency             String             @default("usd")
+  amountCents          Int                @default(0)
+  trialEndsAt          DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  workspaces           Workspace[]
+}
+
+model Workspace {
+  id                  String         @id @default(cuid())
+  name                String
+  slug                String         @unique
+  timezone            String         @default("Asia/Kolkata")
+  billingAccountId    String
+  billingAccount      BillingAccount @relation(fields: [billingAccountId], references: [id], onDelete: Cascade)
+  postformeExternalId String         @unique
+  usagePeriodStart    DateTime       @default(now())
+  postsThisPeriod     Int            @default(0)
+  videoBytes          BigInt         @default(0)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  members  WorkspaceMember[]
+  invites  WorkspaceInvite[]
+  accounts SocialAccount[]
+  posts    Post[]
+  media    MediaAsset[]
+  apiKeys  ApiKey[]
+  webhooks CustomerWebhook[]
+  credits  CreditLedger[]
+
+  @@index([billingAccountId])
+}
+
+model WorkspaceMember {
+  id          String     @id @default(cuid())
+  workspaceId String
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        MemberRole
+  createdAt   DateTime   @default(now())
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model WorkspaceInvite {
+  id          String     @id @default(cuid())
+  workspaceId String
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email       String
+  role        MemberRole
+  tokenHash   String     @unique
+  invitedById String?
+  invitedBy   User?      @relation("InviteSender", fields: [invitedById], references: [id])
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@index([workspaceId])
+  @@index([email])
+}
+
+model SocialAccount {
+  id                 String         @id @default(cuid())
+  workspaceId        String
+  workspace          Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  platform           SocialPlatform
+  postformeAccountId String?
+  displayName        String
+  username           String
+  avatarUrl          String?
+  health             AccountHealth  @default(HEALTHY)
+  healthDetail       String?
+  connectedAt        DateTime       @default(now())
+  disconnectedAt     DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  targets            PostTarget[]
+
+  @@index([workspaceId])
+  @@index([postformeAccountId])
+}
+
+model MediaAsset {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploadedById String?
+  uploadedBy   User?     @relation(fields: [uploadedById], references: [id])
+  kind         MediaKind
+  filename     String
+  contentType  String
+  sizeBytes    Int
+  storageKey   String
+  publicUrl    String?
+  status       String    @default("pending")
+  createdAt    DateTime  @default(now())
+  posts        PostMedia[]
+
+  @@index([workspaceId])
+}
+
+model Post {
+  id              String     @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  authorId        String?
+  author          User?      @relation(fields: [authorId], references: [id])
+  title           String?
+  caption         String     @default("")
+  status          PostStatus @default(DRAFT)
+  timezone        String
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  countedAt       DateTime?
+  postformePostId String?
+  jobId           String?
+  failureReason   String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  targets         PostTarget[]
+  media           PostMedia[]
+
+  @@index([workspaceId, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([postformePostId])
+}
+
+model PostTarget {
+  id              String        @id @default(cuid())
+  postId          String
+  post            Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccountId String
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  captionOverride String?
+  status          TargetStatus  @default(PENDING)
+  failureReason   String?
+  platformUrl     String?
+  likes           Int?
+  comments        Int?
+  views           Int?
+  shares          Int?
+  metricsSyncedAt DateTime?
+
+  @@unique([postId, socialAccountId])
+  @@index([socialAccountId])
+}
+
+model PostMedia {
+  id           String     @id @default(cuid())
+  postId       String
+  post         Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mediaAssetId String
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  sortOrder    Int        @default(0)
+
+  @@unique([postId, mediaAssetId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
+
+model InboundEvent {
+  id        String   @id
+  source    String
+  createdAt DateTime @default(now())
+}
+
+/// Future: public REST API keys. Not exposed in the MVP.
+model ApiKey {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  prefix      String
+  hashedKey   String
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([prefix])
+}
+
+/// Future: customer outbound webhooks, HMAC signed. Not exposed in the MVP.
+model CustomerWebhook {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  url         String
+  secret      String
+  events      String[]
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId])
+}
+
+/// Future: AI planner credits and referral credits.
+model CreditLedger {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  amount      Int
+  reason      String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId])
+}
+
+/// Future: refer-a-friend.
+model ReferralCode {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  code      String   @unique
+  createdAt DateTime @default(now())
+}
+
+/// Future: bulk Excel/CSV upload.
+model ImportJob {
+  id          String   @id @default(cuid())
+  workspaceId String
+  filename    String
+  status      String   @default("pending")
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId])
+}
+
+/// Future: email sequences.
+model EmailSequenceEnrollment {
+  id        String   @id @default(cuid())
+  userId    String
+  sequence  String
+  step      Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}

@@ -1,0 +1,44 @@
+"use client";
+
+import { useState } from "react";
+
+import { createWorkspace } from "@/actions/workspace";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { TIMEZONES } from "@/lib/time";
+
+export function CreateWorkspace() {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(formData: FormData) {
+    setPending(true);
+    const result = await createWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""));
+    setPending(false);
+    if (!result.ok) setError(result.error);
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6">
+      <h1 className="text-3xl font-semibold tracking-tight">Name the brand</h1>
+      <p className="mt-2 text-sm text-muted-foreground">A workspace is one brand. Your first one starts a 7-day trial.</p>
+      <form action={onSubmit} className="mt-8 space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="name">Brand name</Label>
+          <Input id="name" name="name" required placeholder="Northwind Studio" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="timezone">Timezone</Label>
+          <select id="timezone" name="timezone" className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" defaultValue="Asia/Kolkata">
+            {TIMEZONES.map((zone) => (
+              <option key={zone} value={zone}>{zone}</option>
+            ))}
+          </select>
+        </div>
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <Button type="submit" disabled={pending}>{pending ? "Creating…" : "Create brand"}</Button>
+      </form>
+    </main>
+  );
+}

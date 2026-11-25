@@ -1,0 +1,244 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+
+import { savePost } from "@/actions/posts";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { platformById } from "@/lib/platforms";
+import { TIMEZONES } from "@/lib/time";
+
+export interface ComposerAccount {
+  id: string;
+  platform: string;
+  username: string;
+  displayName: string;
+}
+
+export interface ComposerMedia {
+  id: string;
+  url: string;
+  kind: "IMAGE" | "VIDEO";
+  filename: string;
+}
+
+export function Composer({
+  post,
+  accounts,
+  timezone,
+}: {
+  post?: {
+    id: string;
+    title: string | null;
+    caption: string;
+    timezone: string;
+    scheduledLocal: string | null;
+    accountIds: string[];
+    overrides: { accountId: string; caption: string }[];
+    media: ComposerMedia[];
+  };
+  accounts: ComposerAccount[];
+  timezone: string;
+}) {
+  const router = useRouter();
+  const [selected, setSelected] = useState<string[]>(post?.accountIds ?? []);
+  const [caption, setCaption] = useState(post?.caption ?? "");
+  const [title, setTitle] = useState(post?.title ?? "");
+  const [zone, setZone] = useState(post?.timezone ?? timezone);
+  const [when, setWhen] = useState(post?.scheduledLocal ?? "");
+  const [overrides, setOverrides] = useState<Record<string, string>>(
+    Object.fromEntries((post?.overrides ?? []).map((item) => [item.accountId, item.caption])),
+  );
+  const [media, setMedia] = useState<ComposerMedia[]>(post?.media ?? []);
+  const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  const limits = useMemo(() => {
+    return selected
+      .map((id) => accounts.find((account) => account.id === id))
+      .filter((account): account is ComposerAccount => Boolean(account))
+      .map((account) => ({ ...account, limit: platformById(account.platform)?.captionLimit ?? 5000, label: platformById(account.platform)?.label ?? account.platform }));
+  }, [selected, accounts]);
+
+  const youtube = limits.some((account) => account.platform === "YOUTUBE");
+
+  async function uploadFiles(files: FileList | null) {
+    if (!files?.length) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const next = [...media];
+      for (const file of Array.from(files)) {
+        const presign = await fetch("/api/media/presign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: file.name, contentType: file.type, size: file.size }),
+        });
+        const created = (await presign.json()) as { assetId?: string; uploadUrl?: string; error?: string };
+        if (!presign.ok || !created.assetId || !created.uploadUrl) throw new Error(created.error ?? "Upload failed.");
+        const put = await fetch(created.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+        if (!put.ok) throw new Error("The file did not upload.");
+        const complete = await fetch("/api/media/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assetId: created.assetId }),
+        });
+        const done = (await complete.json()) as { url?: string; error?: string };
+        if (!complete.ok || !done.url) throw new Error(done.error ?? "Could not finish the upload.");
+        next.push({
+          id: created.assetId,
+          url: done.url,
+          kind: file.type.startsWith("video/") ? "VIDEO" : "IMAGE",
+          filename: file.name,
+        });
+      }
+      const videos = next.filter((item) => item.kind === "VIDEO");
+      const images = next.filter((item) => item.kind === "IMAGE");
+      setMedia(videos.length ? videos.slice(-1) : images);
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function submit(intent: "draft" | "schedule" | "now") {
+    setError(null);
+    startTransition(async () => {
+      const result = await savePost({
+        postId: post?.id,
+        title,
+        caption,
+        timezone: zone,
+        scheduledLocal: when,
+        intent,
+        accountIds: selected,
+        overrides: Object.entries(overrides)
+          .filter(([, value]) => value.trim())
+          .map(([accountId, value]) => ({ accountId, caption: value })),
+        mediaIds: media.map((item) => item.id),
+      });
+      if (result && !result.ok) setError(result.error ?? "Could not save the post.");
+      else router.refresh();
+    });
+  }
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{post ? "Edit post" : "New post"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">One caption, many accounts. Override a network only when it needs different words.</p>
+        </div>
+        {accounts.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">Connect an account before you can publish. You can still save a draft.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {accounts.map((account) => {
+              const on = selected.includes(account.id);
+              const platform = platformById(account.platform);
+              return (
+                <button
+                  key={account.id}
+                  type="button"
+                  onClick={() => setSelected((current) => (on ? current.filter((id) => id !== account.id) : [...current, account.id]))}
+                  className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}
+                >
+                  {platform?.label} · @{account.username}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {youtube ? (
+          <div className="space-y-2">
+            <Label htmlFor="title">YouTube title</Label>
+            <Input id="title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} />
+          </div>
+        ) : null}
+        <div className="space-y-2">
+          <Label htmlFor="caption">Caption</Label>
+          <Textarea id="caption" rows={8} value={caption} onChange={(event) => setCaption(event.target.value)} />
+          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+            {limits.map((account) => (
+              <span key={account.id} className={caption.length > account.limit ? "text-destructive" : ""}>
+                {account.label} {caption.length}/{account.limit}
+              </span>
+            ))}
+          </div>
+        </div>
+        {limits.length > 0 ? (
+          <div className="space-y-3">
+            <p className="text-sm font-medium">Caption overrides</p>
+            {limits.map((account) => (
+              <div key={account.id} className="space-y-1">
+                <Label htmlFor={`override-${account.id}`}>{account.label}</Label>
+                <Textarea
+                  id={`override-${account.id}`}
+                  rows={3}
+                  placeholder="Leave blank to use the main caption"
+                  value={overrides[account.id] ?? ""}
+                  onChange={(event) => setOverrides((current) => ({ ...current, [account.id]: event.target.value }))}
+                />
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div className="space-y-3">
+          <Label htmlFor="media">Images or one video</Label>
+          <Input id="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" multiple onChange={(event) => uploadFiles(event.target.files)} />
+          {uploading ? <p className="text-sm text-muted-foreground">Uploading…</p> : null}
+          {media.length > 1 ? <p className="text-sm text-muted-foreground">Carousel · {media.length} images</p> : null}
+          <div className="flex flex-wrap gap-3">
+            {media.map((item) => (
+              <div key={item.id} className="w-28">
+                {item.kind === "IMAGE" ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={item.url} alt="" className="h-20 w-28 rounded-lg object-cover ring-1 ring-foreground/10" />
+                ) : (
+                  <div className="grid h-20 w-28 place-items-center rounded-lg bg-muted text-xs">Video</div>
+                )}
+                <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => setMedia((current) => current.filter((file) => file.id !== item.id))}>
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="when">Schedule</Label>
+            <Input id="when" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="zone">Timezone</Label>
+            <select id="zone" className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" value={zone} onChange={(event) => setZone(event.target.value)}>
+              {TIMEZONES.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" disabled={pending || uploading} onClick={() => submit("draft")}>Save draft</Button>
+          <Button type="button" variant="outline" disabled={pending || uploading} onClick={() => submit("schedule")}>Schedule</Button>
+          <Button type="button" disabled={pending || uploading} onClick={() => submit("now")}>Post now</Button>
+        </div>
+      </div>
+      <aside className="h-fit rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+        <p className="text-xs text-muted-foreground">Preview</p>
+        <p className="mt-3 whitespace-pre-wrap text-sm">{caption || "The caption shows up here."}</p>
+        {media[0]?.kind === "IMAGE" ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={media[0].url} alt="" className="mt-4 aspect-square w-full rounded-lg object-cover" />
+        ) : null}
+        {media.length > 1 ? <p className="mt-2 text-xs text-muted-foreground">{media.length} images in the carousel</p> : null}
+      </aside>
+    </div>
+  );
+}

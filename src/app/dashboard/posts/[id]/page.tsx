@@ -1,0 +1,85 @@
+import Link from "next/link";
+
+import { retryPost } from "@/actions/posts";
+import { MascotCue } from "@/components/mascot-cue";
+import { StatusPill } from "@/components/status-pill";
+import { Button } from "@/components/ui/button";
+import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { platformById } from "@/lib/platforms";
+import { formatInZone } from "@/lib/time";
+import { notFound } from "next/navigation";
+
+export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser();
+  const { current } = await resolveWorkspace(user.id);
+  if (!current) return null;
+  const { id } = await params;
+  const post = await prisma.post.findFirst({
+    where: { id, workspaceId: current.workspaceId },
+    include: {
+      targets: { include: { socialAccount: true } },
+      media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+    },
+  });
+  if (!post) notFound();
+  const editable = post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED";
+  const canEdit = hasRole(current.role, "EDITOR");
+
+  return (
+    <div className="space-y-6">
+      {post.status === "PUBLISHED" ? <MascotCue mood="happy" /> : null}
+      {post.status === "FAILED" || post.status === "PARTIAL" ? <MascotCue mood="sad" /> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <StatusPill status={post.status} />
+          <h1 className="mt-3 text-2xl font-semibold tracking-tight">{post.title || post.caption.slice(0, 80) || "Untitled"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {post.scheduledAt ? formatInZone(post.scheduledAt, post.timezone) : "No schedule"} · {post.timezone}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {editable && canEdit ? (
+            <Button asChild variant="outline">
+              <Link href={`/dashboard/compose/${post.id}`}>Edit</Link>
+            </Button>
+          ) : null}
+          {(post.status === "FAILED" || post.status === "PARTIAL") && canEdit ? (
+            <form action={async () => { "use server"; await retryPost(post.id); }}>
+              <Button type="submit">Retry</Button>
+            </form>
+          ) : null}
+        </div>
+      </div>
+      {post.failureReason ? <p className="rounded-xl bg-rose-500/10 px-4 py-3 text-sm">{post.failureReason}</p> : null}
+      <p className="whitespace-pre-wrap text-sm">{post.caption}</p>
+      <div className="flex flex-wrap gap-3">
+        {post.media.map((item) =>
+          item.mediaAsset.kind === "IMAGE" ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={item.id} src={item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`} alt="" className="h-32 w-32 rounded-lg object-cover" />
+          ) : (
+            <div key={item.id} className="grid h-32 w-32 place-items-center rounded-lg bg-muted text-xs">Video</div>
+          ),
+        )}
+      </div>
+      <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+        {post.targets.map((target) => (
+          <li key={target.id} className="space-y-1 px-4 py-3 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span>{platformById(target.socialAccount.platform)?.label} @{target.socialAccount.username}</span>
+              <StatusPill status={target.status} />
+            </div>
+            {target.captionOverride ? <p className="text-muted-foreground">On this account: {target.captionOverride}</p> : null}
+            {target.failureReason ? <p className="text-rose-700 dark:text-rose-300">{target.failureReason}</p> : null}
+            {target.status === "PUBLISHED" ? (
+              <p className="text-muted-foreground">
+                {target.views ?? "–"} views · {target.likes ?? "–"} likes · {target.comments ?? "–"} comments · {target.shares ?? "–"} shares
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
