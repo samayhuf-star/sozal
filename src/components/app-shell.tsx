@@ -47,8 +47,15 @@ export function AppShell({
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
+  const tabs = [
+    { href: "/dashboard", label: "Queue", icon: Inbox },
+    { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
+    { href: "/dashboard/compose", label: "New", icon: Bookmark },
+    { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
+  ];
+
   return (
-    <div className="min-h-screen bg-background md:grid md:grid-cols-[232px_1fr]">
+    <div className="min-h-screen overflow-x-clip bg-background md:grid md:grid-cols-[232px_1fr]">
       <aside className="hidden border-r border-border md:flex md:flex-col">
         <NavBody pathname={pathname} user={user} memberships={memberships} workspace={workspace} demo={demo} />
       </aside>
@@ -60,7 +67,7 @@ export function AppShell({
           </button>
         </div>
         {open ? (
-          <div className="fixed inset-0 z-40 flex flex-col bg-background md:hidden">
+          <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background md:hidden">
             <div className="flex items-center justify-between px-4 py-3">
               <BrandMark href="/dashboard" />
               <button type="button" aria-label="Close navigation" onClick={() => setOpen(false)} className="grid size-9 place-items-center">
@@ -70,9 +77,24 @@ export function AppShell({
             <NavBody pathname={pathname} user={user} memberships={memberships} workspace={workspace} demo={demo} onNavigate={() => setOpen(false)} />
           </div>
         ) : null}
-        <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
+        <div className="mx-auto w-full max-w-5xl px-4 pt-2 pb-24 sm:px-8 sm:py-8 md:pb-8">
           <PageEnter>{children}</PageEnter>
         </div>
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] md:hidden">
+          {tabs.map((tab) => {
+            const active = tab.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(tab.href);
+            return (
+              <Link key={tab.href} href={tab.href} className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium ${active ? "text-foreground" : "text-muted-foreground"}`}>
+                <tab.icon className="size-4" strokeWidth={1.75} />
+                {tab.label}
+              </Link>
+            );
+          })}
+          <button type="button" onClick={() => setOpen(true)} className="flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium text-muted-foreground">
+            <Menu className="size-4" strokeWidth={1.75} />
+            More
+          </button>
+        </nav>
       </div>
     </div>
   );

@@ -128,8 +128,8 @@ export function Composer({
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="space-y-6">
+    <div className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0 space-y-4 md:space-y-6">
         <div>
           <h1 className="text-[28px] font-normal tracking-[-0.02em]">{post ? "Edit post" : "New post"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">One caption, many accounts. Change the words for one network only when you need to.</p>
@@ -146,7 +146,7 @@ export function Composer({
                   key={account.id}
                   type="button"
                   onClick={() => setSelected((current) => (on ? current.filter((id) => id !== account.id) : [...current, account.id]))}
-                  className={`rounded-full px-3 py-1.5 text-sm ${on ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground"}`}
+                  className={`max-w-full rounded-full px-3 py-1.5 text-left text-sm break-words ${on ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground"}`}
                 >
                   {platform?.label} · @{account.username}
                 </button>
@@ -162,7 +162,7 @@ export function Composer({
         ) : null}
         <div className="space-y-2">
           <Label htmlFor="caption">Caption</Label>
-          <Textarea id="caption" rows={8} value={caption} onChange={(event) => setCaption(event.target.value)} />
+          <Textarea id="caption" rows={4} className="min-h-20" value={caption} onChange={(event) => setCaption(event.target.value)} />
           <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
             {limits.map((account) => (
               <span key={account.id} className={caption.length > account.limit ? "text-destructive" : ""}>
@@ -190,7 +190,7 @@ export function Composer({
         ) : null}
         <div className="space-y-3">
           <Label htmlFor="media">Images or one video</Label>
-          <Input id="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" multiple onChange={(event) => uploadFiles(event.target.files)} />
+          <Input id="media" className="max-w-full overflow-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" multiple onChange={(event) => uploadFiles(event.target.files)} />
           {uploading ? <p className="text-sm text-muted-foreground">Uploading…</p> : null}
           {media.length > 1 ? <p className="text-sm text-muted-foreground">Carousel · {media.length} images</p> : null}
           <div className="flex flex-wrap gap-3">
@@ -209,14 +209,14 @@ export function Composer({
             ))}
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="when">Schedule</Label>
-            <Input id="when" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} />
+            <Input id="when" className="max-w-full min-w-0" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} />
           </div>
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="zone">Timezone</Label>
-            <select id="zone" className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" value={zone} onChange={(event) => setZone(event.target.value)}>
+            <select id="zone" className="h-11 w-full max-w-full rounded-full border border-input bg-background px-4 text-sm" value={zone} onChange={(event) => setZone(event.target.value)}>
               {TIMEZONES.map((item) => (
                 <option key={item} value={item}>{item}</option>
               ))}

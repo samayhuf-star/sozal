@@ -127,12 +127,14 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    overflow-x: clip;
+  }
   body {
     @apply bg-background text-foreground;
     font-weight: 400;
-  }
-  html {
-    @apply font-sans;
+    overflow-x: clip;
   }
   h1, h2 {
     font-weight: 400;

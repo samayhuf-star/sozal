@@ -58,18 +58,18 @@ export function CalendarBoard({ view, days }: { view: "month" | "week" | "list";
         {posts.length === 0 ? <p className="p-8 text-sm text-muted-foreground">Nothing in this range.</p> : null}
         {posts.map((post) => (
           <Link key={post.id} href={`/dashboard/posts/${post.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
-            <span>
+            <span className="min-w-0">
               <span className="text-muted-foreground">{post.day} · {post.time}</span>
-              <span className="mt-1 block font-medium">{post.title}</span>
+              <span className="mt-1 block truncate font-medium">{post.title}</span>
             </span>
-            <StatusPill status={post.status} />
+            <StatusPill status={post.status} className="shrink-0" />
           </Link>
         ))}
       </div>
     );
   }
 
-  const gridClass = "grid gap-2 md:grid-cols-7";
+  const gridClass = "grid grid-cols-7 gap-1 md:gap-2";
   if (!dragEnabled) {
     return (
       <div className={gridClass}>
@@ -93,8 +93,8 @@ export function CalendarBoard({ view, days }: { view: "month" | "week" | "list";
 
 function StaticDay({ day, muted }: { day: CalendarDay; muted: boolean }) {
   return (
-    <div className={`min-h-28 rounded-2xl bg-secondary/50 p-2 ${muted ? "opacity-40" : ""}`}>
-      <p className="text-xs text-muted-foreground">{day.label}</p>
+    <div className={`min-h-16 min-w-0 rounded-xl bg-secondary/50 p-1 md:min-h-28 md:rounded-2xl md:p-2 ${muted ? "opacity-40" : ""}`}>
+      <p className="truncate text-[10px] text-muted-foreground md:text-xs">{day.label}</p>
       <div className="mt-2 space-y-1">
         {day.posts.map((post) => (
           <ChipLink key={post.id} post={post} />
@@ -107,8 +107,8 @@ function StaticDay({ day, muted }: { day: CalendarDay; muted: boolean }) {
 function DayCell({ day, muted }: { day: CalendarDay; muted: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: `day:${day.key}` });
   return (
-    <div ref={setNodeRef} className={`min-h-28 rounded-2xl bg-secondary/50 p-2 ${muted ? "opacity-40" : ""} ${isOver ? "shadow-[0_0_0_1px_var(--foreground)]" : ""}`}>
-      <p className="text-xs text-muted-foreground">{day.label}</p>
+    <div ref={setNodeRef} className={`min-h-16 min-w-0 overflow-hidden rounded-xl bg-secondary/50 p-1 md:min-h-28 md:rounded-2xl md:p-2 ${muted ? "opacity-40" : ""} ${isOver ? "shadow-[0_0_0_1px_var(--foreground)]" : ""}`}>
+      <p className="truncate text-[10px] text-muted-foreground md:text-xs">{day.label}</p>
       <div className="mt-2 space-y-1">
         {day.posts.map((post) => (
           <DraggableChip key={post.id} post={post} />
@@ -138,7 +138,7 @@ function DraggableChip({ post }: { post: CalendarChip }) {
           event.stopPropagation();
         }
       }}
-      className={`block rounded-xl px-2 py-1 text-xs ${chipTone(post.status)} ${isDragging ? "opacity-70" : ""}`}
+      className={`block overflow-hidden rounded-lg px-1.5 py-1 text-[10px] md:rounded-xl md:px-2 md:text-xs ${chipTone(post.status)} ${isDragging ? "opacity-70" : ""}`}
       {...listeners}
       {...attributes}
     >
@@ -150,7 +150,7 @@ function DraggableChip({ post }: { post: CalendarChip }) {
 
 function ChipLink({ post }: { post: CalendarChip }) {
   return (
-    <Link href={`/dashboard/posts/${post.id}`} className={`block rounded-xl px-2 py-1 text-xs ${chipTone(post.status)}`}>
+    <Link href={`/dashboard/posts/${post.id}`} className={`block overflow-hidden rounded-lg px-1.5 py-1 text-[10px] md:rounded-xl md:px-2 md:text-xs ${chipTone(post.status)}`}>
       <span className="text-muted-foreground">{post.time}</span>
       <span className="mt-0.5 block truncate font-medium">{post.title}</span>
     </Link>

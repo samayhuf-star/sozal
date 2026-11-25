@@ -68,8 +68,8 @@ export default function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <SiteHeader />
       <main>
-        <section className="px-6 pt-24 pb-8 text-center sm:pt-28">
-          <h1 className="mx-auto max-w-[720px] text-[40px] leading-[1.25] font-normal tracking-[-0.03em] text-balance sm:text-5xl sm:leading-[60px]">
+        <section className="px-4 pt-14 pb-16 text-center sm:px-6 sm:pt-28 sm:pb-20">
+          <h1 className="mx-auto max-w-[720px] text-[34px] leading-[1.2] font-normal tracking-[-0.03em] text-balance sm:text-5xl sm:leading-[60px]">
             {APP_TAGLINE}
           </h1>
           <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-muted-foreground">
@@ -85,12 +85,12 @@ export default function HomePage() {
         </section>
 
         <section id="features" className="bg-secondary">
-          <div className="mx-auto max-w-[1400px] px-6 py-24 sm:py-28">
-            <h2 className="text-center text-[28px] leading-snug font-normal tracking-[-0.02em]">
+          <div className="mx-auto max-w-[1400px] px-4 py-16 sm:px-6 md:py-28">
+            <h2 className="text-center text-2xl leading-snug font-normal tracking-[-0.02em] sm:text-[28px]">
               One calendar.
               <span className="mt-1 block text-muted-foreground">Every brand you run.</span>
             </h2>
-            <ul className="mx-auto mt-14 grid max-w-5xl gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="mx-auto mt-10 grid max-w-5xl gap-x-12 gap-y-8 sm:mt-14 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3">
               {features.map((feature) => (
                 <li key={feature.title}>
                   <feature.icon className="size-4 text-foreground" aria-hidden="true" />
@@ -103,8 +103,8 @@ export default function HomePage() {
         </section>
 
         <section id="pricing">
-          <div className="mx-auto max-w-[1400px] px-6 py-24 text-center sm:py-28">
-            <h2 className="text-[28px] font-normal tracking-[-0.02em] sm:text-4xl">
+          <div className="mx-auto max-w-[1400px] px-4 py-16 text-center sm:px-6 md:py-28">
+            <h2 className="text-2xl font-normal tracking-[-0.02em] sm:text-[28px] md:text-4xl">
               A fair price
               <span className="mt-1 block text-muted-foreground">Not per person. Not per account.</span>
             </h2>
@@ -115,9 +115,9 @@ export default function HomePage() {
         </section>
 
         <section id="faq" className="bg-secondary">
-          <div className="mx-auto grid max-w-[1400px] gap-12 px-6 py-24 sm:py-28 lg:grid-cols-[0.8fr_1.2fr]">
+          <div className="mx-auto grid max-w-[1400px] gap-10 px-4 py-16 sm:px-6 md:py-28 lg:grid-cols-[0.8fr_1.2fr]">
             <div>
-              <h2 className="text-[28px] font-normal tracking-[-0.02em]">
+              <h2 className="text-2xl font-normal tracking-[-0.02em] sm:text-[28px]">
                 Questions
                 <span className="mt-1 block text-muted-foreground">Before you start.</span>
               </h2>
@@ -131,10 +131,10 @@ export default function HomePage() {
             <div className="space-y-2">
               {faqs.map((item) => (
                 <details key={item.q} className="group rounded-2xl px-2 py-3 open:bg-background open:px-5 open:py-4">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-medium">
-                    {item.q}
-                    <span className="text-muted-foreground group-open:hidden">+</span>
-                    <span className="hidden text-muted-foreground group-open:inline">×</span>
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left text-[15px] font-medium">
+                    <span className="min-w-0">{item.q}</span>
+                    <span className="shrink-0 text-muted-foreground group-open:hidden">+</span>
+                    <span className="hidden shrink-0 text-muted-foreground group-open:inline">×</span>
                   </summary>
                   <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">{item.a}</p>
                 </details>
@@ -143,8 +143,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="px-6 py-24 text-center">
-          <p className="text-[28px] font-normal tracking-[-0.02em] text-muted-foreground">
+        <section className="px-4 py-16 text-center sm:px-6 md:py-24">
+          <p className="text-2xl font-normal tracking-[-0.02em] text-muted-foreground sm:text-[28px]">
             Seven days free.
             <span className="mt-1 block text-foreground">Start the trial.</span>
           </p>

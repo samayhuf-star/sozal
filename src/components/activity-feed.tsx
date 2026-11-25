@@ -87,18 +87,14 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
                       <Star className="size-4" strokeWidth={1.75} />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <Link href={`/dashboard/posts/${card.id}`} className="block truncate text-[15px] font-medium">{card.title}</Link>
-                          <p className="mt-0.5 text-sm text-muted-foreground">{card.subline}</p>
-                        </div>
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <span className="rounded-full bg-secondary px-2.5 py-1 text-[13px]">{card.network}</span>
-                          <span>{card.time}</span>
-                        </div>
+                      <Link href={`/dashboard/posts/${card.id}`} className="block text-[15px] leading-snug font-medium">{card.title}</Link>
+                      <p className="mt-0.5 text-sm text-muted-foreground">{card.subline}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                        <span className="rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}</span>
+                        <span className="whitespace-nowrap">{card.time}</span>
                       </div>
                       {canEdit && card.kind !== "published" ? (
-                        <div className="mt-3 flex justify-end gap-2">
+                        <div className="mt-3 flex flex-wrap justify-end gap-2">
                           <button
                             type="button"
                             disabled={pending}

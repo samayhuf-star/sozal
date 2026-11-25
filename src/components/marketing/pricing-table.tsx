@@ -26,11 +26,11 @@ export function PricingTable() {
             <article
               key={plan.id}
               onMouseEnter={() => cueMascot("excited", 1600)}
-              className={`flex flex-col rounded-[20px] p-8 ${featured ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground"}`}
+              className={`flex flex-col rounded-[20px] p-6 sm:p-8 ${featured ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground"}`}
             >
               <h3 className="text-lg font-normal tracking-tight">{plan.name}</h3>
               <p className={`mt-1 text-sm ${featured ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{plan.description}</p>
-              <p className="mt-8 text-5xl font-normal tracking-[-0.03em]">
+              <p className="mt-8 text-4xl font-normal tracking-[-0.03em] sm:text-5xl">
                 {plan.id === "enterprise" ? <span className={`mr-2 text-base ${featured ? "text-primary-foreground/70" : "text-muted-foreground"}`}>From</span> : null}
                 {price.label}
               </p>

@@ -58,17 +58,17 @@ export function AccountManager({ accounts, demo, canManage }: { accounts: Accoun
       ) : (
         <ul className="space-y-3">
           {accounts.map((account) => (
-            <li key={account.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-background px-4 py-4 shadow-[0_0_0_1px_#1e1d1c0f]">
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-xl bg-[var(--peach)] text-xs font-medium">
+            <li key={account.id} className="flex flex-col gap-3 rounded-[18px] bg-background px-4 py-4 shadow-[0_0_0_1px_#1e1d1c0f] sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--peach)] text-xs font-medium">
                   {(platformById(account.platform)?.label ?? "So").slice(0, 2)}
                 </span>
-                <div>
-                  <p className="text-[15px] font-medium">@{account.username}</p>
-                  <p className="text-sm text-muted-foreground">{platformById(account.platform)?.label} · {account.displayName}</p>
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-medium">@{account.username}</p>
+                  <p className="truncate text-sm text-muted-foreground">{platformById(account.platform)?.label} · {account.displayName}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <StatusPill status={account.health} />
                 {canManage && account.health !== "HEALTHY" ? (
                   <Button size="sm" onClick={() => reconnectAccount(account.id).then(() => window.location.reload())}>Reconnect</Button>

@@ -80,7 +80,7 @@ export default async function CalendarPage({
           <h1 className="text-[28px] font-normal tracking-[-0.02em]">Calendar</h1>
           <p className="text-sm text-muted-foreground">{formatInZone(zonedStart(cursor, zone), zone, { hour: undefined, minute: undefined, month: "long", year: "numeric", day: undefined })}</p>
         </div>
-        <div className="flex flex-wrap gap-2 text-sm">
+        <div className="flex max-w-full flex-wrap gap-2 text-sm">
           <Link className="rounded-full bg-secondary px-3 py-1.5" href={query({ cursor: previous })}>Previous</Link>
           <Link className="rounded-full bg-primary px-3 py-1.5 text-primary-foreground" href={query({ cursor: today })}>Today</Link>
           <Link className="rounded-full bg-secondary px-3 py-1.5" href={query({ cursor: next })}>Next</Link>
@@ -93,16 +93,16 @@ export default async function CalendarPage({
           </span>
         </div>
       </div>
-      <form className="flex flex-wrap gap-2" action="/dashboard/calendar">
+      <form className="flex max-w-full flex-wrap gap-2" action="/dashboard/calendar">
         <input type="hidden" name="view" value={view} />
         <input type="hidden" name="cursor" value={cursor} />
-        <select name="account" defaultValue={params.account ?? ""} className="rounded-full border border-input bg-background px-3 py-2 text-sm">
+        <select name="account" defaultValue={params.account ?? ""} className="max-w-full min-w-0 rounded-full border border-input bg-background px-3 py-2 text-sm">
           <option value="">All accounts</option>
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>{platformById(account.platform)?.label} @{account.username}</option>
           ))}
         </select>
-        <select name="network" defaultValue={params.network ?? ""} className="rounded-full border border-input bg-background px-3 py-2 text-sm">
+        <select name="network" defaultValue={params.network ?? ""} className="max-w-full min-w-0 rounded-full border border-input bg-background px-3 py-2 text-sm">
           <option value="">All networks</option>
           {Array.from(new Set(accounts.map((account) => account.platform))).map((platform) => (
             <option key={platform} value={platform}>{platformById(platform)?.label}</option>

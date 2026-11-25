@@ -5,7 +5,7 @@ import { APP_NAME } from "@/lib/brand";
 export function SiteFooter() {
   return (
     <footer>
-      <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-16 sm:grid-cols-[1.2fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-[1400px] gap-10 px-4 py-14 sm:grid-cols-[1.2fr_1fr_1fr] sm:px-6">
         <p className="text-sm font-medium text-foreground">{APP_NAME}</p>
         <div>
           <p className="text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">Product</p>
@@ -24,7 +24,7 @@ export function SiteFooter() {
           </div>
         </div>
       </div>
-      <p className="mx-auto max-w-[1400px] px-6 pb-10 text-[11px] tracking-[0.06em] text-muted-foreground uppercase">One calendar for every brand</p>
+      <p className="mx-auto max-w-[1400px] px-4 pb-10 text-[11px] tracking-[0.06em] text-muted-foreground uppercase sm:px-6">One calendar for every brand</p>
     </footer>
   );
 }
