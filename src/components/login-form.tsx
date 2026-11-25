@@ -46,10 +46,10 @@ export function LoginForm({ nextPath, devHint }: { nextPath?: string; devHint: b
   }
 
   return (
-    <div className="w-full max-w-sm">
-      <p className="text-sm font-medium text-primary">{APP_NAME}</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">Sign in with email</h1>
-      <p className="mt-2 text-sm text-muted-foreground">We email a 6-digit code. It expires in 10 minutes. There is no password.</p>
+    <div className="w-full max-w-[420px]">
+      <p className="text-sm font-medium">{APP_NAME}</p>
+      <h1 className="mt-3 text-[32px] leading-tight font-normal tracking-[-0.03em]">Sign in with email</h1>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground">We email a 6-digit code. It expires in 10 minutes. There is no password.</p>
       {step === "email" ? (
         <form onSubmit={sendCode} className="mt-8 space-y-4">
           <div className="space-y-2">
@@ -57,7 +57,7 @@ export function LoginForm({ nextPath, devHint }: { nextPath?: string; devHint: b
             <Input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" className="w-full" disabled={pending}>{pending ? "Sending…" : "Email me a code"}</Button>
+          <Button type="submit" size="lg" className="w-full" disabled={pending}>{pending ? "Sending…" : "Send code"}</Button>
         </form>
       ) : (
         <form onSubmit={checkCode} className="mt-8 space-y-4">
@@ -76,7 +76,7 @@ export function LoginForm({ nextPath, devHint }: { nextPath?: string; devHint: b
           </div>
           {devHint ? <p className="text-sm text-muted-foreground">This preview does not send email. The sign-in code is written to the server log.</p> : null}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" className="w-full" disabled={pending}>{pending ? "Checking…" : "Continue"}</Button>
+          <Button type="submit" size="lg" className="w-full" disabled={pending}>{pending ? "Checking…" : "Continue"}</Button>
           <button type="button" className="text-sm text-muted-foreground underline" onClick={() => setStep("email")}>Use a different email</button>
         </form>
       )}

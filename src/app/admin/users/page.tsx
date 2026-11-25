@@ -17,7 +17,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Users</h1>
+      <h1 className="text-2xl font-normal tracking-[-0.03em]">Users</h1>
       <form className="flex max-w-md gap-2" action="/admin/users">
         <Input name="q" defaultValue={query} placeholder="Search email or name" />
         <Button type="submit" variant="outline">Search</Button>

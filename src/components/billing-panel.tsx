@@ -38,29 +38,33 @@ export function BillingPanel({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
+        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Billing</h1>
         <p className="mt-1 text-sm text-muted-foreground">Current plan: {planName} · {status.toLowerCase().replaceAll("_", " ")}. The subscription belongs to the brand owner and covers every workspace that plan includes.</p>
       </div>
       {notice ? <p className="rounded-xl bg-muted px-4 py-3 text-sm">{notice}</p> : null}
       {!stripeReady ? (
-        <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm">Card checkout is not open on this workspace yet. The prices below are the real plan prices.</p>
+        <p className="rounded-2xl bg-secondary px-4 py-3 text-sm text-muted-foreground">Card checkout is not open on this workspace yet. The prices below are the real plan prices.</p>
       ) : null}
       <div className="flex flex-wrap gap-2 text-sm">
-        <button type="button" className={`rounded-lg px-3 py-1.5 ${currency === "usd" ? "bg-primary text-primary-foreground" : "border border-border"}`} onClick={() => setCurrency("usd")}>USD</button>
-        <button type="button" className={`rounded-lg px-3 py-1.5 ${currency === "inr" ? "bg-primary text-primary-foreground" : "border border-border"}`} onClick={() => setCurrency("inr")}>INR</button>
-        <button type="button" className={`rounded-lg px-3 py-1.5 ${interval === "month" ? "bg-primary text-primary-foreground" : "border border-border"}`} onClick={() => setInterval("month")}>Monthly</button>
-        <button type="button" className={`rounded-lg px-3 py-1.5 ${interval === "year" ? "bg-primary text-primary-foreground" : "border border-border"}`} onClick={() => setInterval("year")}>Yearly</button>
+        <span className="inline-flex rounded-full bg-secondary p-1">
+          <button type="button" className={`rounded-full px-3 py-1.5 ${currency === "usd" ? "bg-background" : "text-muted-foreground"}`} onClick={() => setCurrency("usd")}>USD</button>
+          <button type="button" className={`rounded-full px-3 py-1.5 ${currency === "inr" ? "bg-background" : "text-muted-foreground"}`} onClick={() => setCurrency("inr")}>INR</button>
+        </span>
+        <span className="inline-flex rounded-full bg-secondary p-1">
+          <button type="button" className={`rounded-full px-3 py-1.5 ${interval === "month" ? "bg-background" : "text-muted-foreground"}`} onClick={() => setInterval("month")}>Monthly</button>
+          <button type="button" className={`rounded-full px-3 py-1.5 ${interval === "year" ? "bg-background" : "text-muted-foreground"}`} onClick={() => setInterval("year")}>Yearly</button>
+        </span>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         {PLAN_LIST.map((plan) => {
           const price = plan.prices[currency][interval];
           return (
-            <article key={plan.id} onMouseEnter={() => cueMascot("excited", 1600)} className="lift rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
-              <h2 className="text-lg font-semibold">{plan.name}</h2>
-              <p className="mt-2 text-3xl font-semibold">{formatMoney(price.amountCents, currency)}<span className="text-sm font-normal text-muted-foreground">/{interval === "year" ? "yr" : "mo"}</span></p>
-              <p className="mt-2 text-sm text-muted-foreground">{plan.workspaces} workspaces · {plan.accountsPerWorkspace} accounts · {plan.monthlyPosts} posts/mo</p>
+            <article key={plan.id} onMouseEnter={() => cueMascot("excited", 1600)} className={`rounded-[20px] p-6 ${plan.highlight ? "bg-primary text-primary-foreground" : "bg-secondary"}`}>
+              <h2 className="text-lg font-normal">{plan.name}</h2>
+              <p className="mt-2 text-3xl font-normal tracking-[-0.03em]">{formatMoney(price.amountCents, currency)}<span className={`text-sm font-normal ${plan.highlight ? "text-primary-foreground/70" : "text-muted-foreground"}`}>/{interval === "year" ? "yr" : "mo"}</span></p>
+              <p className={`mt-2 text-sm ${plan.highlight ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{plan.workspaces} workspaces · {plan.accountsPerWorkspace} accounts · {plan.monthlyPosts} posts/mo</p>
               {canBill ? (
-                <Button className="mt-4" variant="outline" disabled={pending !== null} onClick={() => checkout(plan.id)}>
+                <Button className="mt-4" variant={plan.highlight ? "secondary" : "default"} disabled={pending !== null} onClick={() => checkout(plan.id)}>
                   {pending === plan.id ? "Opening Checkout…" : "Choose"}
                 </Button>
               ) : null}

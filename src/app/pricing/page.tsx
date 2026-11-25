@@ -16,7 +16,7 @@ export default function PricingPage() {
     <div className="flex min-h-full flex-col">
       <SiteHeader />
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-16">
-        <h1 className="text-4xl font-semibold tracking-tight">Pricing</h1>
+        <h1 className="text-4xl font-normal tracking-[-0.03em]">Pricing</h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
           One subscription covers the workspaces in the plan. Accounts inside a workspace are not an extra line item, up to ten per brand.
         </p>

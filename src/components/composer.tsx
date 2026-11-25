@@ -131,8 +131,8 @@ export function Composer({
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{post ? "Edit post" : "New post"}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">One caption, many accounts. Override a network only when it needs different words.</p>
+          <h1 className="text-[28px] font-normal tracking-[-0.02em]">{post ? "Edit post" : "New post"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">One caption, many accounts. Change the words for one network only when you need to.</p>
         </div>
         {accounts.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">Connect an account before you can publish. You can still save a draft.</p>
@@ -146,7 +146,7 @@ export function Composer({
                   key={account.id}
                   type="button"
                   onClick={() => setSelected((current) => (on ? current.filter((id) => id !== account.id) : [...current, account.id]))}
-                  className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}
+                  className={`rounded-full px-3 py-1.5 text-sm ${on ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground"}`}
                 >
                   {platform?.label} · @{account.username}
                 </button>
@@ -225,12 +225,12 @@ export function Composer({
         </div>
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" disabled={pending || uploading} onClick={() => submit("draft")}>Save draft</Button>
-          <Button type="button" variant="outline" disabled={pending || uploading} onClick={() => submit("schedule")}>Schedule</Button>
-          <Button type="button" disabled={pending || uploading} onClick={() => submit("now")}>Post now</Button>
+          <Button type="button" variant="secondary" disabled={pending || uploading} onClick={() => submit("draft")}>Save draft</Button>
+          <Button type="button" disabled={pending || uploading} onClick={() => submit("schedule")}>Schedule</Button>
+          <Button type="button" variant="outline" disabled={pending || uploading} onClick={() => submit("now")}>Publish</Button>
         </div>
       </div>
-      <aside className="h-fit rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+      <aside className="h-fit rounded-[24px] bg-secondary p-5">
         <p className="text-xs text-muted-foreground">Preview</p>
         <p className="mt-3 whitespace-pre-wrap text-sm">{caption || "The caption shows up here."}</p>
         {media[0]?.kind === "IMAGE" ? (

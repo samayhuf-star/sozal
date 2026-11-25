@@ -1,102 +1,63 @@
-import Link from "next/link";
-
-import { StatusPill } from "@/components/status-pill";
-import { Button } from "@/components/ui/button";
-import { requireUser, resolveWorkspace } from "@/lib/auth";
-import { entitlementsFor } from "@/lib/entitlements";
-import { formatStorage } from "@/lib/pricing";
+import { ActivityFeed, type FeedCard } from "@/components/activity-feed";
+import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { formatInZone } from "@/lib/time";
+import { platformById } from "@/lib/platforms";
+import { dayKey, formatInZone } from "@/lib/time";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ network?: string }> }) {
   const user = await requireUser();
   const { current } = await resolveWorkspace(user.id);
   if (!current) return null;
   const workspace = current.workspace;
-  const entitlements = entitlementsFor(workspace.billingAccount);
-  const [accounts, upcoming, failed, published] = await Promise.all([
-    prisma.socialAccount.count({ where: { workspaceId: workspace.id, health: { not: "DISCONNECTED" } } }),
-    prisma.post.findMany({
-      where: { workspaceId: workspace.id, status: { in: ["SCHEDULED", "DRAFT"] } },
-      orderBy: { scheduledAt: "asc" },
-      take: 5,
-      include: { targets: { include: { socialAccount: true } } },
-    }),
-    prisma.post.count({ where: { workspaceId: workspace.id, status: { in: ["FAILED", "PARTIAL"] } } }),
-    prisma.post.count({ where: { workspaceId: workspace.id, status: "PUBLISHED" } }),
-  ]);
-  const videoBytes = Number(workspace.videoBytes);
+  const params = await searchParams;
+  const posts = await prisma.post.findMany({
+    where: { workspaceId: workspace.id, status: { not: "PUBLISHING" } },
+    orderBy: { updatedAt: "desc" },
+    take: 40,
+    include: { targets: { include: { socialAccount: true } } },
+  });
 
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{workspace.name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {entitlements.planName}
-            {entitlements.trial && entitlements.trialEndsAt ? ` · trial ends ${formatInZone(entitlements.trialEndsAt, workspace.timezone, { hour: undefined, minute: undefined })}` : ""}
-            {!entitlements.active ? " · trial ended" : ""}
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/dashboard/compose">Compose</Link>
-        </Button>
-      </div>
-      {!entitlements.active ? (
-        <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm">The trial has ended. Choose a plan to schedule again.</p>
-      ) : null}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Connected accounts" value={`${accounts}/${entitlements.accountsPerWorkspace}`} />
-        <Stat label="Posts this month" value={`${workspace.postsThisPeriod}/${entitlements.monthlyPosts}`} />
-        <Stat label="Published" value={String(published)} />
-        <Stat label="Needs attention" value={String(failed)} />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
-          <p className="text-sm text-muted-foreground">Video storage</p>
-          <p className="mt-2 text-sm">{formatStorage(videoBytes)} of {formatStorage(entitlements.videoStorageBytes)}</p>
-          <div className="mt-3 h-2 rounded-full bg-muted">
-            <div className="h-2 rounded-full bg-primary" style={{ width: `${Math.min(100, (videoBytes / entitlements.videoStorageBytes) * 100)}%` }} />
-          </div>
-        </div>
-        <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
-          <p className="text-sm text-muted-foreground">Monthly posts</p>
-          <div className="mt-3 h-2 rounded-full bg-muted">
-            <div className="h-2 rounded-full bg-primary" style={{ width: `${Math.min(100, (workspace.postsThisPeriod / entitlements.monthlyPosts) * 100)}%` }} />
-          </div>
-        </div>
-      </div>
-      <section>
-        <h2 className="text-lg font-semibold">Coming up</h2>
-        {upcoming.length === 0 ? (
-          <p className="mt-3 rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">No drafts or scheduled posts. Compose the first one.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
-            {upcoming.map((post) => (
-              <li key={post.id}>
-                <Link href={`/dashboard/posts/${post.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/40">
-                  <span>
-                    <span className="font-medium">{post.caption.slice(0, 80) || "Untitled draft"}</span>
-                    <span className="mt-1 block text-muted-foreground">
-                      {post.scheduledAt ? formatInZone(post.scheduledAt, post.timezone) : "No time yet"}
-                    </span>
-                  </span>
-                  <StatusPill status={post.status} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
+  const today = dayKey(new Date(), workspace.timezone);
+  const cards: FeedCard[] = posts
+    .filter((post) => post.status !== "DRAFT" || post.scheduledAt)
+    .map((post) => {
+      const when = post.publishedAt ?? post.scheduledAt ?? post.updatedAt;
+      const day = dayKey(when, workspace.timezone);
+      const network = platformById(post.targets[0]?.socialAccount.platform ?? "")?.label ?? "Sozal";
+      const title = (post.title || post.caption || "Untitled").replace(/\s+/g, " ").slice(0, 88);
+      const failed = post.status === "FAILED" || post.status === "PARTIAL";
+      const published = post.status === "PUBLISHED";
+      return {
+        id: post.id,
+        title,
+        subline: failed
+          ? (post.failureReason || "The network rejected this one.").replace(/\s*Retry from the post page\.?/i, "")
+          : published
+            ? "Published"
+            : post.status === "DRAFT"
+              ? "Waiting for approval"
+              : `Scheduled for ${formatInZone(post.scheduledAt ?? when, workspace.timezone)}`,
+        network,
+        time: relative(when),
+        day: day === today ? "Today" : formatInZone(when, workspace.timezone, { hour: undefined, minute: undefined, month: "short", day: "numeric" }),
+        kind: failed ? "failed" : published ? "published" : "pending",
+      };
+    });
+
+  cards.sort((a, b) => Number(a.kind === "published") - Number(b.kind === "published"));
+
+  return <ActivityFeed cards={cards} canEdit={hasRole(current.role, "EDITOR")} network={params.network} />;
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight">{value}</p>
-    </div>
-  );
+function relative(date: Date) {
+  const delta = date.getTime() - Date.now();
+  const abs = Math.abs(delta);
+  const future = delta > 0;
+  const mins = Math.round(abs / 60000);
+  if (mins < 1) return future ? "soon" : "just now";
+  if (mins < 60) return future ? `in ${mins}m` : `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 36) return future ? `in ${hours}h` : `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return future ? `in ${days}d` : `${days}d ago`;
 }

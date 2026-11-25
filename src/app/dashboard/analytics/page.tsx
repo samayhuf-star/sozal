@@ -37,7 +37,7 @@ export default async function AnalyticsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
+        <h1 className="text-2xl font-normal tracking-[-0.03em]">Analytics</h1>
         <p className="mt-1 text-sm text-muted-foreground">Likes, comments, views, and shares the networks reported for posts from this brand. If a network did not send a number, the cell stays blank.</p>
       </div>
       {targets.length === 0 ? (

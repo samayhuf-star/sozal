@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 
 import { updateProfile, updateWorkspace } from "@/actions/workspace";
-import { ThemePicker } from "@/components/theme-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,12 +32,11 @@ export function SettingsForm({
   return (
     <div className="max-w-lg space-y-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">Signed in as {email}.</p>
       </div>
       <section className="space-y-3">
-        <h2 className="text-sm font-medium">Appearance</h2>
-        <ThemePicker />
+        <h2 className="text-sm font-medium">Pip</h2>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

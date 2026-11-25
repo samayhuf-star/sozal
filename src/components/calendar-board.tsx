@@ -93,7 +93,7 @@ export function CalendarBoard({ view, days }: { view: "month" | "week" | "list";
 
 function StaticDay({ day, muted }: { day: CalendarDay; muted: boolean }) {
   return (
-    <div className={`min-h-28 rounded-xl bg-card p-2 ring-1 ring-foreground/10 ${muted ? "opacity-50" : ""}`}>
+    <div className={`min-h-28 rounded-2xl bg-secondary/50 p-2 ${muted ? "opacity-40" : ""}`}>
       <p className="text-xs text-muted-foreground">{day.label}</p>
       <div className="mt-2 space-y-1">
         {day.posts.map((post) => (
@@ -107,7 +107,7 @@ function StaticDay({ day, muted }: { day: CalendarDay; muted: boolean }) {
 function DayCell({ day, muted }: { day: CalendarDay; muted: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: `day:${day.key}` });
   return (
-    <div ref={setNodeRef} className={`min-h-28 rounded-xl bg-card p-2 ring-1 ring-foreground/10 ${muted ? "opacity-50" : ""} ${isOver ? "ring-2 ring-primary" : ""}`}>
+    <div ref={setNodeRef} className={`min-h-28 rounded-2xl bg-secondary/50 p-2 ${muted ? "opacity-40" : ""} ${isOver ? "shadow-[0_0_0_1px_var(--foreground)]" : ""}`}>
       <p className="text-xs text-muted-foreground">{day.label}</p>
       <div className="mt-2 space-y-1">
         {day.posts.map((post) => (
@@ -119,11 +119,9 @@ function DayCell({ day, muted }: { day: CalendarDay; muted: boolean }) {
 }
 
 function chipTone(status: string) {
-  if (status === "PUBLISHED") return "bg-emerald-500/15";
-  if (status === "SCHEDULED") return "bg-sky-500/15";
-  if (status === "FAILED" || status === "PARTIAL") return "bg-rose-500/15";
-  if (status === "PUBLISHING") return "bg-amber-500/15";
-  return "bg-muted";
+  if (status === "FAILED" || status === "PARTIAL") return "bg-[var(--rose-tile)]";
+  if (status === "PUBLISHED") return "bg-secondary";
+  return "bg-background";
 }
 
 function DraggableChip({ post }: { post: CalendarChip }) {
@@ -140,7 +138,7 @@ function DraggableChip({ post }: { post: CalendarChip }) {
           event.stopPropagation();
         }
       }}
-      className={`block rounded-md px-2 py-1 text-xs ${chipTone(post.status)} ${isDragging ? "opacity-70" : ""}`}
+      className={`block rounded-xl px-2 py-1 text-xs ${chipTone(post.status)} ${isDragging ? "opacity-70" : ""}`}
       {...listeners}
       {...attributes}
     >
@@ -152,7 +150,7 @@ function DraggableChip({ post }: { post: CalendarChip }) {
 
 function ChipLink({ post }: { post: CalendarChip }) {
   return (
-    <Link href={`/dashboard/posts/${post.id}`} className={`block rounded-md px-2 py-1 text-xs ${chipTone(post.status)}`}>
+    <Link href={`/dashboard/posts/${post.id}`} className={`block rounded-xl px-2 py-1 text-xs ${chipTone(post.status)}`}>
       <span className="text-muted-foreground">{post.time}</span>
       <span className="mt-0.5 block truncate font-medium">{post.title}</span>
     </Link>

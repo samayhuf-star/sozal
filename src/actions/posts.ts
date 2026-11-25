@@ -7,6 +7,7 @@ import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
 import { rollUsagePeriod } from "@/lib/limits";
+import { cancelPublish } from "@/lib/jobs/queue";
 import { publishPost, schedulePostJob } from "@/lib/publishing";
 import { replaceDateKeepTime, zonedInputToUtc } from "@/lib/time";
 
@@ -191,6 +192,57 @@ export async function retryPost(postId: string) {
   await schedulePostJob(post.id, when);
   await publishPost(post.id);
   revalidatePath(`/dashboard/posts/${post.id}`);
+  revalidatePath("/dashboard/calendar");
+  return { ok: true as const };
+}
+
+export async function approveQueuePost(postId: string) {
+  const context = await editorContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  if (!post) return { ok: false as const, error: "That post is gone." };
+
+  if (post.status === "FAILED" || post.status === "PARTIAL" || post.status === "SCHEDULED") {
+    if (post.status !== "SCHEDULED") {
+      await prisma.post.update({
+        where: { id: post.id },
+        data: { status: "SCHEDULED", scheduledAt: new Date(), failureReason: null },
+      });
+    }
+    await publishPost(post.id);
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/calendar");
+    return { ok: true as const };
+  }
+
+  if (post.status === "DRAFT") {
+    const when = post.scheduledAt && post.scheduledAt.getTime() > Date.now() + 60_000
+      ? post.scheduledAt
+      : new Date(Date.now() + 60 * 60 * 1000);
+    await prisma.post.update({ where: { id: post.id }, data: { status: "SCHEDULED", scheduledAt: when, failureReason: null } });
+    await schedulePostJob(post.id, when);
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/calendar");
+    return { ok: true as const };
+  }
+
+  return { ok: false as const, error: "This post is already on its way." };
+}
+
+export async function skipQueuePost(postId: string) {
+  const context = await editorContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  if (!post) return { ok: false as const, error: "That post is gone." };
+  if (post.status === "PUBLISHED" || post.status === "PUBLISHING") {
+    return { ok: false as const, error: "That post has already gone out." };
+  }
+  await cancelPublish(post.jobId);
+  await prisma.post.update({
+    where: { id: post.id },
+    data: { status: "DRAFT", scheduledAt: null, jobId: null, failureReason: null },
+  });
+  revalidatePath("/dashboard");
   revalidatePath("/dashboard/calendar");
   return { ok: true as const };
 }

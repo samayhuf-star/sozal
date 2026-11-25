@@ -4,13 +4,27 @@ import { APP_NAME } from "@/lib/brand";
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-border">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-8 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">{APP_NAME}</p>
-        <Link className="hover:text-foreground" href="/privacy">Privacy</Link>
-        <Link className="hover:text-foreground" href="/terms">Terms</Link>
-        <Link className="hover:text-foreground" href="/contact">Contact</Link>
+    <footer>
+      <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-16 sm:grid-cols-[1.2fr_1fr_1fr]">
+        <p className="text-sm font-medium text-foreground">{APP_NAME}</p>
+        <div>
+          <p className="text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">Product</p>
+          <div className="mt-4 flex flex-col gap-2 text-sm">
+            <Link href="/#features">Features</Link>
+            <Link href="/#pricing">Pricing</Link>
+            <Link href="/login">Start trial</Link>
+          </div>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">Company</p>
+          <div className="mt-4 flex flex-col gap-2 text-sm">
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/contact">Contact</Link>
+          </div>
+        </div>
       </div>
+      <p className="mx-auto max-w-[1400px] px-6 pb-10 text-[11px] tracking-[0.06em] text-muted-foreground uppercase">One calendar for every brand</p>
     </footer>
   );
 }

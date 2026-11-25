@@ -77,36 +77,38 @@ export default async function CalendarPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
+          <h1 className="text-[28px] font-normal tracking-[-0.02em]">Calendar</h1>
           <p className="text-sm text-muted-foreground">{formatInZone(zonedStart(cursor, zone), zone, { hour: undefined, minute: undefined, month: "long", year: "numeric", day: undefined })}</p>
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
-          <Link className="rounded-lg border border-border px-3 py-1.5" href={query({ cursor: previous })}>Previous</Link>
-          <Link className="rounded-lg border border-border px-3 py-1.5" href={query({ cursor: today })}>Today</Link>
-          <Link className="rounded-lg border border-border px-3 py-1.5" href={query({ cursor: next })}>Next</Link>
-          {(["month", "week", "list"] as const).map((item) => (
-            <Link key={item} className={`rounded-lg px-3 py-1.5 capitalize ${view === item ? "bg-primary text-primary-foreground" : "border border-border"}`} href={query({ view: item })}>
-              {item}
-            </Link>
-          ))}
+          <Link className="rounded-full bg-secondary px-3 py-1.5" href={query({ cursor: previous })}>Previous</Link>
+          <Link className="rounded-full bg-primary px-3 py-1.5 text-primary-foreground" href={query({ cursor: today })}>Today</Link>
+          <Link className="rounded-full bg-secondary px-3 py-1.5" href={query({ cursor: next })}>Next</Link>
+          <span className="inline-flex rounded-full bg-secondary p-1">
+            {(["month", "week", "list"] as const).map((item) => (
+              <Link key={item} className={`rounded-full px-3 py-1 capitalize ${view === item ? "bg-background" : "text-muted-foreground"}`} href={query({ view: item })}>
+                {item}
+              </Link>
+            ))}
+          </span>
         </div>
       </div>
       <form className="flex flex-wrap gap-2" action="/dashboard/calendar">
         <input type="hidden" name="view" value={view} />
         <input type="hidden" name="cursor" value={cursor} />
-        <select name="account" defaultValue={params.account ?? ""} className="rounded-lg border border-input bg-background px-3 py-2 text-sm">
+        <select name="account" defaultValue={params.account ?? ""} className="rounded-full border border-input bg-background px-3 py-2 text-sm">
           <option value="">All accounts</option>
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>{platformById(account.platform)?.label} @{account.username}</option>
           ))}
         </select>
-        <select name="network" defaultValue={params.network ?? ""} className="rounded-lg border border-input bg-background px-3 py-2 text-sm">
+        <select name="network" defaultValue={params.network ?? ""} className="rounded-full border border-input bg-background px-3 py-2 text-sm">
           <option value="">All networks</option>
           {Array.from(new Set(accounts.map((account) => account.platform))).map((platform) => (
             <option key={platform} value={platform}>{platformById(platform)?.label}</option>
           ))}
         </select>
-        <button className="rounded-lg border border-border px-3 py-2 text-sm" type="submit">Filter</button>
+        <button className="rounded-full bg-secondary px-4 py-2 text-sm" type="submit">Filter</button>
       </form>
       <CalendarBoard view={view === "list" ? "list" : view} days={Array.from(byDay.values())} />
     </div>

@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <SiteHeader />
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-16">
         <p className="text-sm text-muted-foreground">How we handle your account. This is not legal advice.</p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">Privacy</h1>
+        <h1 className="mt-2 text-4xl font-normal tracking-[-0.03em]">Privacy</h1>
         <div className="mt-8 space-y-4 text-sm leading-7 text-muted-foreground">
           <p>{APP_NAME} is operated by {OWNER_NAME}.</p>
           <p>We store your email, the brands you belong to, the posts you schedule, and the files you upload. Sign-in uses a one-time code. We do not store a password.</p>

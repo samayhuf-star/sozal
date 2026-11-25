@@ -4,7 +4,7 @@ Sozal is a social scheduling desk for brands and agencies. One caption can go to
 
 The marketing site is at `/`. The logged-in app is under `/dashboard`. Super admin is at `/admin`.
 
-Three looks ship with the product: Stripe (the default, indigo and a soft gradient), Editorial (ink with one red accent and serif headlines), and Warm (cream, terracotta, rounder corners). Each has light and dark. The picker in the header and in Settings stores the choice. `?theme=stripe`, `editorial`, `warm`, or `a` / `b` / `c` previews one without hunting for the picker. Pip, a small original fox, roams the lower part of the screen, laughs when a post publishes, cries when one fails, and sleeps when the tab sits idle. Hide Pip with the × or the checkbox in Settings. Pip stays off screens narrower than 480px.
+The interface is one paper-and-ink look: Inter, white pages, oat panels, and black pills. A sun-and-moon control switches to the warm dark variant. Pip, a small original fox, roams the lower part of the screen, laughs when a post publishes, cries when one fails, and sleeps when the tab sits idle. Hide Pip with the × or the checkbox in Settings. Pip stays off screens narrower than 480px.
 
 ## What you need installed
 

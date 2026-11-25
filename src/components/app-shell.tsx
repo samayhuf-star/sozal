@@ -3,26 +3,26 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Menu } from "lucide-react";
+import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, Inbox, Menu, Users, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { switchWorkspace } from "@/actions/workspace";
 import { PageEnter } from "@/components/page-enter";
-import { ThemePicker } from "@/components/theme-picker";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { BrandMark } from "@/components/brand-mark";
 
-const links = [
-  { href: "/dashboard", label: "Overview" },
-  { href: "/dashboard/compose", label: "Compose" },
-  { href: "/dashboard/calendar", label: "Calendar" },
-  { href: "/dashboard/accounts", label: "Accounts" },
-  { href: "/dashboard/analytics", label: "Analytics" },
-  { href: "/dashboard/team", label: "Team" },
-  { href: "/dashboard/billing", label: "Billing" },
-  { href: "/dashboard/settings", label: "Settings" },
+const top = [
+  { href: "/dashboard/settings", label: "Business Profile", icon: Building2 },
+  { href: "/dashboard/compose", label: "Library", icon: Bookmark },
+];
+
+const publish = [
+  { href: "/dashboard", label: "Queue", icon: Inbox },
+  { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
+  { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/dashboard/team", label: "Team", icon: Users },
+  { href: "/dashboard/billing", label: "Billing", icon: CreditCard },
 ];
 
 export interface ShellMembership {
@@ -48,32 +48,29 @@ export function AppShell({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
+    <div className="min-h-screen bg-background md:grid md:grid-cols-[232px_1fr]">
       <aside className="hidden border-r border-border md:flex md:flex-col">
         <NavBody pathname={pathname} user={user} memberships={memberships} workspace={workspace} demo={demo} />
       </aside>
       <div className="min-w-0">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
+        <div className="flex items-center justify-between px-4 py-3 md:hidden">
           <BrandMark href="/dashboard" />
-          <div className="flex items-center gap-2">
-            <ThemePicker compact />
-            <ThemeToggle />
-            <Sheet open={open} onOpenChange={setOpen}>
-              <SheetTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="Open navigation">
-                  <Menu />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="left" className="w-72">
-                <SheetHeader>
-                  <SheetTitle>{workspace.name}</SheetTitle>
-                </SheetHeader>
-                <NavBody pathname={pathname} user={user} memberships={memberships} workspace={workspace} demo={demo} onNavigate={() => setOpen(false)} />
-              </SheetContent>
-            </Sheet>
-          </div>
+          <button type="button" className="grid size-9 place-items-center" aria-label="Open navigation" onClick={() => setOpen(true)}>
+            <Menu className="size-5" />
+          </button>
         </div>
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        {open ? (
+          <div className="fixed inset-0 z-40 flex flex-col bg-background md:hidden">
+            <div className="flex items-center justify-between px-4 py-3">
+              <BrandMark href="/dashboard" />
+              <button type="button" aria-label="Close navigation" onClick={() => setOpen(false)} className="grid size-9 place-items-center">
+                <X className="size-5" />
+              </button>
+            </div>
+            <NavBody pathname={pathname} user={user} memberships={memberships} workspace={workspace} demo={demo} onNavigate={() => setOpen(false)} />
+          </div>
+        ) : null}
+        <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
           <PageEnter>{children}</PageEnter>
         </div>
       </div>
@@ -100,14 +97,14 @@ function NavBody({
   const [pending, startTransition] = useTransition();
 
   return (
-    <div className="flex h-full flex-col gap-6 p-4">
-      <div className="hidden md:block" onClick={onNavigate}>
-        <BrandMark />
+    <div className="flex h-full flex-col px-3 py-5">
+      <div className="hidden px-2 pb-5 md:block" onClick={onNavigate}>
+        <BrandMark href="/dashboard" />
       </div>
-      <label className="block text-xs text-muted-foreground">
+      <label className="px-2 text-xs text-muted-foreground">
         Brand
         <select
-          className="mt-1 w-full rounded-lg border border-input bg-background px-2 py-2 text-sm text-foreground"
+          className="mt-1 w-full rounded-xl border border-input bg-background px-2 py-2 text-sm text-foreground"
           value={workspace.id}
           disabled={pending}
           onChange={(event) => {
@@ -124,37 +121,56 @@ function NavBody({
           ))}
         </select>
       </label>
-      <nav className="flex flex-col gap-1">
-        {links.map((link) => {
-          const active = link.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(link.href);
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={onNavigate}
-              className={`rounded-lg px-3 py-2 text-sm ${active ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`}
-            >
-              {link.label}
-            </Link>
-          );
-        })}
+      <nav className="mt-4 flex flex-col gap-0.5">
+        {top.map((link) => (
+          <NavLink key={link.href} {...link} pathname={pathname} onNavigate={onNavigate} />
+        ))}
+        <p className="mt-5 mb-1 px-2.5 text-[13px] text-muted-foreground">Publish</p>
+        {publish.map((link) => (
+          <NavLink key={link.href} {...link} pathname={pathname} onNavigate={onNavigate} />
+        ))}
         {user.isAdmin ? (
-          <Link href="/admin" onClick={onNavigate} className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted/60">
+          <Link href="/admin" onClick={onNavigate} className="rounded-xl px-2.5 py-2 text-[13px] font-medium text-muted-foreground hover:bg-secondary">
             Admin
           </Link>
         ) : null}
       </nav>
-      <div className="mt-auto space-y-3">
-        {demo ? <p className="text-xs text-muted-foreground">Preview workspace. Posts stay in Sozal and are not sent to the networks.</p> : null}
-        <p className="text-xs text-muted-foreground">{user.name ?? user.email}<br />{workspace.role.toLowerCase()}</p>
+      <div className="mt-auto space-y-3 px-2 pt-6">
+        {demo ? <p className="text-xs leading-5 text-muted-foreground">Preview workspace. Posts stay in Sozal and are not sent to the networks.</p> : null}
+        <p className="text-xs text-muted-foreground">{user.name ?? user.email}</p>
         <div className="flex items-center gap-2">
-          <ThemePicker compact />
           <ThemeToggle />
           <form action={logout}>
-            <Button type="submit" variant="outline" size="sm">Log out</Button>
+            <button type="submit" className="h-8 rounded-full px-3 text-sm text-muted-foreground hover:bg-secondary hover:text-foreground">Log out</button>
           </form>
         </div>
       </div>
     </div>
+  );
+}
+
+function NavLink({
+  href,
+  label,
+  icon: Icon,
+  pathname,
+  onNavigate,
+}: {
+  href: string;
+  label: string;
+  icon: typeof Inbox;
+  pathname: string;
+  onNavigate?: () => void;
+}) {
+  const active = href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium ${active ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"}`}
+    >
+      <Icon className="size-4" strokeWidth={1.75} />
+      {label}
+    </Link>
   );
 }

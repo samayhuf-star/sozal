@@ -30,7 +30,7 @@ export function TeamManager({
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Team</h1>
+        <h1 className="text-2xl font-normal tracking-[-0.03em]">Team</h1>
         <p className="mt-1 text-sm text-muted-foreground">Invite people to this brand. The link in the email expires in 7 days.</p>
       </div>
       <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">

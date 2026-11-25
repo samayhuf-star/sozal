@@ -9,7 +9,7 @@ export default async function AdminAuditPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Audit log</h1>
+      <h1 className="text-2xl font-normal tracking-[-0.03em]">Audit log</h1>
       {logs.length === 0 ? (
         <p className="text-sm text-muted-foreground">No events yet.</p>
       ) : (

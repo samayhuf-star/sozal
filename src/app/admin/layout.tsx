@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { ThemePicker } from "@/components/theme-picker";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { requireUser, userIsAdmin } from "@/lib/auth";
 import { APP_NAME } from "@/lib/brand";
@@ -29,7 +28,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/admin/workspaces">Workspaces</Link>
             <Link href="/admin/audit">Audit</Link>
             <Link href="/dashboard">App</Link>
-            <ThemePicker compact />
             <ThemeToggle />
           </nav>
         </div>

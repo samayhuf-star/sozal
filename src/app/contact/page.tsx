@@ -18,7 +18,7 @@ export default function ContactPage() {
     <div className="flex min-h-full flex-col">
       <SiteHeader />
       <main className="mx-auto w-full max-w-xl flex-1 px-6 py-16">
-        <h1 className="text-4xl font-semibold tracking-tight">Contact</h1>
+        <h1 className="text-4xl font-normal tracking-[-0.03em]">Contact</h1>
         <p className="mt-3 text-muted-foreground">
           {OWNER_NAME} reads these. You can also email <a className="underline" href={`mailto:${email}`}>{email}</a>.
         </p>

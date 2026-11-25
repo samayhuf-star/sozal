@@ -46,7 +46,7 @@ export function AccountManager({ accounts, demo, canManage }: { accounts: Accoun
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Accounts</h1>
+        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Accounts</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {demo
             ? "This workspace is a preview. Accounts you add here are for practice, and posts are not sent to the networks."
@@ -56,20 +56,25 @@ export function AccountManager({ accounts, demo, canManage }: { accounts: Accoun
       {accounts.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">No accounts yet. Connect the first one for this brand.</p>
       ) : (
-        <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+        <ul className="space-y-3">
           {accounts.map((account) => (
-            <li key={account.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <div>
-                <p className="text-sm font-medium">{account.displayName}</p>
-                <p className="text-xs text-muted-foreground">{platformById(account.platform)?.label} · @{account.username}</p>
+            <li key={account.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-background px-4 py-4 shadow-[0_0_0_1px_#1e1d1c0f]">
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 place-items-center rounded-xl bg-[var(--peach)] text-xs font-medium">
+                  {(platformById(account.platform)?.label ?? "So").slice(0, 2)}
+                </span>
+                <div>
+                  <p className="text-[15px] font-medium">@{account.username}</p>
+                  <p className="text-sm text-muted-foreground">{platformById(account.platform)?.label} · {account.displayName}</p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <StatusPill status={account.health} />
                 {canManage && account.health !== "HEALTHY" ? (
-                  <Button size="sm" variant="outline" onClick={() => reconnectAccount(account.id).then(() => window.location.reload())}>Reconnect</Button>
+                  <Button size="sm" onClick={() => reconnectAccount(account.id).then(() => window.location.reload())}>Reconnect</Button>
                 ) : null}
                 {canManage && account.health !== "DISCONNECTED" ? (
-                  <Button size="sm" variant="ghost" onClick={() => disconnectAccount(account.id).then(() => window.location.reload())}>Disconnect</Button>
+                  <Button size="sm" variant="outline" onClick={() => disconnectAccount(account.id).then(() => window.location.reload())}>Disconnect</Button>
                 ) : null}
               </div>
             </li>
@@ -77,7 +82,7 @@ export function AccountManager({ accounts, demo, canManage }: { accounts: Accoun
         </ul>
       )}
       {canManage ? (
-        <div className="max-w-md space-y-3 rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+        <div className="max-w-md space-y-3 rounded-[24px] bg-secondary p-5">
           <h2 className="text-sm font-medium">Connect an account</h2>
           <div className="space-y-2">
             <Label htmlFor="platform">Network</Label>

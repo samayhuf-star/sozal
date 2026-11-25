@@ -12,7 +12,7 @@ export default async function AdminWorkspacesPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Workspaces</h1>
+      <h1 className="text-2xl font-normal tracking-[-0.03em]">Workspaces</h1>
       <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
         {workspaces.map((workspace) => (
           <li key={workspace.id} className="px-4 py-3 text-sm">

@@ -33,7 +33,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <StatusPill status={post.status} />
-          <h1 className="mt-3 text-2xl font-semibold tracking-tight">{post.title || post.caption.slice(0, 80) || "Untitled"}</h1>
+          <h1 className="mt-3 text-2xl font-normal tracking-[-0.03em]">{post.title || post.caption.slice(0, 80) || "Untitled"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {post.scheduledAt ? formatInZone(post.scheduledAt, post.timezone) : "No schedule"} · {post.timezone}
           </p>

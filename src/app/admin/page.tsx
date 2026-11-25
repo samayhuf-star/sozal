@@ -21,7 +21,7 @@ export default async function AdminPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+      <h1 className="text-2xl font-normal tracking-[-0.03em]">Overview</h1>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Users" value={String(users)} />
         <Stat label="Workspaces" value={String(workspaces)} />
@@ -45,7 +45,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight">{value}</p>
+      <p className="mt-2 text-2xl font-normal tracking-[-0.03em]">{value}</p>
     </div>
   );
 }

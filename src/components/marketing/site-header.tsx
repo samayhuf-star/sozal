@@ -1,16 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Menu } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { useState } from "react";
 
 import { BrandMark } from "@/components/brand-mark";
-import { cueMascot } from "@/lib/mascot";
-import { ThemePicker } from "@/components/theme-picker";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { APP_NAME } from "@/lib/brand";
+import { cueMascot } from "@/lib/mascot";
 
 const links = [
   { href: "/#features", label: "Features" },
@@ -20,50 +16,48 @@ const links = [
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   return (
-    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
+    <header className="sticky top-0 z-40 bg-background">
+      <div className="mx-auto flex h-[61px] max-w-[1400px] items-center justify-between gap-4 px-6">
         <BrandMark />
-        <nav className="hidden items-center gap-8 text-sm text-muted-foreground md:flex">
+        <nav className="hidden items-center gap-1 md:flex">
           {links.map((link) => (
-            <Link key={link.href} href={link.href} className="transition-colors duration-200 hover:text-foreground">
+            <Link key={link.href} href={link.href} className="rounded-full px-3 py-1.5 text-sm font-medium text-foreground hover:bg-secondary">
               {link.label}
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
-          <ThemePicker compact />
+        <div className="flex items-center gap-3">
           <ThemeToggle />
-          <Button asChild variant="ghost" className="hidden sm:inline-flex">
-            <Link href="/login">Log in</Link>
-          </Button>
-          <Button asChild className="hidden sm:inline-flex">
-            <Link href="/login" onMouseEnter={() => cueMascot("excited", 2200)}>Start trial</Link>
-          </Button>
-          <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild>
-              <Button variant="outline" size="icon" className="md:hidden" aria-label="Open menu">
-                <Menu />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="right">
-              <SheetHeader>
-                <SheetTitle>{APP_NAME}</SheetTitle>
-              </SheetHeader>
-              <div className="flex flex-col gap-4 px-4">
-                {links.map((link) => (
-                  <Link key={link.href} href={link.href} onClick={() => setOpen(false)} className="text-base">
-                    {link.label}
-                  </Link>
-                ))}
-                <Link href="/login" onClick={() => setOpen(false)} className="text-base">Log in</Link>
-                <Button asChild>
-                  <Link href="/login" onClick={() => setOpen(false)}>Start trial</Link>
-                </Button>
-              </div>
-            </SheetContent>
-          </Sheet>
+          <Link href="/login" className="hidden text-sm font-medium text-foreground sm:inline">
+            Log in
+          </Link>
+          <Link
+            href="/login"
+            onMouseEnter={() => cueMascot("excited", 1600)}
+            className="inline-flex h-[34px] items-center rounded-full bg-primary px-4 text-[13px] font-medium text-primary-foreground hover:bg-[#35332f] dark:hover:bg-[#e7e0d6]"
+          >
+            Start trial
+          </Link>
+          <button type="button" className="grid size-9 place-items-center md:hidden" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((value) => !value)}>
+            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+          </button>
         </div>
       </div>
+      {open ? (
+        <div className="fixed inset-0 top-[61px] z-30 bg-background px-6 py-10 md:hidden">
+          <p className="text-xs font-medium tracking-[0.08em] text-muted-foreground uppercase">Menu</p>
+          <div className="mt-6 border-l border-border pl-4">
+            {links.map((link) => (
+              <Link key={link.href} href={link.href} onClick={() => setOpen(false)} className="block py-3 text-lg text-foreground">
+                {link.label}
+              </Link>
+            ))}
+            <Link href="/login" onClick={() => setOpen(false)} className="block py-3 text-lg text-muted-foreground">
+              Log in
+            </Link>
+          </div>
+        </div>
+      ) : null}
     </header>
   );
 }

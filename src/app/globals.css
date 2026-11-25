@@ -49,72 +49,78 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.457 0.19 277);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.55 0.14 277);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --background: #ffffff;
+  --foreground: #1e1d1c;
+  --card: #ffffff;
+  --card-foreground: #1e1d1c;
+  --popover: #ffffff;
+  --popover-foreground: #1e1d1c;
+  --primary: #1e1d1c;
+  --primary-foreground: #f5f5f5;
+  --secondary: #f7f6f3;
+  --secondary-foreground: #1e1d1c;
+  --muted: #f5f5f5;
+  --muted-foreground: #78756f;
+  --accent: #f5f5f5;
+  --accent-foreground: #1e1d1c;
+  --destructive: #ff7a7a;
+  --border: #1e1d1c0f;
+  --input: #1e1d1c14;
+  --ring: #1e1d1c;
+  --chart-1: #1e1d1c;
+  --chart-2: #78756f;
+  --chart-3: #c4b8a8;
+  --chart-4: #e7e1d8;
+  --chart-5: #f7f6f3;
+  --radius: 1.15rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1e1d1c;
+  --sidebar-primary: #1e1d1c;
+  --sidebar-primary-foreground: #f5f5f5;
+  --sidebar-accent: #f5f5f5;
+  --sidebar-accent-foreground: #1e1d1c;
+  --sidebar-border: #1e1d1c0f;
+  --sidebar-ring: #1e1d1c;
+  --oat: #f7f6f3;
+  --peach: #fdf2de;
+  --rose-tile: #ffe2e2;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.78 0.12 277);
-  --primary-foreground: oklch(0.22 0.04 277);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.7 0.1 277);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #0e0e0e;
+  --foreground: #f9f4ee;
+  --card: #141310;
+  --card-foreground: #f9f4ee;
+  --popover: #141310;
+  --popover-foreground: #f9f4ee;
+  --primary: #f9f4ee;
+  --primary-foreground: #141310;
+  --secondary: #1c1b18;
+  --secondary-foreground: #f9f4ee;
+  --muted: #1c1b18;
+  --muted-foreground: #cec8c3;
+  --accent: #1c1b18;
+  --accent-foreground: #f9f4ee;
+  --destructive: #ff8d8d;
+  --border: #ffffff14;
+  --input: #ffffff1a;
+  --ring: #f9f4ee;
+  --chart-1: #f9f4ee;
+  --chart-2: #cec8c3;
+  --chart-3: #8a8178;
+  --chart-4: #3a3632;
+  --chart-5: #1c1b18;
+  --sidebar: #141310;
+  --sidebar-foreground: #f9f4ee;
+  --sidebar-primary: #f9f4ee;
+  --sidebar-primary-foreground: #141310;
+  --sidebar-accent: #1c1b18;
+  --sidebar-accent-foreground: #f9f4ee;
+  --sidebar-border: #ffffff14;
+  --sidebar-ring: #f9f4ee;
+  --oat: #1c1b18;
+  --peach: #3a3224;
+  --rose-tile: #3a2424;
 }
 
 @layer base {
@@ -123,8 +129,13 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-weight: 400;
   }
   html {
     @apply font-sans;
+  }
+  h1, h2 {
+    font-weight: 400;
+    letter-spacing: -0.03em;
   }
 }
