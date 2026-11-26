@@ -152,6 +152,7 @@ model Workspace {
   billingAccountId    String
   billingAccount      BillingAccount @relation(fields: [billingAccountId], references: [id], onDelete: Cascade)
   postformeExternalId String         @unique
+  logoUrl             String?
   usagePeriodStart    DateTime       @default(now())
   postsThisPeriod     Int            @default(0)
   videoBytes          BigInt         @default(0)

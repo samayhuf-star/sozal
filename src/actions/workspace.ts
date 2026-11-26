@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { hasRole, requireUser, setWorkspaceCookie } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { entitlementsFor } from "@/lib/entitlements";
+import { brandLimitMessage, entitlementsFor } from "@/lib/entitlements";
 import { TRIAL_DAYS } from "@/lib/pricing";
 import { TIMEZONES } from "@/lib/time";
 
@@ -18,32 +18,49 @@ function slugify(name: string) {
   return `${base || "brand"}-${randomBytes(3).toString("hex")}`;
 }
 
-export async function createWorkspace(nameInput: string, timezoneInput: string) {
-  const user = await requireUser();
-  const name = nameInput.trim();
-  const timezone = TIMEZONES.includes(timezoneInput as (typeof TIMEZONES)[number]) ? timezoneInput : "Asia/Kolkata";
-  if (name.length < 2 || name.length > 80) return { ok: false as const, error: "Use a brand name between 2 and 80 characters." };
+const LOGO_MAX_CHARS = 420_000;
+const LOGO_PREFIX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
 
-  let billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: user.id } });
+function parseLogo(logoInput: string | null | undefined): { ok: true; logoUrl?: string | null } | { ok: false; error: string } {
+  if (logoInput === undefined) return { ok: true };
+  if (logoInput === null || logoInput === "") return { ok: true, logoUrl: null };
+  const value = logoInput.trim();
+  if (!LOGO_PREFIX.test(value)) return { ok: false, error: "Use a PNG, JPG, WEBP, or GIF logo." };
+  if (value.length > LOGO_MAX_CHARS) return { ok: false, error: "Logo must be under 300 KB." };
+  return { ok: true, logoUrl: value };
+}
+
+async function billingForUser(userId: string) {
+  let billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: userId } });
   if (!billing) {
     billing = await prisma.billingAccount.create({
       data: {
-        ownerUserId: user.id,
+        ownerUserId: userId,
         plan: "TRIAL",
         status: "TRIALING",
         trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
       },
     });
   }
+  return billing;
+}
 
+export async function createWorkspace(nameInput: string, timezoneInput: string, logoInput?: string | null) {
+  const user = await requireUser();
+  const name = nameInput.trim();
+  const timezone = TIMEZONES.includes(timezoneInput as (typeof TIMEZONES)[number]) ? timezoneInput : "Asia/Kolkata";
+  if (name.length < 2 || name.length > 80) return { ok: false as const, error: "Use a brand name between 2 and 80 characters." };
+  const logo = parseLogo(logoInput);
+  if (!logo.ok) return { ok: false as const, error: logo.error };
+
+  const billing = await billingForUser(user.id);
   const entitlements = entitlementsFor(billing);
   const count = await prisma.workspace.count({ where: { billingAccountId: billing.id } });
   if (count >= entitlements.workspaces) {
     return {
       ok: false as const,
-      error: entitlements.trial
-        ? "The trial includes one brand. Upgrade to Agency to add more."
-        : `Your ${entitlements.planName} plan includes ${entitlements.workspaces} brand${entitlements.workspaces === 1 ? "" : "s"}.`,
+      upgrade: true as const,
+      error: brandLimitMessage(entitlements),
     };
   }
 
@@ -52,6 +69,7 @@ export async function createWorkspace(nameInput: string, timezoneInput: string) 
       name,
       slug: slugify(name),
       timezone,
+      logoUrl: logo.logoUrl ?? undefined,
       billingAccountId: billing.id,
       postformeExternalId: `pending-${randomBytes(8).toString("hex")}`,
       members: { create: { userId: user.id, role: "OWNER" } },
@@ -77,17 +95,69 @@ export async function switchWorkspace(workspaceId: string) {
   return { ok: true as const };
 }
 
-export async function updateWorkspace(nameInput: string, timezoneInput: string) {
+export async function updateWorkspace(nameInput: string, timezoneInput: string, logoInput?: string | null) {
   const user = await requireUser();
   const { resolveWorkspace } = await import("@/lib/auth");
   const { current } = await resolveWorkspace(user.id);
-  if (!current || !hasRole(current.role, "ADMIN")) return { ok: false as const, error: "Only an admin can change brand settings." };
+  if (!current) return { ok: false as const, error: "Choose a brand first." };
+  return updateBrand(current.workspaceId, nameInput, timezoneInput, logoInput);
+}
+
+export async function updateBrand(workspaceId: string, nameInput: string, timezoneInput: string, logoInput?: string | null) {
+  const user = await requireUser();
+  const member = await prisma.workspaceMember.findUnique({
+    where: { workspaceId_userId: { workspaceId, userId: user.id } },
+    include: { workspace: true },
+  });
+  if (!member || !hasRole(member.role, "ADMIN")) {
+    return { ok: false as const, error: "Only a brand admin or owner can change brand settings." };
+  }
   const name = nameInput.trim();
   if (name.length < 2) return { ok: false as const, error: "Enter a brand name." };
-  const timezone = TIMEZONES.includes(timezoneInput as (typeof TIMEZONES)[number]) ? timezoneInput : current.workspace.timezone;
-  await prisma.workspace.update({ where: { id: current.workspaceId }, data: { name, timezone } });
+  if (name.length > 80) return { ok: false as const, error: "Use a brand name between 2 and 80 characters." };
+  const timezone = TIMEZONES.includes(timezoneInput as (typeof TIMEZONES)[number]) ? timezoneInput : member.workspace.timezone;
+  const logo = parseLogo(logoInput);
+  if (!logo.ok) return { ok: false as const, error: logo.error };
+  await prisma.workspace.update({
+    where: { id: workspaceId },
+    data: {
+      name,
+      timezone,
+      ...(logo.logoUrl !== undefined ? { logoUrl: logo.logoUrl } : {}),
+    },
+  });
+  revalidatePath("/dashboard");
   revalidatePath("/dashboard/settings");
+  revalidatePath("/dashboard/brands");
   return { ok: true as const };
+}
+
+export async function deleteBrand(workspaceId: string, confirmName: string) {
+  const user = await requireUser();
+  const member = await prisma.workspaceMember.findUnique({
+    where: { workspaceId_userId: { workspaceId, userId: user.id } },
+    include: { workspace: true },
+  });
+  if (!member || member.role !== "OWNER") {
+    return { ok: false as const, error: "Only the brand owner can delete it." };
+  }
+  if (confirmName.trim() !== member.workspace.name) {
+    return { ok: false as const, error: "Type the brand name exactly to confirm deletion." };
+  }
+
+  const memberships = await prisma.workspaceMember.findMany({
+    where: { userId: user.id, workspaceId: { not: workspaceId } },
+    orderBy: { createdAt: "asc" },
+  });
+
+  await prisma.workspace.delete({ where: { id: workspaceId } });
+
+  if (memberships[0]) {
+    await setWorkspaceCookie(memberships[0].workspaceId);
+  }
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/brands");
+  return { ok: true as const, nextWorkspaceId: memberships[0]?.workspaceId ?? null };
 }
 
 export async function updateProfile(nameInput: string) {

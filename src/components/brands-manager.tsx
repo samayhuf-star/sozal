@@ -1,0 +1,244 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+
+import { deleteBrand, switchWorkspace, updateBrand } from "@/actions/workspace";
+import { BrandAvatar } from "@/components/brand-avatar";
+import { NewBrandDialog } from "@/components/new-brand-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { fileToLogoDataUrl } from "@/lib/brand-logo";
+import { TIMEZONES } from "@/lib/time";
+
+interface BrandRow {
+  id: string;
+  name: string;
+  timezone: string;
+  logoUrl?: string | null;
+  role: string;
+}
+
+export function BrandsManager({
+  currentId,
+  brands,
+  canCreate,
+  limitMessage,
+  used,
+  limit,
+  planName,
+}: {
+  currentId: string;
+  brands: BrandRow[];
+  canCreate: boolean;
+  limitMessage: string;
+  used: number;
+  limit: number;
+  planName: string;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [newOpen, setNewOpen] = useState(false);
+  const [editing, setEditing] = useState<BrandRow | null>(null);
+  const [deleting, setDeleting] = useState<BrandRow | null>(null);
+  const [confirmName, setConfirmName] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function canManage(role: string) {
+    return role === "OWNER" || role === "ADMIN";
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] font-normal tracking-[-0.02em]">Brands</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {planName}: {used} of {limit} brand{limit === 1 ? "" : "s"} on your plan. Switching stays until you change it.
+          </p>
+        </div>
+        <Button type="button" onClick={() => setNewOpen(true)}>
+          + New brand
+        </Button>
+      </div>
+
+      {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
+
+      <ul className="space-y-3">
+        {brands.map((brand) => (
+          <li key={brand.id} className="rounded-2xl border border-border bg-background p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <BrandAvatar name={brand.name} logoUrl={brand.logoUrl} size="md" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">
+                  {brand.name}
+                  {brand.id === currentId ? (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">Current</span>
+                  ) : null}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {brand.timezone} · {brand.role.toLowerCase()}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {brand.id !== currentId ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => {
+                      startTransition(async () => {
+                        await switchWorkspace(brand.id);
+                        router.refresh();
+                      });
+                    }}
+                  >
+                    Switch
+                  </Button>
+                ) : null}
+                {canManage(brand.role) ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setEditing(brand); setError(null); }}>
+                    Rename
+                  </Button>
+                ) : null}
+                {brand.role === "OWNER" ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setDeleting(brand); setConfirmName(""); setError(null); }}>
+                    Delete
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <NewBrandDialog
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        blocked={!canCreate}
+        blockMessage={limitMessage}
+      />
+
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit brand</DialogTitle>
+            <DialogDescription>Rename, change the timezone, or add a logo.</DialogDescription>
+          </DialogHeader>
+          {editing ? (
+            <form
+              className="space-y-4"
+              action={async (formData) => {
+                let logo: string | undefined;
+                const file = formData.get("logo");
+                if (file instanceof File && file.size > 0) {
+                  try {
+                    logo = await fileToLogoDataUrl(file);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Could not read that logo.");
+                    return;
+                  }
+                }
+                const result = await updateBrand(
+                  editing.id,
+                  String(formData.get("name") ?? ""),
+                  String(formData.get("timezone") ?? ""),
+                  logo,
+                );
+                if (!result.ok) {
+                  setError(result.error);
+                  return;
+                }
+                setEditing(null);
+                setMessage("Brand saved.");
+                router.refresh();
+              }}
+            >
+              <div className="space-y-2">
+                <Label htmlFor="edit-brand-name">Brand name</Label>
+                <Input id="edit-brand-name" name="name" required defaultValue={editing.name} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-brand-logo">Logo (optional)</Label>
+                <Input id="edit-brand-logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-brand-timezone">Timezone</Label>
+                <select
+                  id="edit-brand-timezone"
+                  name="timezone"
+                  defaultValue={editing.timezone}
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                >
+                  {TIMEZONES.map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {error ? <p className="text-sm text-destructive">{error}</p> : null}
+              <DialogFooter>
+                <Button type="submit">Save</Button>
+              </DialogFooter>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Delete brand</DialogTitle>
+            <DialogDescription>
+              This removes the brand and its accounts, queue, calendar, library, and analytics. Type the brand name to confirm.
+            </DialogDescription>
+          </DialogHeader>
+          {deleting ? (
+            <form
+              className="space-y-4"
+              action={async () => {
+                const result = await deleteBrand(deleting.id, confirmName);
+                if (!result.ok) {
+                  setError(result.error);
+                  return;
+                }
+                setDeleting(null);
+                setMessage("Brand deleted.");
+                router.refresh();
+                router.push("/dashboard");
+              }}
+            >
+              <div className="space-y-2">
+                <Label htmlFor="confirm-brand-name">Type “{deleting.name}”</Label>
+                <Input
+                  id="confirm-brand-name"
+                  value={confirmName}
+                  onChange={(event) => setConfirmName(event.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+              {error ? <p className="text-sm text-destructive">{error}</p> : null}
+              <DialogFooter>
+                <Button type="submit" variant="destructive" disabled={confirmName.trim() !== deleting.name}>
+                  Delete brand
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

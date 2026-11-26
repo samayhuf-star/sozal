@@ -6,6 +6,7 @@ import { createWorkspace } from "@/actions/workspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { fileToLogoDataUrl } from "@/lib/brand-logo";
 import { TIMEZONES } from "@/lib/time";
 
 export function CreateWorkspace() {
@@ -14,7 +15,19 @@ export function CreateWorkspace() {
 
   async function onSubmit(formData: FormData) {
     setPending(true);
-    const result = await createWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""));
+    setError(null);
+    let logo: string | null = null;
+    const file = formData.get("logo");
+    if (file instanceof File && file.size > 0) {
+      try {
+        logo = await fileToLogoDataUrl(file);
+      } catch (err) {
+        setPending(false);
+        setError(err instanceof Error ? err.message : "Could not read that logo.");
+        return;
+      }
+    }
+    const result = await createWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""), logo);
     setPending(false);
     if (!result.ok) setError(result.error);
   }
@@ -27,6 +40,10 @@ export function CreateWorkspace() {
         <div className="space-y-2">
           <Label htmlFor="name">Brand name</Label>
           <Input id="name" name="name" required placeholder="Northwind Studio" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="logo">Logo (optional)</Label>
+          <Input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
         </div>
         <div className="space-y-2">
           <Label htmlFor="timezone">Timezone</Label>
