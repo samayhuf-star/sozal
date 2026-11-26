@@ -1,6 +1,7 @@
 "use server";
 
 import { APP_NAME } from "@/lib/brand";
+import { SUPPORT_EMAIL } from "@/lib/site";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/limits";
@@ -17,7 +18,7 @@ export async function sendContact(input: { name: string; email: string; message:
   const allowed = await consumeRateLimit(`contact:${email}`, 5, 60 * 60 * 1000);
   if (!allowed) return { ok: false as const, error: "Too many messages from this email. Try again later." };
 
-  const to = env("CONTACT_EMAIL") ?? env("ADMIN_EMAILS")?.split(",")[0]?.trim();
+  const to = env("CONTACT_EMAIL") ?? SUPPORT_EMAIL;
   if (!to) return { ok: false as const, error: "We could not take that message just now. Please try again shortly." };
 
   try {

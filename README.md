@@ -47,7 +47,7 @@ Copy `.env.example`. Samay needs to provide the live values before a production 
 - `APP_URL` — public origin, no trailing slash. Production default is `https://sozal.pro` when this is unset. Locally it falls back to `http://127.0.0.1:43123`.
 - `AUTH_SECRET` — long random string used to hash sessions and OTP codes
 - `ADMIN_EMAILS` — comma-separated emails allowed into `/admin`
-- `CONTACT_EMAIL` — inbox for the contact form (falls back to the first admin email)
+- `CONTACT_EMAIL` — inbox for the contact form. The published address is samayhuf@gmail.com until this is set.
 - `DATABASE_URL` — Postgres connection string
 - `RESEND_API_KEY`, `EMAIL_FROM`
 - `POSTFORME_API_KEY`, `POSTFORME_WEBHOOK_SECRET`

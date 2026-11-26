@@ -1,20 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { ChevronDown, Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cueMascot } from "@/lib/mascot";
-
-const links = [
-  { href: "/#features", label: "Features" },
-  { href: "/#pricing", label: "Pricing" },
-];
+import { NAV_GROUPS } from "@/lib/site";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<string | null>(null);
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -28,15 +25,39 @@ export function SiteHeader() {
       <div className="mx-auto flex h-[61px] max-w-[1400px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
         <BrandMark />
         <nav className="hidden items-center gap-1 md:flex">
-          {links.map((link) => (
-            <Link key={link.href} href={link.href} className="rounded-full px-3 py-1.5 text-sm font-medium text-foreground hover:bg-secondary">
-              {link.label}
-            </Link>
+          {NAV_GROUPS.map((group) => (
+            <div
+              key={group.label}
+              className="relative"
+              onMouseEnter={() => setMenu(group.label)}
+              onMouseLeave={() => setMenu((current) => (current === group.label ? null : current))}
+            >
+              <button
+                type="button"
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium ${menu === group.label ? "bg-secondary text-foreground" : "text-foreground hover:bg-secondary"}`}
+                aria-expanded={menu === group.label}
+                onClick={() => setMenu((current) => (current === group.label ? null : group.label))}
+              >
+                {group.label}
+                <ChevronDown className="size-3.5" />
+              </button>
+              {menu === group.label ? (
+                <div className="absolute top-full left-0 z-50 w-52 pt-2">
+                  <div className="rounded-xl bg-background p-1.5 shadow-[0_0_0_1px_#1e1d1c0f,0_8px_32px_rgba(0,0,0,0.08)]">
+                    {group.links.map((link) => (
+                      <Link key={link.href} href={link.href} className="block rounded-lg px-3 py-2 text-sm text-foreground hover:bg-secondary" onClick={() => setMenu(null)}>
+                        {link.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           ))}
         </nav>
         <div className="flex items-center gap-2 sm:gap-3">
           <ThemeToggle />
-          <Link href="/login" className="hidden text-sm font-medium text-foreground sm:inline">
+          <Link href="/login" className="hidden text-sm font-medium text-foreground md:inline">
             Log in
           </Link>
           <Link
@@ -53,10 +74,10 @@ export function SiteHeader() {
       </div>
       {open ? (
         <div className="fixed inset-0 z-50 flex flex-col bg-background md:hidden">
-          <div className="flex h-[61px] items-center justify-between gap-2 px-4">
+          <div className="flex h-[61px] shrink-0 items-center justify-between gap-2 px-4">
             <BrandMark />
             <div className="flex items-center gap-2">
-              <Link href="/login" className="inline-flex h-[34px] items-center rounded-full bg-primary px-3.5 text-[13px] font-medium text-primary-foreground">
+              <Link href="/login" onClick={() => setOpen(false)} className="inline-flex h-[34px] items-center rounded-full bg-primary px-3.5 text-[13px] font-medium text-primary-foreground">
                 Start trial
               </Link>
               <button type="button" className="grid size-9 place-items-center" aria-label="Close menu" onClick={() => setOpen(false)}>
@@ -64,16 +85,25 @@ export function SiteHeader() {
               </button>
             </div>
           </div>
-          <div className="px-6 py-8">
-            <p className="text-lg text-foreground">Menu</p>
-            <div className="mt-6 border-l border-border pl-4">
-              {links.map((link) => (
-                <Link key={link.href} href={link.href} onClick={() => setOpen(false)} className="block py-3 text-lg text-muted-foreground">
-                  {link.label}
-                </Link>
-              ))}
-              <Link href="/login" onClick={() => setOpen(false)} className="block py-3 text-lg text-muted-foreground">
+          <div className="flex-1 overflow-y-auto px-6 py-6">
+            {NAV_GROUPS.map((group) => (
+              <section key={group.label} className="mb-8">
+                <p className="text-lg text-foreground">{group.label}</p>
+                <div className="mt-3 border-l border-border pl-4">
+                  {group.links.map((link) => (
+                    <Link key={link.href} href={link.href} onClick={() => setOpen(false)} className="block py-2.5 text-base text-muted-foreground">
+                      {link.label}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ))}
+            <div className="flex flex-wrap gap-3 pt-2 pb-10">
+              <Link href="/login" onClick={() => setOpen(false)} className="inline-flex h-[46px] items-center rounded-full bg-secondary px-6 text-[15px] font-medium text-foreground">
                 Log in
+              </Link>
+              <Link href="/login" onClick={() => setOpen(false)} className="inline-flex h-[46px] items-center rounded-full bg-primary px-6 text-[15px] font-medium text-primary-foreground">
+                Start trial
               </Link>
             </div>
           </div>

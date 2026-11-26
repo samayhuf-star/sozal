@@ -1,32 +1,32 @@
 import type { Metadata } from "next";
 
 import { ContactForm } from "@/components/marketing/contact-form";
-import { SiteFooter } from "@/components/marketing/site-footer";
-import { SiteHeader } from "@/components/marketing/site-header";
-import { OWNER_NAME } from "@/lib/brand";
-import { env } from "@/lib/env";
+import { PageFrame, PageIntro } from "@/components/marketing/page-frame";
+import { pageMeta, SUPPORT_EMAIL } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Contact",
-  description: `Write to ${OWNER_NAME} about Sozal.`,
-  alternates: { canonical: "/contact" },
-};
+export const metadata: Metadata = pageMeta(
+  "Contact",
+  `Email ${SUPPORT_EMAIL}. No phone. We reply by email.`,
+  "/contact",
+);
 
 export default function ContactPage() {
-  const email = env("CONTACT_EMAIL") ?? "samay@sozal.pro";
   return (
-    <div className="flex min-h-full flex-col">
-      <SiteHeader />
-      <main className="mx-auto w-full max-w-xl flex-1 px-6 py-16">
-        <h1 className="text-4xl font-normal tracking-[-0.03em]">Contact</h1>
-        <p className="mt-3 text-muted-foreground">
-          {OWNER_NAME} reads these. You can also email <a className="underline" href={`mailto:${email}`}>{email}</a>.
+    <PageFrame>
+      <PageIntro
+        eyebrow="Contact"
+        title="Write to us."
+        sub="Email is the way in. There is no phone number."
+      />
+      <div className="mx-auto grid max-w-[1400px] gap-10 px-4 pb-20 sm:px-6 lg:grid-cols-[0.8fr_1fr]">
+        <p className="text-sm leading-6 text-muted-foreground">
+          <a className="text-base text-foreground" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+          <span className="mt-2 block">Samay Vashsht reads these. Rizwiz Enterprises, Delhi.</span>
         </p>
-        <div className="mt-8">
+        <div className="max-w-xl rounded-[24px] bg-secondary p-6 sm:p-8">
           <ContactForm />
         </div>
-      </main>
-      <SiteFooter />
-    </div>
+      </div>
+    </PageFrame>
   );
 }
