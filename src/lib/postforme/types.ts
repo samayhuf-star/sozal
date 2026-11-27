@@ -36,10 +36,15 @@ export interface CreatedRemotePost {
   results: RemoteResult[];
 }
 
+export interface AccountList {
+  accounts: RemoteAccount[];
+  complete: boolean;
+}
+
 export interface PostForMeAdapter {
   mode: "mock" | "live";
-  createAuthUrl(input: { platform: string; externalId: string }): Promise<{ url: string }>;
-  listAccounts(): Promise<RemoteAccount[]>;
+  createAuthUrl(input: { platform: string; externalId: string; redirectUrl?: string; forceReauth?: boolean }): Promise<{ url: string }>;
+  listAccounts(): Promise<AccountList>;
   getAccount(id: string): Promise<RemoteAccount | null>;
   updateExternalId(id: string, externalId: string): Promise<void>;
   disconnectAccount(id: string): Promise<void>;

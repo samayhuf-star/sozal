@@ -39,6 +39,7 @@ enum SocialPlatform {
   INSTAGRAM
   FACEBOOK
   TIKTOK
+  TIKTOK_BUSINESS
   LINKEDIN
   X
   YOUTUBE

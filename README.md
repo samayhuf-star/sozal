@@ -35,7 +35,7 @@ The app runs with no provider keys.
 
 | Missing key | What happens |
 | --- | --- |
-| `POSTFORME_API_KEY` | Connect creates a mock account. Publish marks the post published immediately and fills sample metrics. A caption containing `[[fail]]` fails on purpose. |
+| `POSTFORME_API_KEY` | Connect stays closed and the accounts page says connecting opens soon. Publish marks the post published immediately and fills sample metrics. A caption containing `[[fail]]` fails on purpose. |
 | `RESEND_API_KEY` | In development the OTP is logged. In production sending email throws. |
 | `STRIPE_SECRET_KEY` or a price id | Checkout and the customer portal return a clear message. Prices still render. |
 | R2 variables | Uploads are stored in `storage/uploads` and served from `/api/media/file/[id]`. |

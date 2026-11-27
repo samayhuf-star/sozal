@@ -11,11 +11,11 @@ function metric(seed: string, span: number) {
 
 export const mockAdapter: PostForMeAdapter = {
   mode: "mock",
-  async createAuthUrl({ platform, externalId }) {
-    return { url: `/dashboard/accounts?connect=${encodeURIComponent(platform)}&workspace=${encodeURIComponent(externalId)}` };
+  async createAuthUrl() {
+    return { url: "/dashboard/accounts" };
   },
   async listAccounts() {
-    return [];
+    return { accounts: [], complete: true };
   },
   async getAccount() {
     return null;

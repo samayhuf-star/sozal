@@ -1,7 +1,7 @@
 import "server-only";
 
 import { env } from "@/lib/env";
-import type { CreateRemotePostInput, PostForMeAdapter, RemoteAccount, RemoteResult } from "@/lib/postforme/types";
+import type { AccountList, CreateRemotePostInput, PostForMeAdapter, RemoteAccount, RemoteResult } from "@/lib/postforme/types";
 
 const BASE = "https://api.postforme.dev";
 
@@ -25,20 +25,28 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+function textOf(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
 function asAccount(value: unknown): RemoteAccount | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   const id = String(record.id ?? "");
   if (!id) return null;
-  const username = String(record.username ?? record.handle ?? record.display_name ?? record.displayName ?? "account");
+  const username = textOf(record, ["username", "handle", "display_name", "displayName", "name"]) ?? "account";
   return {
     id,
     platform: String(record.platform ?? "unknown"),
-    displayName: String(record.display_name ?? record.displayName ?? username),
+    displayName: textOf(record, ["display_name", "displayName", "name"]) ?? username,
     username: username.replace(/^@/, ""),
-    avatarUrl: typeof record.avatar_url === "string" ? record.avatar_url : typeof record.profile_image_url === "string" ? record.profile_image_url : null,
-    externalId: typeof record.external_id === "string" ? record.external_id : null,
-    status: typeof record.status === "string" ? record.status : null,
+    avatarUrl: textOf(record, ["avatar_url", "profile_image_url", "profile_picture_url", "picture", "image_url", "avatar"]),
+    externalId: textOf(record, ["external_id", "externalId"]),
+    status: textOf(record, ["status", "connection_status", "access_token_status"]),
   };
 }
 
@@ -48,24 +56,56 @@ function listFrom(body: unknown): RemoteAccount[] {
   return rows.map(asAccount).filter((account): account is RemoteAccount => Boolean(account));
 }
 
+async function authUrl(body: Record<string, unknown>) {
+  const response = await request<{ url?: string; auth_url?: string }>("/v1/social-accounts/auth-url", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  const url = response.url ?? response.auth_url;
+  if (!url) throw new Error("The network did not return a connect link.");
+  return { url };
+}
+
+function nextCursor(body: unknown) {
+  if (!body || typeof body !== "object") return null;
+  const record = body as Record<string, unknown>;
+  const meta = record.meta && typeof record.meta === "object" ? (record.meta as Record<string, unknown>) : {};
+  const paging = record.paging && typeof record.paging === "object" ? (record.paging as Record<string, unknown>) : {};
+  const value = record.next_cursor ?? record.nextCursor ?? meta.next_cursor ?? paging.next;
+  return typeof value === "string" && value ? value : null;
+}
+
 export const liveAdapter: PostForMeAdapter = {
   mode: "live",
-  async createAuthUrl({ platform, externalId }) {
-    const body = await request<{ url?: string; auth_url?: string }>("/v1/social-accounts/auth-url", {
-      method: "POST",
-      body: JSON.stringify({
-        platform,
-        external_id: externalId,
-        permissions: ["posts", "feeds"],
-      }),
-    });
-    const url = body.url ?? body.auth_url;
-    if (!url) throw new Error("Post for Me did not return a connect URL.");
-    return { url };
+  async createAuthUrl({ platform, externalId, redirectUrl, forceReauth }) {
+    const body: Record<string, unknown> = {
+      platform,
+      external_id: externalId,
+      permissions: ["posts", "feeds"],
+    };
+    if (forceReauth) body.force_reauth = true;
+    if (!redirectUrl) return authUrl(body);
+    try {
+      return await authUrl({ ...body, redirect_url_override: redirectUrl });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!/redirect/i.test(message)) throw error;
+      return authUrl(body);
+    }
   },
   async listAccounts() {
-    const body = await request<unknown>("/v1/social-accounts");
-    return listFrom(body);
+    const accounts: AccountList["accounts"] = [];
+    let cursor: string | null = null;
+    let complete = true;
+    for (let page = 0; page < 5; page += 1) {
+      const path = cursor ? `/v1/social-accounts?cursor=${encodeURIComponent(cursor)}` : "/v1/social-accounts";
+      const body = await request<unknown>(path);
+      accounts.push(...listFrom(body));
+      cursor = nextCursor(body);
+      if (!cursor) return { accounts, complete };
+    }
+    complete = false;
+    return { accounts, complete };
   },
   async getAccount(id) {
     const body = await request<unknown>(`/v1/social-accounts/${id}`);

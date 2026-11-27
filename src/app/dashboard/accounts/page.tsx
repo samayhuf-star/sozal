@@ -2,11 +2,16 @@ import { AccountManager } from "@/components/account-manager";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { postForMeMode } from "@/lib/postforme";
+import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
-export default async function AccountsPage() {
+export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string }> }) {
   const user = await requireUser();
   const { current } = await resolveWorkspace(user.id);
   if (!current) return null;
+  const params = await searchParams;
+  if (postForMeMode() === "live") {
+    await syncWorkspaceAccounts(current.workspaceId).catch(() => undefined);
+  }
   const accounts = await prisma.socialAccount.findMany({
     where: { workspaceId: current.workspaceId },
     orderBy: { connectedAt: "desc" },
@@ -15,11 +20,13 @@ export default async function AccountsPage() {
     <AccountManager
       demo={postForMeMode() === "mock"}
       canManage={hasRole(current.role, "ADMIN")}
+      failed={params.connected === "failed"}
       accounts={accounts.map((account) => ({
         id: account.id,
         platform: account.platform,
         username: account.username,
         displayName: account.displayName,
+        avatarUrl: account.avatarUrl,
         health: account.health,
         healthDetail: account.healthDetail,
       }))}

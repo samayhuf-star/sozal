@@ -1,0 +1,1 @@
+ALTER TYPE "SocialPlatform" ADD VALUE 'TIKTOK_BUSINESS';

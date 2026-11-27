@@ -2,11 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 
+import { healthFromRemoteStatus } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
+import { appUrl } from "@/lib/env";
 import { platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe } from "@/lib/postforme";
+import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
 async function adminContext() {
   const user = await requireUser();
@@ -15,12 +18,15 @@ async function adminContext() {
   return { current };
 }
 
-export async function connectAccount(input: { platform: PlatformId; username?: string; displayName?: string }) {
+export async function connectAccount(input: { platform: PlatformId }) {
   const context = await adminContext();
   if ("error" in context) return { ok: false as const, error: context.error };
   const workspace = context.current.workspace;
   const platform = platformById(input.platform);
   if (!platform) return { ok: false as const, error: "Choose a network." };
+
+  const adapter = postForMe();
+  if (adapter.mode !== "live") return { ok: false as const, soon: true as const };
 
   const entitlements = entitlementsFor(workspace.billingAccount);
   if (!entitlements.active) return { ok: false as const, error: "Your trial has ended. Choose a plan to connect accounts." };
@@ -31,27 +37,16 @@ export async function connectAccount(input: { platform: PlatformId; username?: s
     return { ok: false as const, error: `This brand can connect ${entitlements.accountsPerWorkspace} accounts.` };
   }
 
-  const adapter = postForMe();
-  if (adapter.mode === "live") {
-    const { url } = await adapter.createAuthUrl({ platform: platform.api, externalId: workspace.id });
+  try {
+    const { url } = await adapter.createAuthUrl({
+      platform: platform.api,
+      externalId: workspace.id,
+      redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
+    });
     return { ok: true as const, url };
+  } catch {
+    return { ok: false as const, error: "That network did not open. Try the card again." };
   }
-
-  const username = (input.username ?? "").replace(/^@/, "").trim();
-  const displayName = (input.displayName ?? "").trim() || username;
-  if (username.length < 2) return { ok: false as const, error: "Enter a username." };
-  const account = await prisma.socialAccount.create({
-    data: {
-      workspaceId: workspace.id,
-      platform: platform.id,
-      displayName,
-      username,
-      health: "HEALTHY",
-      postformeAccountId: `mock_${crypto.randomUUID()}`,
-    },
-  });
-  revalidatePath("/dashboard/accounts");
-  return { ok: true as const, accountId: account.id };
 }
 
 export async function disconnectAccount(accountId: string) {
@@ -82,18 +77,30 @@ export async function reconnectAccount(accountId: string) {
   const platform = platformById(account.platform);
   if (!platform) return { ok: false as const, error: "Unknown network." };
 
-  if (postForMe().mode === "live") {
+  if (postForMe().mode !== "live") return { ok: false as const, soon: true as const };
+
+  try {
     const { url } = await postForMe().createAuthUrl({
       platform: platform.api,
       externalId: context.current.workspace.id,
+      redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
+      forceReauth: true,
     });
     return { ok: true as const, url };
+  } catch {
+    return { ok: false as const, error: "That network did not open. Try the card again." };
   }
+}
 
-  await prisma.socialAccount.update({
-    where: { id: account.id },
-    data: { health: "HEALTHY", disconnectedAt: null, healthDetail: null, connectedAt: new Date() },
-  });
+export async function refreshAccounts() {
+  const context = await adminContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  if (postForMe().mode !== "live") return { ok: false as const, soon: true as const };
+  try {
+    await syncWorkspaceAccounts(context.current.workspaceId);
+  } catch {
+    return { ok: false as const, error: "Status could not be refreshed. Try again." };
+  }
   revalidatePath("/dashboard/accounts");
   return { ok: true as const };
 }
@@ -123,7 +130,8 @@ export async function importLiveAccounts(accountIds: string[]) {
           displayName: remote.displayName,
           username: remote.username,
           avatarUrl: remote.avatarUrl,
-          health: "HEALTHY",
+          health: healthFromRemoteStatus(remote.status),
+          healthDetail: remote.status,
           disconnectedAt: null,
         },
       });
@@ -136,7 +144,8 @@ export async function importLiveAccounts(accountIds: string[]) {
           displayName: remote.displayName,
           username: remote.username,
           avatarUrl: remote.avatarUrl,
-          health: "HEALTHY",
+          health: healthFromRemoteStatus(remote.status),
+          healthDetail: remote.status,
         },
       });
     }
