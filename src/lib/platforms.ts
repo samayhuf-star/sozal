@@ -27,3 +27,6 @@ export function platformFromApi(value: string) {
 export function platformInitial(id: string) {
   return platformById(id)?.label.slice(0, 2).toUpperCase() ?? id.slice(0, 2);
 }
+
+/** Platforms shown on each Brands row (TikTok Business shares the TikTok mark). */
+export const BRAND_ROW_PLATFORMS = PLATFORMS.filter((platform) => platform.id !== "TIKTOK_BUSINESS");

@@ -1,10 +1,33 @@
 import type { ReactNode } from "react";
 
-export function NetworkMark({ platform, size = "md" }: { platform: string; size?: "sm" | "md" }) {
+const PLATFORM_COLOR: Record<string, string> = {
+  INSTAGRAM: "text-[#E4405F]",
+  FACEBOOK: "text-[#1877F2]",
+  X: "text-foreground",
+  LINKEDIN: "text-[#0A66C2]",
+  TIKTOK: "text-foreground",
+  TIKTOK_BUSINESS: "text-foreground",
+  YOUTUBE: "text-[#FF0000]",
+  THREADS: "text-foreground",
+  PINTEREST: "text-[#E60023]",
+  BLUESKY: "text-[#1185FE]",
+};
+
+export function NetworkMark({
+  platform,
+  size = "md",
+  tone = "color",
+}: {
+  platform: string;
+  size?: "sm" | "md";
+  tone?: "color" | "muted";
+}) {
   const box = size === "sm" ? "size-5 rounded-md" : "size-8 rounded-lg";
   const icon = size === "sm" ? "size-3" : "size-4";
+  const color = tone === "muted" ? "text-muted-foreground/35" : (PLATFORM_COLOR[platform] ?? "text-foreground");
+  const background = tone === "muted" ? "bg-secondary/50" : "bg-secondary";
   return (
-    <span className={`grid shrink-0 place-items-center bg-secondary text-foreground ${box}`} aria-hidden="true">
+    <span className={`grid shrink-0 place-items-center ${background} ${color} ${box}`} aria-hidden="true">
       <svg viewBox="0 0 24 24" className={icon} fill="currentColor">
         {paths[platform] ?? <circle cx="12" cy="12" r="6" />}
       </svg>

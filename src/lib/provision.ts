@@ -27,6 +27,15 @@ function slugify(name: string) {
   return `${base || "brand"}-${randomBytes(3).toString("hex")}`;
 }
 
+function parseLogo(logo?: string | null) {
+  if (!logo) return { ok: true as const, logoUrl: undefined as string | undefined };
+  const v = logo.trim();
+  if (!LOGO_PREFIX.test(v) || v.length > LOGO_MAX_CHARS) {
+    return { ok: false as const, error: "invalid logo (png/jpg/webp/gif data URI under 300KB)" };
+  }
+  return { ok: true as const, logoUrl: v };
+}
+
 async function ensureEnterpriseOwner(email: string) {
   const user = await prisma.user.upsert({
     where: { email },
@@ -46,6 +55,109 @@ async function ensureEnterpriseOwner(email: string) {
   return { user, billing };
 }
 
+async function addOwnerMembers(workspaceId: string, emails: string[]) {
+  const members: string[] = [];
+  for (const email of emails) {
+    const u = await prisma.user.upsert({ where: { email }, create: { email }, update: {} });
+    await prisma.workspaceMember.upsert({
+      where: { workspaceId_userId: { workspaceId, userId: u.id } },
+      create: { workspaceId, userId: u.id, role: "OWNER" },
+      update: {},
+    });
+    members.push(email);
+  }
+  return members;
+}
+
+function memberList(input?: string[]) {
+  return (input?.length ? input : adminEmails()).map((e) => e.trim().toLowerCase()).filter(Boolean);
+}
+
+async function findExistingBrand(name: string, memberEmails: string[]) {
+  const needle = name.trim().toLowerCase();
+  const internalUsers = await prisma.user.findMany({
+    where: { email: { in: OWNER_POOL } },
+    select: { id: true },
+  });
+  if (internalUsers.length) {
+    const underInternal = await prisma.workspace.findMany({
+      where: { billingAccount: { ownerUserId: { in: internalUsers.map((u) => u.id) } } },
+      select: { id: true, name: true, slug: true, logoUrl: true },
+    });
+    const hit = underInternal.find((w) => w.name.trim().toLowerCase() === needle);
+    if (hit) return hit;
+  }
+
+  if (memberEmails.length) {
+    const memberships = await prisma.workspaceMember.findMany({
+      where: { user: { email: { in: memberEmails } } },
+      select: { workspace: { select: { id: true, name: true, slug: true, logoUrl: true } } },
+    });
+    const hit = memberships.map((m) => m.workspace).find((w) => w.name.trim().toLowerCase() === needle);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+async function finishExisting(
+  existing: { id: string; name: string; slug: string; logoUrl: string | null },
+  memberEmails: string[],
+  logoUrl?: string,
+) {
+  if (logoUrl && !existing.logoUrl) {
+    await prisma.workspace.update({ where: { id: existing.id }, data: { logoUrl } });
+  }
+  await addOwnerMembers(existing.id, memberEmails);
+  return { status: 200 as const, ok: true as const, created: false, workspaceId: existing.id, slug: existing.slug };
+}
+
+export async function listProvisionedBrands() {
+  const admins = adminEmails();
+  const internalUsers = await prisma.user.findMany({
+    where: { email: { in: OWNER_POOL } },
+    select: { id: true, email: true },
+  });
+  const workspaces = await prisma.workspace.findMany({
+    where: {
+      OR: [
+        ...(internalUsers.length
+          ? [{ billingAccount: { ownerUserId: { in: internalUsers.map((u) => u.id) } } }]
+          : []),
+        ...(admins.length ? [{ members: { some: { user: { email: { in: admins } } } } }] : []),
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      timezone: true,
+      logoUrl: true,
+      createdAt: true,
+      billingAccount: { select: { owner: { select: { email: true } } } },
+      members: { select: { role: true, user: { select: { email: true } } } },
+      accounts: { where: { health: { not: "DISCONNECTED" } }, select: { platform: true, username: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  const seen = new Set<string>();
+  return workspaces
+    .filter((w) => {
+      if (seen.has(w.id)) return false;
+      seen.add(w.id);
+      return true;
+    })
+    .map((w) => ({
+      id: w.id,
+      name: w.name,
+      slug: w.slug,
+      timezone: w.timezone,
+      hasLogo: Boolean(w.logoUrl),
+      owner: w.billingAccount.owner.email,
+      members: w.members.map((m) => ({ email: m.user.email, role: m.role })),
+      accounts: w.accounts,
+    }));
+}
+
 export async function provisionBrand(input: {
   name: string;
   timezone?: string;
@@ -56,26 +168,17 @@ export async function provisionBrand(input: {
   const name = (input.name ?? "").trim();
   if (name.length < 2 || name.length > 80) return { status: 400, error: "name must be 2-80 chars" };
   const timezone = TIMEZONES.includes(input.timezone as (typeof TIMEZONES)[number]) ? input.timezone! : "Asia/Kolkata";
-  let logoUrl: string | undefined;
-  if (input.logo) {
-    const v = input.logo.trim();
-    if (!LOGO_PREFIX.test(v) || v.length > LOGO_MAX_CHARS) return { status: 400, error: "invalid logo (png/jpg/webp/gif data URI under 300KB)" };
-    logoUrl = v;
-  }
+  const logo = parseLogo(input.logo);
+  if (!logo.ok) return { status: 400, error: logo.error };
 
   const poolEmails = input.ownerEmail ? [input.ownerEmail.trim().toLowerCase()] : OWNER_POOL;
   if (input.ownerEmail && !/^internal-owner-[0-9]+@sozal\.pro$/.test(poolEmails[0])) {
     return { status: 400, error: "ownerEmail must be an internal-owner-N@sozal.pro address" };
   }
 
-  // Idempotent: same name under an internal owner returns the existing brand.
-  const internalUsers = await prisma.user.findMany({ where: { email: { in: [...OWNER_POOL, ...poolEmails] } }, select: { id: true } });
-  if (internalUsers.length) {
-    const existing = await prisma.workspace.findFirst({
-      where: { name, billingAccount: { ownerUserId: { in: internalUsers.map((u) => u.id) } } },
-    });
-    if (existing) return { status: 200, ok: true, created: false, workspaceId: existing.id, slug: existing.slug };
-  }
+  const members = memberList(input.memberEmails);
+  const existing = await findExistingBrand(name, members);
+  if (existing) return finishExisting(existing, members, logo.logoUrl);
 
   // Pick the first internal owner with free capacity.
   let chosen: Awaited<ReturnType<typeof ensureEnterpriseOwner>> | null = null;
@@ -94,24 +197,14 @@ export async function provisionBrand(input: {
       name,
       slug: slugify(name),
       timezone,
-      logoUrl,
+      logoUrl: logo.logoUrl,
       billingAccountId: chosen.billing.id,
       postformeExternalId: `pending-${randomBytes(8).toString("hex")}`,
       members: { create: { userId: chosen.user.id, role: "OWNER" } },
     },
   });
   await prisma.workspace.update({ where: { id: workspace.id }, data: { postformeExternalId: workspace.id } });
-
-  // Also give the human admin(s) OWNER access so the brand shows in their UI.
-  const members = (input.memberEmails?.length ? input.memberEmails : adminEmails()).map((e) => e.trim().toLowerCase()).filter(Boolean);
-  for (const email of members) {
-    const u = await prisma.user.upsert({ where: { email }, create: { email }, update: {} });
-    await prisma.workspaceMember.upsert({
-      where: { workspaceId_userId: { workspaceId: workspace.id, userId: u.id } },
-      create: { workspaceId: workspace.id, userId: u.id, role: "OWNER" },
-      update: {},
-    });
-  }
+  await addOwnerMembers(workspace.id, members);
 
   return { status: 200, ok: true, created: true, workspaceId: workspace.id, slug: workspace.slug, owner: chosen.user.email };
 }

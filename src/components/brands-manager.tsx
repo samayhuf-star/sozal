@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { fileToLogoDataUrl } from "@/lib/brand-logo";
-import { platformById } from "@/lib/platforms";
+import { BRAND_ROW_PLATFORMS, platformById } from "@/lib/platforms";
 import { TIMEZONES } from "@/lib/time";
 
 interface BrandAccount {
@@ -68,6 +68,15 @@ export function BrandsManager({
     return role === "OWNER" || role === "ADMIN";
   }
 
+  function openAccounts(brandId: string) {
+    startTransition(async () => {
+      if (brandId !== currentId) {
+        await switchWorkspace(brandId);
+      }
+      router.push("/dashboard/accounts");
+    });
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -97,34 +106,16 @@ export function BrandsManager({
                   {brand.id === currentId ? (
                     <span className="text-xs font-normal text-muted-foreground">Current</span>
                   ) : null}
-                  {brand.accounts.length > 0 ? (
-                    <span className="inline-flex flex-wrap items-center gap-1">
-                      {brand.accounts.map((account) => {
-                        const label = platformById(account.platform)?.label ?? account.platform;
-                        const handle = account.username.replace(/^@/, "");
-                        return (
-                          <Tooltip key={account.id}>
-                            <TooltipTrigger asChild>
-                              <span
-                                className="inline-flex cursor-default"
-                                tabIndex={0}
-                                aria-label={`${label} @${handle}`}
-                              >
-                                <NetworkMark platform={account.platform} size="sm" />
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent>{`${label} · @${handle}`}</TooltipContent>
-                          </Tooltip>
-                        );
-                      })}
-                    </span>
-                  ) : (
-                    <span className="text-xs font-normal text-muted-foreground">No accounts</span>
-                  )}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {brand.timezone} · {brand.role.toLowerCase()}
                 </p>
+                <BrandNetworkIcons
+                  brandId={brand.id}
+                  accounts={brand.accounts}
+                  disabled={pending}
+                  onOpenAccounts={openAccounts}
+                />
               </div>
               <div className="flex flex-wrap gap-2">
                 {brand.id !== currentId ? (
@@ -276,5 +267,48 @@ export function BrandsManager({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function BrandNetworkIcons({
+  brandId,
+  accounts,
+  disabled,
+  onOpenAccounts,
+}: {
+  brandId: string;
+  accounts: BrandAccount[];
+  disabled: boolean;
+  onOpenAccounts: (brandId: string) => void;
+}) {
+  const connected = new Map(accounts.map((account) => [account.platform, account]));
+  return (
+    <span className="mt-1.5 flex flex-wrap items-center gap-1">
+      {BRAND_ROW_PLATFORMS.map((platform) => {
+        const account =
+          connected.get(platform.id) ??
+          (platform.id === "TIKTOK" ? connected.get("TIKTOK_BUSINESS") : undefined);
+        const markPlatform = account?.platform ?? platform.id;
+        const label = platformById(markPlatform)?.label ?? platform.label;
+        const handle = account ? account.username.replace(/^@/, "") : null;
+        const tooltip = handle ? `${label} · @${handle}` : `Connect ${label}`;
+        return (
+          <Tooltip key={platform.id}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onOpenAccounts(brandId)}
+                className="rounded-md disabled:opacity-50"
+                aria-label={tooltip}
+              >
+                <NetworkMark platform={markPlatform} size="sm" tone={account ? "color" : "muted"} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{tooltip}</TooltipContent>
+          </Tooltip>
+        );
+      })}
+    </span>
   );
 }
