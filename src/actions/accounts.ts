@@ -9,13 +9,13 @@ import { entitlementsFor } from "@/lib/entitlements";
 import { appUrl } from "@/lib/env";
 import { platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
-import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
+import { DIVI_MOOD_WORKSPACE_ID, syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
 async function adminContext() {
   const user = await requireUser();
-  const { current } = await resolveWorkspace(user.id);
+  const { current, memberships } = await resolveWorkspace(user.id);
   if (!current || !hasRole(current.role, "ADMIN")) return { error: "Only an admin can manage accounts." as const };
-  return { current };
+  return { current, memberships, user };
 }
 
 function platformDataFor(platformApi: string) {
@@ -133,48 +133,63 @@ export async function importLiveAccounts(accountIds: string[]) {
   const context = await adminContext();
   if ("error" in context) return { ok: false as const, error: context.error };
   if (postForMe().mode !== "live") return { ok: true as const, imported: 0 };
-  const workspace = context.current.workspace;
+  const fallbackWorkspace = context.current.workspace;
   const adapter = postForMe();
   const ids = accountIds.map((id) => id.trim()).filter(Boolean);
   let imported = 0;
   for (const id of ids) {
     const remote = await adapter.getAccount(id);
     if (!remote) continue;
-    if (remote.externalId && remote.externalId !== workspace.id) continue;
-    await adapter.updateExternalId(id, workspace.id).catch(() => undefined);
     const platform = platformFromApi(remote.platform);
     if (!platform) continue;
+    if (remote.externalId === DIVI_MOOD_WORKSPACE_ID) continue;
+
+    let targetWorkspaceId = fallbackWorkspace.id;
+    if (remote.externalId) {
+      // Honor the brand already stored on the Post for Me account. Never overwrite it
+      // with whichever workspace happens to be selected when the callback lands.
+      const target = await prisma.workspace.findFirst({
+        where: { OR: [{ id: remote.externalId }, { postformeExternalId: remote.externalId }] },
+      });
+      if (!target || target.id === DIVI_MOOD_WORKSPACE_ID) continue;
+      const membership = context.memberships.find((member) => member.workspaceId === target.id);
+      if (!membership || !hasRole(membership.role, "ADMIN")) continue;
+      targetWorkspaceId = target.id;
+    } else {
+      await adapter.updateExternalId(id, fallbackWorkspace.id).catch(() => undefined);
+      targetWorkspaceId = fallbackWorkspace.id;
+    }
+
+    const health = healthFromRemoteStatus(remote.status);
+    const data = {
+      displayName: remote.displayName,
+      username: remote.username,
+      avatarUrl: remote.avatarUrl,
+      health,
+      healthDetail: remote.status,
+      disconnectedAt: health === "DISCONNECTED" ? new Date() : null,
+    };
     const existing = await prisma.socialAccount.findFirst({
-      where: { workspaceId: workspace.id, postformeAccountId: id },
+      where: { postformeAccountId: id, workspaceId: { not: DIVI_MOOD_WORKSPACE_ID } },
     });
     if (existing) {
       await prisma.socialAccount.update({
         where: { id: existing.id },
-        data: {
-          displayName: remote.displayName,
-          username: remote.username,
-          avatarUrl: remote.avatarUrl,
-          health: healthFromRemoteStatus(remote.status),
-          healthDetail: remote.status,
-          disconnectedAt: null,
-        },
+        data: { ...data, workspaceId: targetWorkspaceId, platform: platform.id },
       });
     } else {
       await prisma.socialAccount.create({
         data: {
-          workspaceId: workspace.id,
+          workspaceId: targetWorkspaceId,
           platform: platform.id,
           postformeAccountId: id,
-          displayName: remote.displayName,
-          username: remote.username,
-          avatarUrl: remote.avatarUrl,
-          health: healthFromRemoteStatus(remote.status),
-          healthDetail: remote.status,
+          ...data,
         },
       });
     }
     imported += 1;
   }
   revalidatePath("/dashboard/accounts");
+  revalidatePath("/dashboard/brands");
   return { ok: true as const, imported };
 }

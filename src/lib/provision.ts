@@ -12,14 +12,21 @@ const OWNER_POOL = ["internal-owner-1@sozal.pro", "internal-owner-2@sozal.pro", 
 const LOGO_MAX_CHARS = 420_000;
 const LOGO_PREFIX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
 
-export function tokenOk(header: string | null) {
-  const expected = env("INTERNAL_PROVISION_TOKEN");
-  if (!expected || expected.length < 24 || !header) return false;
-  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
-  if (!m) return false;
-  const a = Buffer.from(m[1]);
+function tokenMatches(headerToken: string, expected: string | undefined) {
+  if (!expected || expected.length < 24) return false;
+  const a = Buffer.from(headerToken);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function tokenOk(header: string | null) {
+  if (!header) return false;
+  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
+  if (!m) return false;
+  return (
+    tokenMatches(m[1], env("INTERNAL_PROVISION_TOKEN")) ||
+    tokenMatches(m[1], env("INTERNAL_RECONCILE_TOKEN"))
+  );
 }
 
 function slugify(name: string) {

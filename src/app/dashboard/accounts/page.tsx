@@ -6,11 +6,14 @@ import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string }> }) {
   const user = await requireUser();
-  const { current } = await resolveWorkspace(user.id);
+  const { current, memberships } = await resolveWorkspace(user.id);
   if (!current) return null;
   const params = await searchParams;
   if (postForMeMode() === "live") {
-    await syncWorkspaceAccounts(current.workspaceId).catch(() => undefined);
+    for (const member of memberships) {
+      if (!hasRole(member.role, "ADMIN")) continue;
+      await syncWorkspaceAccounts(member.workspaceId).catch(() => undefined);
+    }
   }
   const accounts = await prisma.socialAccount.findMany({
     where: { workspaceId: current.workspaceId },
