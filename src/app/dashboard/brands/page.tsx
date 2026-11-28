@@ -12,6 +12,21 @@ export default async function BrandsPage() {
   const entitlements = billing ? entitlementsFor(billing, user.email) : null;
   const ownedCount = billing ? await prisma.workspace.count({ where: { billingAccountId: billing.id } }) : 0;
 
+  const workspaceIds = memberships.map((member) => member.workspaceId);
+  const connected = workspaceIds.length
+    ? await prisma.socialAccount.findMany({
+        where: { workspaceId: { in: workspaceIds }, health: { not: "DISCONNECTED" } },
+        select: { id: true, workspaceId: true, platform: true, username: true },
+        orderBy: [{ connectedAt: "asc" }, { username: "asc" }],
+      })
+    : [];
+  const accountsByWorkspace = new Map<string, { id: string; platform: string; username: string }[]>();
+  for (const account of connected) {
+    const list = accountsByWorkspace.get(account.workspaceId) ?? [];
+    list.push({ id: account.id, platform: account.platform, username: account.username });
+    accountsByWorkspace.set(account.workspaceId, list);
+  }
+
   return (
     <BrandsManager
       currentId={current.workspaceId}
@@ -21,6 +36,7 @@ export default async function BrandsPage() {
         timezone: member.workspace.timezone,
         logoUrl: member.workspace.logoUrl,
         role: member.role,
+        accounts: accountsByWorkspace.get(member.workspaceId) ?? [],
       }))}
       canCreate={entitlements ? ownedCount < entitlements.workspaces : true}
       limitMessage={entitlements ? brandLimitMessage(entitlements) : "Upgrade to add more brands."}

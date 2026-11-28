@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 
-export function NetworkMark({ platform }: { platform: string }) {
+export function NetworkMark({ platform, size = "md" }: { platform: string; size?: "sm" | "md" }) {
+  const box = size === "sm" ? "size-5 rounded-md" : "size-8 rounded-lg";
+  const icon = size === "sm" ? "size-3" : "size-4";
   return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-foreground" aria-hidden="true">
-      <svg viewBox="0 0 24 24" className="size-4" fill="currentColor">
+    <span className={`grid shrink-0 place-items-center bg-secondary text-foreground ${box}`} aria-hidden="true">
+      <svg viewBox="0 0 24 24" className={icon} fill="currentColor">
         {paths[platform] ?? <circle cx="12" cy="12" r="6" />}
       </svg>
     </span>

@@ -5,8 +5,10 @@ import { useState, useTransition } from "react";
 
 import { deleteBrand, switchWorkspace, updateBrand } from "@/actions/workspace";
 import { BrandAvatar } from "@/components/brand-avatar";
+import { NetworkMark } from "@/components/network-mark";
 import { NewBrandDialog } from "@/components/new-brand-dialog";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -18,7 +20,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { fileToLogoDataUrl } from "@/lib/brand-logo";
+import { platformById } from "@/lib/platforms";
 import { TIMEZONES } from "@/lib/time";
+
+interface BrandAccount {
+  id: string;
+  platform: string;
+  username: string;
+}
 
 interface BrandRow {
   id: string;
@@ -26,6 +35,7 @@ interface BrandRow {
   timezone: string;
   logoUrl?: string | null;
   role: string;
+  accounts: BrandAccount[];
 }
 
 export function BrandsManager({
@@ -82,11 +92,35 @@ export function BrandsManager({
             <div className="flex flex-wrap items-center gap-3">
               <BrandAvatar name={brand.name} logoUrl={brand.logoUrl} size="md" />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">
-                  {brand.name}
+                <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="truncate font-medium">{brand.name}</span>
                   {brand.id === currentId ? (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">Current</span>
+                    <span className="text-xs font-normal text-muted-foreground">Current</span>
                   ) : null}
+                  {brand.accounts.length > 0 ? (
+                    <span className="inline-flex flex-wrap items-center gap-1">
+                      {brand.accounts.map((account) => {
+                        const label = platformById(account.platform)?.label ?? account.platform;
+                        const handle = account.username.replace(/^@/, "");
+                        return (
+                          <Tooltip key={account.id}>
+                            <TooltipTrigger asChild>
+                              <span
+                                className="inline-flex cursor-default"
+                                tabIndex={0}
+                                aria-label={`${label} @${handle}`}
+                              >
+                                <NetworkMark platform={account.platform} size="sm" />
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent>{`${label} · @${handle}`}</TooltipContent>
+                          </Tooltip>
+                        );
+                      })}
+                    </span>
+                  ) : (
+                    <span className="text-xs font-normal text-muted-foreground">No accounts</span>
+                  )}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {brand.timezone} · {brand.role.toLowerCase()}
