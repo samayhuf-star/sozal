@@ -103,13 +103,17 @@ function nextCursor(body: unknown) {
 
 export const liveAdapter: PostForMeAdapter = {
   mode: "live",
-  async createAuthUrl({ platform, externalId, redirectUrl, forceReauth }) {
+  async createAuthUrl({ platform, externalId, redirectUrl, forceReauth, platformData }) {
     const body: Record<string, unknown> = {
       platform,
       external_id: externalId,
       permissions: ["posts", "feeds"],
     };
     if (forceReauth) body.force_reauth = true;
+    const data =
+      platformData ??
+      (platform === "instagram" ? { instagram: { connection_type: "instagram" } } : undefined);
+    if (data) body.platform_data = data;
     if (!redirectUrl) return authUrl(body);
     try {
       return await authUrl({ ...body, redirect_url_override: redirectUrl });

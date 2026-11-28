@@ -41,9 +41,19 @@ export interface AccountList {
   complete: boolean;
 }
 
+export type PostForMePlatformData = {
+  instagram?: { connection_type: "instagram" | "facebook" };
+};
+
 export interface PostForMeAdapter {
   mode: "mock" | "live";
-  createAuthUrl(input: { platform: string; externalId: string; redirectUrl?: string; forceReauth?: boolean }): Promise<{ url: string }>;
+  createAuthUrl(input: {
+    platform: string;
+    externalId: string;
+    redirectUrl?: string;
+    forceReauth?: boolean;
+    platformData?: PostForMePlatformData;
+  }): Promise<{ url: string }>;
   listAccounts(): Promise<AccountList>;
   getAccount(id: string): Promise<RemoteAccount | null>;
   updateExternalId(id: string, externalId: string): Promise<void>;
