@@ -9,7 +9,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (!current) return null;
   const params = await searchParams;
   const billing = current.workspace.billingAccount;
-  const entitlements = entitlementsFor(billing);
+  const entitlements = entitlementsFor(billing, billing.owner?.email);
   const notice = params.checkout === "success"
     ? "Payment received. Your plan updates in a few seconds."
     : params.checkout === "cancel"

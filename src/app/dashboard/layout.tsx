@@ -20,7 +20,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!current) return <CreateWorkspace />;
 
   const billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: user.id } });
-  const entitlements = billing ? entitlementsFor(billing) : null;
+  const entitlements = billing ? entitlementsFor(billing, user.email) : null;
   const ownedCount = billing ? await prisma.workspace.count({ where: { billingAccountId: billing.id } }) : 0;
   const canCreateBrand = entitlements ? ownedCount < entitlements.workspaces : true;
   const limitMessage = entitlements

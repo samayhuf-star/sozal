@@ -25,10 +25,15 @@ export async function POST(request: Request) {
   if (kind === "VIDEO" && size > 100 * 1024 * 1024) return NextResponse.json({ error: "Videos must be 100 MB or smaller." }, { status: 400 });
 
   if (kind === "VIDEO") {
-    const entitlements = entitlementsFor(current.workspace.billingAccount);
-    const nextBytes = current.workspace.videoBytes + BigInt(size);
-    if (nextBytes > BigInt(entitlements.videoStorageBytes)) {
-      return NextResponse.json({ error: "This brand is at its video storage cap." }, { status: 400 });
+    const entitlements = entitlementsFor(
+      current.workspace.billingAccount,
+      current.workspace.billingAccount.owner?.email,
+    );
+    if (!entitlements.unlimited && Number.isFinite(entitlements.videoStorageBytes)) {
+      const nextBytes = current.workspace.videoBytes + BigInt(size);
+      if (nextBytes > BigInt(entitlements.videoStorageBytes)) {
+        return NextResponse.json({ error: "This brand is at its video storage cap." }, { status: 400 });
+      }
     }
   }
 

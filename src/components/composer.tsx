@@ -189,7 +189,7 @@ export function Composer({
           </div>
         ) : null}
         <div className="space-y-3">
-          <Label htmlFor="media">Images or one video</Label>
+          <Label htmlFor="media">Images, GIFs, or one video</Label>
           <Input id="media" className="max-w-full overflow-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" multiple onChange={(event) => uploadFiles(event.target.files)} />
           {uploading ? <p className="text-sm text-muted-foreground">Uploading…</p> : null}
           {media.length > 1 ? <p className="text-sm text-muted-foreground">Carousel · {media.length} images</p> : null}

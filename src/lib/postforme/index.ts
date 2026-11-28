@@ -12,3 +12,5 @@ export function postForMe(): PostForMeAdapter {
 export function postForMeMode() {
   return postForMe().mode;
 }
+
+export { PostForMeError, redactUpstream } from "@/lib/postforme/live";

@@ -34,7 +34,7 @@ export async function savePost(input: {
   if ("error" in context) return { ok: false as const, error: context.error };
   const { user, current } = context;
   const workspace = current.workspace;
-  const entitlements = entitlementsFor(workspace.billingAccount);
+  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
 
   const caption = input.caption.trim();
   const title = input.title?.trim() || null;

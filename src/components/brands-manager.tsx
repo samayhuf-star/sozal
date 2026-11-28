@@ -64,7 +64,9 @@ export function BrandsManager({
         <div>
           <h1 className="text-[28px] font-normal tracking-[-0.02em]">Brands</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {planName}: {used} of {limit} brand{limit === 1 ? "" : "s"} on your plan. Switching stays until you change it.
+            {Number.isFinite(limit)
+              ? `${planName}: ${used} of ${limit} brand${limit === 1 ? "" : "s"} on your plan. Switching stays until you change it.`
+              : `${planName}: ${used} brand${used === 1 ? "" : "s"} · Unlimited. Switching stays until you change it.`}
           </p>
         </div>
         <Button type="button" onClick={() => setNewOpen(true)}>

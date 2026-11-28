@@ -37,23 +37,42 @@ export function AccountManager({ accounts, canManage, failed }: { accounts: Acco
   }, [failed]);
 
   async function connect(platform: PlatformId) {
-    if (!canManage || pending) return;
+    if (!canManage) {
+      toast("You can view accounts. An admin connects them.");
+      return;
+    }
+    if (pending) return;
     setPending(platform);
-    const result = await connectAccount({ platform });
-    if (!result.ok) {
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
       setPending(null);
-      if ("soon" in result && result.soon) {
-        toast("Connecting opens soon");
+      toast("That network did not open in time. Try the card again.");
+    }, 20_000);
+    try {
+      const result = await connectAccount({ platform });
+      if (timedOut) return;
+      window.clearTimeout(timer);
+      if (!result.ok) {
+        if ("soon" in result && result.soon) {
+          toast("Connecting opens soon");
+          return;
+        }
+        toast(result.error ?? "That network did not open. Try the card again.");
         return;
       }
-      toast(result.error ?? "That network did not open.");
-      return;
+      if ("url" in result && result.url) {
+        window.open(result.url, "_self");
+        return;
+      }
+      toast("That network did not return a connect link. Try the card again.");
+    } catch {
+      if (timedOut) return;
+      window.clearTimeout(timer);
+      toast("That network did not open. Try the card again.");
+    } finally {
+      if (!timedOut) setPending(null);
     }
-    if ("url" in result && result.url) {
-      window.location.href = result.url;
-      return;
-    }
-    setPending(null);
   }
 
   async function refresh() {
@@ -72,20 +91,38 @@ export function AccountManager({ accounts, canManage, failed }: { accounts: Acco
   }
 
   async function run(action: () => Promise<{ ok: boolean; error?: string; url?: string; soon?: boolean }>) {
-    const result = await action();
-    if (!result.ok) {
-      if (result.soon) {
-        toast("Connecting opens soon");
+    if (pending) return;
+    setPending("action");
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      setPending(null);
+      toast("That network did not open in time. Try the card again.");
+    }, 20_000);
+    try {
+      const result = await action();
+      if (timedOut) return;
+      window.clearTimeout(timer);
+      if (!result.ok) {
+        if (result.soon) {
+          toast("Connecting opens soon");
+          return;
+        }
+        toast(result.error ?? "That did not work.");
         return;
       }
-      toast(result.error ?? "That did not work.");
-      return;
+      if (result.url) {
+        window.open(result.url, "_self");
+        return;
+      }
+      router.refresh();
+    } catch {
+      if (timedOut) return;
+      window.clearTimeout(timer);
+      toast("That did not work. Try again.");
+    } finally {
+      if (!timedOut) setPending(null);
     }
-    if (result.url) {
-      window.location.href = result.url;
-      return;
-    }
-    router.refresh();
   }
 
   return (

@@ -100,7 +100,7 @@ export function hasRole(role: MemberRole, minimum: MemberRole) {
 export async function getMemberships(userId: string) {
   return prisma.workspaceMember.findMany({
     where: { userId },
-    include: { workspace: { include: { billingAccount: true } } },
+    include: { workspace: { include: { billingAccount: { include: { owner: { select: { email: true } } } } } } },
     orderBy: { createdAt: "asc" },
   });
 }

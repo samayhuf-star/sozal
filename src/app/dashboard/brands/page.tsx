@@ -9,7 +9,7 @@ export default async function BrandsPage() {
   if (!current) return null;
 
   const billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: user.id } });
-  const entitlements = billing ? entitlementsFor(billing) : null;
+  const entitlements = billing ? entitlementsFor(billing, user.email) : null;
   const ownedCount = billing ? await prisma.workspace.count({ where: { billingAccountId: billing.id } }) : 0;
 
   return (

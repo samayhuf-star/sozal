@@ -5,6 +5,25 @@ import type { AccountList, CreateRemotePostInput, PostForMeAdapter, RemoteAccoun
 
 const BASE = "https://api.postforme.dev";
 
+export class PostForMeError extends Error {
+  status: number;
+  body: string;
+  constructor(status: number, body: string) {
+    const safe = redactUpstream(body);
+    super(status ? `Post for Me ${status}: ${safe}` : safe);
+    this.name = "PostForMeError";
+    this.status = status;
+    this.body = safe;
+  }
+}
+
+export function redactUpstream(text: string) {
+  return text
+    .replace(/bearer\s+[^\s"'\\]+/gi, "bearer [redacted]")
+    .replace(/(["']?(?:api[_-]?key|access_token|refresh_token|client_secret|secret|authorization|password|token)["']?\s*[:=]\s*["']?)[^"'\s,}\]]+/gi, "$1[redacted]")
+    .slice(0, 400);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const key = env("POSTFORME_API_KEY");
   if (!key) throw new Error("POSTFORME_API_KEY is not set.");
@@ -18,9 +37,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (response.status === 204) return undefined as T;
   const text = await response.text();
-  const body = text ? (JSON.parse(text) as unknown) : null;
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text) as unknown;
+    } catch {
+      body = null;
+    }
+  }
   if (!response.ok) {
-    throw new Error(`Post for Me ${response.status}: ${text.slice(0, 400)}`);
+    throw new PostForMeError(response.status, text);
   }
   return body as T;
 }
@@ -62,7 +88,7 @@ async function authUrl(body: Record<string, unknown>) {
     body: JSON.stringify(body),
   });
   const url = response.url ?? response.auth_url;
-  if (!url) throw new Error("The network did not return a connect link.");
+  if (!url) throw new PostForMeError(200, "The network did not return a connect link.");
   return { url };
 }
 

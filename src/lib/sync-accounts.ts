@@ -12,7 +12,7 @@ export async function syncWorkspaceAccounts(workspaceId: string) {
 
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },
-    include: { billingAccount: true },
+    include: { billingAccount: { include: { owner: { select: { email: true } } } } },
   });
   if (!workspace) return { synced: 0, live: true as const };
 
@@ -46,7 +46,7 @@ export async function syncWorkspaceAccounts(workspaceId: string) {
       continue;
     }
     if (remote.externalId !== workspaceId || health === "DISCONNECTED") continue;
-    const entitlements = entitlementsFor(workspace.billingAccount);
+    const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
     const connected = await prisma.socialAccount.count({
       where: { workspaceId, health: { not: "DISCONNECTED" } },
     });

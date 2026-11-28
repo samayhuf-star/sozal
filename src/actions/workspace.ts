@@ -54,7 +54,7 @@ export async function createWorkspace(nameInput: string, timezoneInput: string, 
   if (!logo.ok) return { ok: false as const, error: logo.error };
 
   const billing = await billingForUser(user.id);
-  const entitlements = entitlementsFor(billing);
+  const entitlements = entitlementsFor(billing, user.email);
   const count = await prisma.workspace.count({ where: { billingAccountId: billing.id } });
   if (count >= entitlements.workspaces) {
     return {

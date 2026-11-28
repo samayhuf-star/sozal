@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
 import { appUrl } from "@/lib/env";
 import { platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
-import { postForMe } from "@/lib/postforme";
+import { postForMe, PostForMeError } from "@/lib/postforme";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
 async function adminContext() {
@@ -16,6 +16,21 @@ async function adminContext() {
   const { current } = await resolveWorkspace(user.id);
   if (!current || !hasRole(current.role, "ADMIN")) return { error: "Only an admin can manage accounts." as const };
   return { current };
+}
+
+function connectFailure(platform: string, error: unknown) {
+  const status = error instanceof PostForMeError ? error.status : undefined;
+  const body =
+    error instanceof PostForMeError
+      ? error.body
+      : error instanceof Error
+        ? error.message
+        : "unknown";
+  console.error("[sozal] Post for Me auth-url failed", { platform, status, body });
+  if (status) {
+    return { ok: false as const, error: `That network did not open (Post for Me ${status}). Try the card again.` };
+  }
+  return { ok: false as const, error: "That network did not open. Try the card again." };
 }
 
 export async function connectAccount(input: { platform: PlatformId }) {
@@ -28,7 +43,7 @@ export async function connectAccount(input: { platform: PlatformId }) {
   const adapter = postForMe();
   if (adapter.mode !== "live") return { ok: false as const, soon: true as const };
 
-  const entitlements = entitlementsFor(workspace.billingAccount);
+  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
   if (!entitlements.active) return { ok: false as const, error: "Your trial has ended. Choose a plan to connect accounts." };
   const connected = await prisma.socialAccount.count({
     where: { workspaceId: workspace.id, health: { not: "DISCONNECTED" } },
@@ -44,8 +59,8 @@ export async function connectAccount(input: { platform: PlatformId }) {
       redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
     });
     return { ok: true as const, url };
-  } catch {
-    return { ok: false as const, error: "That network did not open. Try the card again." };
+  } catch (error) {
+    return connectFailure(platform.api, error);
   }
 }
 
@@ -87,8 +102,8 @@ export async function reconnectAccount(accountId: string) {
       forceReauth: true,
     });
     return { ok: true as const, url };
-  } catch {
-    return { ok: false as const, error: "That network did not open. Try the card again." };
+  } catch (error) {
+    return connectFailure(platform.api, error);
   }
 }
 

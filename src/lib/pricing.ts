@@ -140,3 +140,14 @@ export function formatMoney(amountCents: number, currency: CurrencyCode) {
     maximumFractionDigits: amountCents % 100 === 0 ? 0 : 2,
   }).format(amountCents / 100);
 }
+
+export const UNLIMITED = Number.POSITIVE_INFINITY;
+
+export function isUnlimited(value: number) {
+  return !Number.isFinite(value);
+}
+
+export function formatLimit(value: number) {
+  return Number.isFinite(value) ? String(value) : "Unlimited";
+}
+

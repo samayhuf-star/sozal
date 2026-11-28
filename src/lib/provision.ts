@@ -82,7 +82,7 @@ export async function provisionBrand(input: {
   for (const email of poolEmails) {
     const o = await ensureEnterpriseOwner(email);
     const count = await prisma.workspace.count({ where: { billingAccountId: o.billing.id } });
-    if (count < brandLimitFor(o.billing)) {
+    if (count < brandLimitFor(o.billing, o.user.email)) {
       chosen = o;
       break;
     }
