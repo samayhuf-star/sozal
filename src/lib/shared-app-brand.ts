@@ -50,8 +50,13 @@ export async function findSharedAppBrand() {
   });
 }
 
+function jsonSafe<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value, (_key, item) => (typeof item === "bigint" ? item.toString() : item)));
+}
+
 export async function dumpWorkspaceBackup() {
   const workspaces = await prisma.workspace.findMany({
+
     include: {
       members: true,
       invites: true,
@@ -66,12 +71,12 @@ export async function dumpWorkspaceBackup() {
   });
   const importJobs = await prisma.importJob.findMany();
   const plan = classifyWorkspaces(workspaces);
-  return {
+  return jsonSafe({
     takenAt: new Date().toISOString(),
     plan,
     workspaces,
     importJobs,
-  };
+  });
 }
 
 export function classifyWorkspaces<T extends { id: string; name: string; slug: string }>(workspaces: T[]) {

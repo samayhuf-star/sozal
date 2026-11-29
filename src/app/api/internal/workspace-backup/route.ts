@@ -10,7 +10,12 @@ export async function GET(request: Request) {
   if (!tokenOk(request.headers.get("authorization"))) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
-  const backup = await dumpWorkspaceBackup();
-  const switcher = await switcherForEmail("samayhuf@gmail.com");
-  return NextResponse.json({ ok: true, switcher, ...backup });
+  try {
+    const backup = await dumpWorkspaceBackup();
+    const switcher = await switcherForEmail("samayhuf@gmail.com");
+    return NextResponse.json({ ok: true, switcher, ...backup });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "backup failed";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
 }
