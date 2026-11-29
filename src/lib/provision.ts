@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { adminEmails, env } from "@/lib/env";
 import { brandLimitFor } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
+import { findSharedAppBrand, shouldAliasToSharedAppBrand } from "@/lib/shared-app-brand";
 
 // Internal-only provisioning (bearer-guarded route). Does not touch the UI createWorkspace path or its caps.
 const OWNER_POOL = ["internal-owner-1@sozal.pro", "internal-owner-2@sozal.pro", "internal-owner-3@sozal.pro"];
@@ -184,6 +185,12 @@ export async function provisionBrand(input: {
   }
 
   const members = memberList(input.memberEmails);
+  // App brands share one workspace ("Klenzer Apps"). Do not create a new brand per app.
+  if (shouldAliasToSharedAppBrand(name)) {
+    const shared = await findSharedAppBrand();
+    if (!shared) return { status: 500, error: "Shared Klenzer Apps workspace is missing" };
+    return finishExisting(shared, members, logo.logoUrl);
+  }
   const existing = await findExistingBrand(name, members);
   if (existing) return finishExisting(existing, members, logo.logoUrl);
 
