@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { savePost } from "@/actions/posts";
@@ -56,6 +56,8 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [pendingIntent, setPendingIntent] = useState<"draft" | "schedule" | "now" | null>(null);
+  const submitting = useRef(false);
 
   const limits = useMemo(() => {
     return selected
@@ -107,23 +109,31 @@ export function Composer({
   }
 
   function submit(intent: "draft" | "schedule" | "now") {
+    if (submitting.current || pending || uploading) return;
+    submitting.current = true;
+    setPendingIntent(intent);
     setError(null);
     startTransition(async () => {
-      const result = await savePost({
-        postId: post?.id,
-        title,
-        caption,
-        timezone: zone,
-        scheduledLocal: when,
-        intent,
-        accountIds: selected,
-        overrides: Object.entries(overrides)
-          .filter(([, value]) => value.trim())
-          .map(([accountId, value]) => ({ accountId, caption: value })),
-        mediaIds: media.map((item) => item.id),
-      });
-      if (result && !result.ok) setError(result.error ?? "Could not save the post.");
-      else router.refresh();
+      try {
+        const result = await savePost({
+          postId: post?.id,
+          title,
+          caption,
+          timezone: zone,
+          scheduledLocal: when,
+          intent,
+          accountIds: selected,
+          overrides: Object.entries(overrides)
+            .filter(([, value]) => value.trim())
+            .map(([accountId, value]) => ({ accountId, caption: value })),
+          mediaIds: media.map((item) => item.id),
+        });
+        if (result && !result.ok) setError(result.error ?? "Could not save the post.");
+        else router.refresh();
+      } finally {
+        submitting.current = false;
+        setPendingIntent(null);
+      }
     });
   }
 
@@ -225,9 +235,9 @@ export function Composer({
         </div>
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" disabled={pending || uploading} onClick={() => submit("draft")}>Save draft</Button>
-          <Button type="button" disabled={pending || uploading} onClick={() => submit("schedule")}>Schedule</Button>
-          <Button type="button" variant="outline" disabled={pending || uploading} onClick={() => submit("now")}>Publish</Button>
+          <Button type="button" variant="secondary" disabled={pending || uploading} onClick={() => submit("draft")}>{pendingIntent === "draft" ? "Saving…" : "Save draft"}</Button>
+          <Button type="button" disabled={pending || uploading} onClick={() => submit("schedule")}>{pendingIntent === "schedule" ? "Scheduling…" : "Schedule"}</Button>
+          <Button type="button" variant="outline" disabled={pending || uploading} onClick={() => submit("now")}>{pendingIntent === "now" ? "Publishing…" : "Publish"}</Button>
         </div>
       </div>
       <aside className="h-fit rounded-[24px] bg-secondary p-5">

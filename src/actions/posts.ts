@@ -143,8 +143,12 @@ export async function savePost(input: {
   }
 
   if (status === "SCHEDULED" && scheduledAt) {
-    await schedulePostJob(post.id, scheduledAt);
-    if (input.intent === "now") await publishPost(post.id);
+    if (input.intent === "now") {
+      // Do not also enqueue a due job: the worker and the 8s sweep would publish again.
+      await publishPost(post.id);
+    } else {
+      await schedulePostJob(post.id, scheduledAt);
+    }
   }
 
   revalidatePath("/dashboard");
@@ -181,15 +185,15 @@ export async function retryPost(postId: string) {
     return { ok: false as const, error: "Only a failed post can be retried." };
   }
   const when = new Date();
+  await cancelPublish(post.jobId);
   await prisma.post.update({
     where: { id: post.id },
-    data: { status: "SCHEDULED", scheduledAt: when, failureReason: null },
+    data: { status: "SCHEDULED", scheduledAt: when, failureReason: null, postformePostId: null, jobId: null },
   });
   await prisma.postTarget.updateMany({
     where: { postId: post.id, status: "FAILED" },
     data: { status: "SCHEDULED", failureReason: null },
   });
-  await schedulePostJob(post.id, when);
   await publishPost(post.id);
   revalidatePath(`/dashboard/posts/${post.id}`);
   revalidatePath("/dashboard/calendar");

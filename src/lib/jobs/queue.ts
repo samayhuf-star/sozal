@@ -29,7 +29,7 @@ export async function enqueuePublish(postId: string, when: Date) {
     { postId },
     {
       startAfter: when,
-      singletonKey: `${postId}:${when.getTime()}`,
+      singletonKey: postId,
       retryLimit: 3,
       retryDelay: 20,
     },

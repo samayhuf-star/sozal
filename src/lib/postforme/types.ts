@@ -25,7 +25,7 @@ export interface CreateRemotePostInput {
   postId: string;
   caption: string;
   title?: string | null;
-  scheduledAt: string;
+  scheduledAt?: string | null;
   accountIds: string[];
   mediaUrls: string[];
   captionOverrides: { accountId: string; caption: string }[];

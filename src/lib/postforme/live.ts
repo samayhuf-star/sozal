@@ -151,22 +151,21 @@ export const liveAdapter: PostForMeAdapter = {
     await request(`/v1/social-accounts/${id}/disconnect`, { method: "POST" });
   },
   async createPost(input: CreateRemotePostInput) {
+    const payload: Record<string, unknown> = {
+      caption: input.caption,
+      social_accounts: input.accountIds,
+      media: input.mediaUrls.map((url) => ({ url })),
+      external_id: input.postId,
+      account_configurations: input.captionOverrides.map((item) => ({
+        social_account_id: item.accountId,
+        configuration: { caption: item.caption },
+      })),
+    };
+    if (input.scheduledAt) payload.scheduled_at = input.scheduledAt;
+    if (input.title) payload.platform_configurations = { youtube: { title: input.title, privacy_status: "public" } };
     const body = await request<Record<string, unknown>>("/v1/social-posts", {
       method: "POST",
-      body: JSON.stringify({
-        caption: input.caption,
-        scheduled_at: input.scheduledAt,
-        social_accounts: input.accountIds,
-        media: input.mediaUrls.map((url) => ({ url })),
-        external_id: input.postId,
-        account_configurations: input.captionOverrides.map((item) => ({
-          social_account_id: item.accountId,
-          configuration: { caption: item.caption },
-        })),
-        platform_configurations: input.title
-          ? { youtube: { title: input.title, privacy_status: "public" } }
-          : undefined,
-      }),
+      body: JSON.stringify(payload),
     });
     const id = String(body.id ?? "");
     return { id, results: [] };
