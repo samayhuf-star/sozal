@@ -1,4 +1,5 @@
 import { PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
+import { syncAnalytics } from "@/lib/analytics-sync";
 import { publishPost, sweepDuePosts } from "@/lib/publishing";
 
 const globalForWorker = globalThis as unknown as { postlyWorker?: boolean };
@@ -24,4 +25,12 @@ export async function startWorker() {
     void sweepDuePosts().catch((error) => console.error("[sozal] sweep", error));
   }, 8000);
   void sweepDuePosts().catch((error) => console.error("[sozal] sweep", error));
+
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+  setInterval(() => {
+    void syncAnalytics().catch((error) => console.error("[sozal] analytics sync", error));
+  }, SIX_HOURS);
+  setTimeout(() => {
+    void syncAnalytics().catch((error) => console.error("[sozal] analytics sync", error));
+  }, 60_000);
 }

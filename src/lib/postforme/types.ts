@@ -21,6 +21,12 @@ export interface RemoteResult {
   } | null;
 }
 
+export interface RemoteAccountStats {
+  followers: number | null;
+  following: number | null;
+  postsCount: number | null;
+}
+
 export interface CreateRemotePostInput {
   postId: string;
   caption: string;
@@ -60,4 +66,6 @@ export interface PostForMeAdapter {
   disconnectAccount(id: string): Promise<void>;
   createPost(input: CreateRemotePostInput): Promise<CreatedRemotePost>;
   getFeedMetrics(accountId: string): Promise<RemoteResult[]>;
+  /** Account-level counts when the network reports them; null when it does not. */
+  getAccountStats(accountId: string): Promise<RemoteAccountStats | null>;
 }

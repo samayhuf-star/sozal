@@ -49,4 +49,7 @@ export const mockAdapter: PostForMeAdapter = {
   async getFeedMetrics() {
     return [];
   },
+  async getAccountStats() {
+    return null;
+  },
 };

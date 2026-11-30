@@ -28,6 +28,7 @@ import {
   adminUpdatePost,
   adminUpdateUserExtras,
 } from "@/lib/admin-brand-ops";
+import { syncAnalytics } from "@/lib/analytics-sync";
 import { requireUser, userIsAdmin } from "@/lib/auth";
 
 async function requireAdmin() {
@@ -39,6 +40,7 @@ async function requireAdmin() {
 function refreshAdmin() {
   revalidatePath("/admin");
   revalidatePath("/admin/users");
+  revalidatePath("/admin/analytics");
   revalidatePath("/admin/settings");
   revalidatePath("/admin/integrations");
   revalidatePath("/admin/tokens");
@@ -265,4 +267,17 @@ export async function adminRevokeSessionsAction(userId: string) {
   const result = await adminRevokeSessions({ userId, actorId: admin.id });
   refreshAdmin();
   return result;
+}
+
+export async function syncAnalyticsAction() {
+  const admin = await requireAdmin();
+  const result = await syncAnalytics();
+  const { audit } = await import("@/lib/audit");
+  await audit({ actorId: admin.id, action: "admin.analytics.sync", entityType: "analytics", metadata: { ...result } });
+  refreshAdmin();
+  if (result.skipped) return { ok: false as const, error: "Post for Me is in mock mode (POSTFORME_API_KEY not set), so there is nothing to sync." };
+  return {
+    ok: true as const,
+    message: `Synced ${result.accounts} accounts: ${result.snapshots} follower snapshots, ${result.targets} posts updated${result.errors ? `, ${result.errors} errors` : ""}.`,
+  };
 }
