@@ -20,6 +20,7 @@ const top = [
 const publish = [
   { href: "/dashboard", label: "Queue", icon: Inbox },
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/dashboard/upcoming", label: "Next 30 days", icon: CalendarDays },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/dashboard/team", label: "Team", icon: Users },
