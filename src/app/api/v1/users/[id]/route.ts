@@ -50,6 +50,38 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     suspended: typeof body.suspended === "boolean" ? body.suspended : undefined,
   });
   if (!result.ok) return jsonError(result.error, 400);
+  const extras = ["email", "billingStatus", "trialEndsAt"].some((k) => k in body);
+  if (extras) {
+    const { adminUpdateUserExtras } = await import("@/lib/admin-brand-ops");
+    const more = await adminUpdateUserExtras({
+      userId: id,
+      email: typeof body.email === "string" ? body.email : undefined,
+      billingStatus: typeof body.billingStatus === "string" ? body.billingStatus : undefined,
+      trialEndsAt: body.trialEndsAt === null ? null : typeof body.trialEndsAt === "string" ? body.trialEndsAt : undefined,
+      actorId: null,
+    });
+    if (!more.ok) return jsonError(more.error, more.status);
+  }
+  if (body.revokeSessions === true) {
+    const { adminRevokeSessions } = await import("@/lib/admin-brand-ops");
+    await adminRevokeSessions({ userId: id, actorId: null });
+  }
+  if (extras || body.revokeSessions === true) {
+    const fresh = await prisma.user.findUnique({ where: { id }, include: { billing: true } });
+    return jsonOk({
+      user: fresh && {
+        id: fresh.id,
+        email: fresh.email,
+        name: fresh.name,
+        role: fresh.platformRole,
+        plan: fresh.billing?.plan ?? null,
+        billingStatus: fresh.billing?.status ?? null,
+        trialEndsAt: fresh.billing?.trialEndsAt ?? null,
+        suspended: Boolean(fresh.suspendedAt),
+        createdAt: fresh.createdAt,
+      },
+    });
+  }
   return jsonOk({ user: result.user });
 }
 

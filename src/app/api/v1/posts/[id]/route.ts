@@ -42,3 +42,44 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     },
   });
 }
+
+/** Edit a post's title/caption (not published ones). Use POST /posts/{id}/schedule to change timing. */
+export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const auth = await requireApiAuth(request);
+  if ("error" in auth) return auth.error;
+  const { id } = await ctx.params;
+  const post = await prisma.post.findUnique({ where: { id }, select: { workspaceId: true } });
+  if (!post) return jsonError("Post not found.", 404);
+  const scope = workspaceScope(auth.principal, post.workspaceId);
+  if (scope === "__denied__" || scope === "__none__") return jsonError("forbidden", 403);
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError("invalid json", 400);
+  }
+  const { adminUpdatePost } = await import("@/lib/admin-brand-ops");
+  const result = await adminUpdatePost({
+    postId: id,
+    title: body.title === null ? null : typeof body.title === "string" ? body.title : undefined,
+    caption: typeof body.caption === "string" ? body.caption : undefined,
+    actorId: null,
+  });
+  if (!result.ok) return jsonError(result.error, result.status);
+  return jsonOk({ updated: true, id });
+}
+
+/** Delete a draft, failed, or not-yet-sent scheduled post. Requires ?confirm=DELETE. */
+export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const auth = await requireApiAuth(request);
+  if ("error" in auth) return auth.error;
+  const { id } = await ctx.params;
+  const post = await prisma.post.findUnique({ where: { id }, select: { workspaceId: true } });
+  if (!post) return jsonError("Post not found.", 404);
+  const scope = workspaceScope(auth.principal, post.workspaceId);
+  if (scope === "__denied__" || scope === "__none__") return jsonError("forbidden", 403);
+  const { adminDeletePost } = await import("@/lib/admin-brand-ops");
+  const result = await adminDeletePost({ postId: id, confirm: new URL(request.url).searchParams.get("confirm") ?? "", actorId: null });
+  if (!result.ok) return jsonError(result.error, result.status);
+  return jsonOk({ deleted: true, id });
+}

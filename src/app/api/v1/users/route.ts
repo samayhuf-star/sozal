@@ -38,7 +38,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireApiAuth(request, { superadmin: true });
   if ("error" in auth) return auth.error;
-  const { createAdminUser } = await import("@/actions/admin");
+  // Use the shared op directly: the server action version requires a browser admin session.
+  const { createAdminUser } = await import("@/lib/admin-ops");
   let body: Record<string, unknown>;
   try {
     body = await request.json();

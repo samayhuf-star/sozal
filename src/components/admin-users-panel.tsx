@@ -65,6 +65,9 @@ export function AdminUsersPanel({ users }: { users: UserRow[] }) {
                 </span>
               </span>
               <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm" variant="outline">
+                  <a href={`/admin/users/${user.id}`}>Manage</a>
+                </Button>
                 <Button type="button" size="sm" variant="outline" onClick={() => setEditing(editing === user.id ? null : user.id)}>
                   {editing === user.id ? "Close" : "Edit"}
                 </Button>
@@ -86,7 +89,7 @@ export function AdminUsersPanel({ users }: { users: UserRow[] }) {
                 </form>
                 <form
                   action={async () => {
-                    const typed = window.prompt(`Type ${user.email} to delete this user.`);
+                    const typed = window.prompt(`Type ${user.email} to delete this user permanently.`);
                     if (!typed) return;
                     const result = await deleteAdminUser({ userId: user.id, confirmEmail: typed });
                     setMessage(result.ok ? `Deleted ${user.email}.` : result.error);

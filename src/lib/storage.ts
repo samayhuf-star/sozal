@@ -98,3 +98,14 @@ export async function writeLocalObject(storageKey: string, body: Buffer) {
 export async function readLocalObject(storageKey: string) {
   return readFile(localPath(storageKey));
 }
+
+/** Server-side write used by the API media upload: R2 when configured, else local disk. */
+export async function putObject(storageKey: string, body: Buffer, contentType: string) {
+  if (r2Configured()) {
+    await r2().send(new PutObjectCommand({ Bucket: env("R2_BUCKET"), Key: storageKey, Body: body, ContentType: contentType }));
+    const publicBase = env("R2_PUBLIC_URL")?.replace(/\/$/, "");
+    return { publicUrl: publicBase ? `${publicBase}/${storageKey}` : null };
+  }
+  await writeLocalObject(storageKey, body);
+  return { publicUrl: null };
+}

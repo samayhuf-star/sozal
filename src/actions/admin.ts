@@ -17,6 +17,17 @@ import {
   setUserSuspendedOp,
   updateAdminUser as updateUserOp,
 } from "@/lib/admin-ops";
+import {
+  adminCreateBrand,
+  adminDeleteBrand,
+  adminDeletePost,
+  adminRemoveMember,
+  adminRevokeSessions,
+  adminSetMember,
+  adminUpdateBrand,
+  adminUpdatePost,
+  adminUpdateUserExtras,
+} from "@/lib/admin-brand-ops";
 import { requireUser, userIsAdmin } from "@/lib/auth";
 
 async function requireAdmin() {
@@ -32,6 +43,8 @@ function refreshAdmin() {
   revalidatePath("/admin/integrations");
   revalidatePath("/admin/tokens");
   revalidatePath("/admin/audit");
+  revalidatePath("/admin/workspaces", "layout");
+  revalidatePath("/admin/users", "layout");
 }
 
 export async function setUserSuspended(userId: string, suspended: boolean) {
@@ -152,6 +165,104 @@ export async function createApiTokenAction(formData: FormData) {
 export async function revokeApiTokenAction(id: string) {
   const admin = await requireAdmin();
   const result = await revokeApiTokenOp({ id, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+// --- Superadmin: any brand, its members and posts; extra user fields ---
+
+export async function adminCreateBrandAction(input: { name: string; ownerEmail: string; timezone?: string }) {
+  const admin = await requireAdmin();
+  const result = await adminCreateBrand({ ...input, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+export async function adminUpdateBrandAction(input: {
+  brandId: string;
+  name?: string;
+  slug?: string;
+  timezone?: string;
+  logo?: string | null;
+  ownerEmail?: string;
+  plan?: string;
+  billingStatus?: string;
+  trialEndsAt?: string | null;
+}) {
+  const admin = await requireAdmin();
+  const result = await adminUpdateBrand({ ...input, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+export async function adminDeleteBrandAction(input: { brandId: string; confirmName: string }) {
+  const admin = await requireAdmin();
+  const result = await adminDeleteBrand({ ...input, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+export async function adminSetMemberAction(input: { brandId: string; email?: string; userId?: string; role: string }) {
+  const admin = await requireAdmin();
+  const result = await adminSetMember({ ...input, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+export async function adminRemoveMemberAction(input: { brandId: string; userId: string }) {
+  const admin = await requireAdmin();
+  const result = await adminRemoveMember({ ...input, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+export async function adminUpdatePostAction(input: { postId: string; title?: string | null; caption?: string }) {
+  const admin = await requireAdmin();
+  const result = await adminUpdatePost({ ...input, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+export async function adminDeletePostAction(input: { postId: string; confirm: string }) {
+  const admin = await requireAdmin();
+  const result = await adminDeletePost({ ...input, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+export async function adminDisconnectAccountAction(accountId: string) {
+  const admin = await requireAdmin();
+  const { prisma } = await import("@/lib/db");
+  const { postForMe } = await import("@/lib/postforme");
+  const { audit } = await import("@/lib/audit");
+  const account = await prisma.socialAccount.findUnique({ where: { id: accountId } });
+  if (!account) return { ok: false as const, error: "Account not found." };
+  if (account.postformeAccountId && postForMe().mode === "live") {
+    await postForMe().disconnectAccount(account.postformeAccountId);
+  }
+  await prisma.socialAccount.update({
+    where: { id: account.id },
+    data: { health: "DISCONNECTED", disconnectedAt: new Date(), healthDetail: "Disconnected by admin" },
+  });
+  await audit({ actorId: admin.id, action: "admin.account.disconnect", entityType: "social_account", entityId: account.id, metadata: { workspaceId: account.workspaceId } });
+  refreshAdmin();
+  return { ok: true as const };
+}
+
+export async function adminUpdateUserExtrasAction(input: { userId: string; email?: string; billingStatus?: string; trialEndsAt?: string | null }) {
+  const admin = await requireAdmin();
+  if (input.email && input.userId === admin.id && input.email.trim().toLowerCase() !== admin.email) {
+    return { ok: false as const, error: "Change your own email from your profile, not the admin panel." };
+  }
+  const result = await adminUpdateUserExtras({ ...input, actorId: admin.id });
+  refreshAdmin();
+  return result;
+}
+
+export async function adminRevokeSessionsAction(userId: string) {
+  const admin = await requireAdmin();
+  if (userId === admin.id) return { ok: false as const, error: "That would sign you out. Use Sign out instead." };
+  const result = await adminRevokeSessions({ userId, actorId: admin.id });
   refreshAdmin();
   return result;
 }

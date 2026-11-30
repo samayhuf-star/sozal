@@ -1,4 +1,5 @@
-import { jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { adminCreateBrand } from "@/lib/admin-brand-ops";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -45,4 +46,25 @@ export async function GET(request: Request) {
 
 function jsonDenied() {
   return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
+}
+
+/** Create a brand. Superadmin token only (brand tokens are tied to one existing brand). */
+export async function POST(request: Request) {
+  const auth = await requireApiAuth(request, { superadmin: true });
+  if ("error" in auth) return auth.error;
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError("invalid json", 400);
+  }
+  const result = await adminCreateBrand({
+    name: String(body.name ?? ""),
+    ownerEmail: String(body.ownerEmail ?? ""),
+    timezone: typeof body.timezone === "string" ? body.timezone : undefined,
+    logo: typeof body.logo === "string" ? body.logo : undefined,
+    actorId: null,
+  });
+  if (!result.ok) return jsonError(result.error, result.status);
+  return jsonOk({ brand: result.brand }, 201);
 }
