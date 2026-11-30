@@ -1,0 +1,103 @@
+import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { writePost, type PostIntent } from "@/lib/api-posts";
+import { prisma } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+const STATUSES = ["DRAFT", "SCHEDULED", "PUBLISHING", "PUBLISHED", "FAILED", "PARTIAL"] as const;
+
+export async function GET(request: Request) {
+  const auth = await requireApiAuth(request);
+  if ("error" in auth) return auth.error;
+  const url = new URL(request.url);
+  const scope = workspaceScope(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
+  if (scope === "__denied__") return jsonError("forbidden", 403);
+  if (scope === "__none__") return jsonOk({ posts: [] });
+  const status = url.searchParams.get("status")?.toUpperCase();
+  const take = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") ?? 50) || 50));
+
+  const posts = await prisma.post.findMany({
+    where: {
+      ...(scope ? { workspaceId: scope } : {}),
+      ...(status && (STATUSES as readonly string[]).includes(status) ? { status: status as (typeof STATUSES)[number] } : {}),
+    },
+    orderBy: [{ scheduledAt: "asc" }, { createdAt: "desc" }],
+    take,
+    select: {
+      id: true,
+      workspaceId: true,
+      title: true,
+      caption: true,
+      status: true,
+      timezone: true,
+      scheduledAt: true,
+      publishedAt: true,
+      createdAt: true,
+      failureReason: true,
+      workspace: { select: { name: true, slug: true } },
+      targets: { select: { socialAccountId: true, status: true, platformUrl: true, socialAccount: { select: { platform: true, username: true } } } },
+    },
+  });
+
+  return jsonOk({
+    posts: posts.map((post) => ({
+      id: post.id,
+      brandId: post.workspaceId,
+      brand: post.workspace.name,
+      title: post.title,
+      caption: post.caption,
+      status: post.status,
+      timezone: post.timezone,
+      scheduledAt: post.scheduledAt,
+      publishedAt: post.publishedAt,
+      createdAt: post.createdAt,
+      failureReason: post.failureReason,
+      targets: post.targets.map((t) => ({
+        accountId: t.socialAccountId,
+        platform: t.socialAccount.platform,
+        username: t.socialAccount.username,
+        status: t.status,
+        url: t.platformUrl,
+      })),
+    })),
+  });
+}
+
+export async function POST(request: Request) {
+  const auth = await requireApiAuth(request);
+  if ("error" in auth) return auth.error;
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError("invalid json", 400);
+  }
+  const brandId = String(body.brandId ?? body.workspaceId ?? "");
+  const scope = workspaceScope(auth.principal, brandId || null);
+  if (!brandId) return jsonError("brandId is required", 400);
+  if (scope === "__denied__" || scope === "__none__") return jsonError("forbidden", 403);
+
+  const intent = (String(body.intent ?? "draft") as PostIntent);
+  if (!["draft", "schedule", "now"].includes(intent)) return jsonError("intent must be draft, schedule, or now", 400);
+
+  const result = await writePost({
+    workspaceId: brandId,
+    postId: typeof body.postId === "string" ? body.postId : undefined,
+    title: typeof body.title === "string" ? body.title : undefined,
+    caption: String(body.caption ?? ""),
+    timezone: typeof body.timezone === "string" ? body.timezone : undefined,
+    scheduledLocal: typeof body.scheduledLocal === "string" ? body.scheduledLocal : undefined,
+    scheduledAt: typeof body.scheduledAt === "string" ? body.scheduledAt : undefined,
+    intent,
+    accountIds: Array.isArray(body.accountIds) ? body.accountIds.map(String) : [],
+    overrides: Array.isArray(body.overrides)
+      ? body.overrides.map((row) => {
+          const item = row as { accountId?: string; caption?: string };
+          return { accountId: String(item.accountId ?? ""), caption: String(item.caption ?? "") };
+        })
+      : [],
+    mediaIds: Array.isArray(body.mediaIds) ? body.mediaIds.map(String) : [],
+  });
+  if (!result.ok) return jsonError(result.error, result.status);
+  return jsonOk({ post: result.post }, result.post && !body.postId ? 201 : 200);
+}

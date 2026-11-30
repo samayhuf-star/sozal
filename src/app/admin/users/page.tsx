@@ -1,4 +1,4 @@
-import { setUserSuspended } from "@/actions/admin";
+import { AdminUsersPanel } from "@/components/admin-users-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { prisma } from "@/lib/db";
@@ -22,22 +22,18 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
         <Input name="q" defaultValue={query} placeholder="Search email or name" />
         <Button type="submit" variant="outline">Search</Button>
       </form>
-      <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
-        {users.map((user) => (
-          <li key={user.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-            <span>
-              <span className="font-medium">{user.name ?? user.email}</span>
-              <span className="mt-1 block text-muted-foreground">
-                {user.email} · {user._count.memberships} brands · {user.billing?.status.toLowerCase() ?? "no billing"}
-                {user.suspendedAt ? " · suspended" : ""}
-              </span>
-            </span>
-            <form action={async () => { "use server"; await setUserSuspended(user.id, !user.suspendedAt); }}>
-              <Button type="submit" size="sm" variant="outline">{user.suspendedAt ? "Restore" : "Suspend"}</Button>
-            </form>
-          </li>
-        ))}
-      </ul>
+      <AdminUsersPanel
+        users={users.map((user) => ({
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          platformRole: user.platformRole,
+          plan: user.billing?.plan ?? null,
+          billingStatus: user.billing?.status ?? null,
+          brands: user._count.memberships,
+          suspended: Boolean(user.suspendedAt),
+        }))}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/db";
 import { sendOtpEmail } from "@/lib/email";
+import { signupsEnabled } from "@/lib/settings";
 import { consumeRateLimit } from "@/lib/limits";
 import {
   clearSessionCookie,
@@ -45,6 +46,9 @@ export async function requestOtp(emailInput: string) {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing?.suspendedAt) {
     return { ok: false as const, error: "This account is suspended." };
+  }
+  if (!existing && !(await signupsEnabled())) {
+    return { ok: false as const, error: "New signups are turned off. Ask an admin for an invite." };
   }
 
   const code = newOtpCode();

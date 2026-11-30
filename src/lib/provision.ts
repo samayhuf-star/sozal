@@ -1,9 +1,9 @@
 import "server-only";
 
-import { randomBytes, timingSafeEqual } from "crypto";
+import { randomBytes } from "crypto";
 
 import { prisma } from "@/lib/db";
-import { adminEmails, env } from "@/lib/env";
+import { adminEmails } from "@/lib/env";
 import { brandLimitFor } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
 import { findSharedAppBrand, shouldAliasToSharedAppBrand } from "@/lib/shared-app-brand";
@@ -13,21 +13,14 @@ const OWNER_POOL = ["internal-owner-1@sozal.pro", "internal-owner-2@sozal.pro", 
 const LOGO_MAX_CHARS = 420_000;
 const LOGO_PREFIX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
 
-function tokenMatches(headerToken: string, expected: string | undefined) {
-  if (!expected || expected.length < 24) return false;
-  const a = Buffer.from(headerToken);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
-export function tokenOk(header: string | null) {
-  if (!header) return false;
-  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
-  if (!m) return false;
-  return (
-    tokenMatches(m[1], env("INTERNAL_PROVISION_TOKEN")) ||
-    tokenMatches(m[1], env("INTERNAL_RECONCILE_TOKEN"))
-  );
+export async function tokenOk(header: string | null) {
+  const { parseBearer, envTokenOk } = await import("@/lib/api-auth");
+  const { hashValue } = await import("@/lib/auth");
+  const token = parseBearer(header);
+  if (!token) return false;
+  if (envTokenOk(token)) return true;
+  const key = await prisma.apiKey.findUnique({ where: { hashedKey: hashValue(token) } });
+  return Boolean(key && !key.revokedAt && key.scope === "SUPERADMIN");
 }
 
 function slugify(name: string) {

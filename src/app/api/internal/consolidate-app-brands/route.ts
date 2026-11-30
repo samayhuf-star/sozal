@@ -9,7 +9,7 @@ export const maxDuration = 60;
 const CONFIRM = "klenzer-apps";
 
 export async function POST(request: Request) {
-  if (!tokenOk(request.headers.get("authorization"))) {
+  if (!(await tokenOk(request.headers.get("authorization")))) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
   let body: Record<string, unknown> = {};

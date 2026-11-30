@@ -79,20 +79,22 @@ enum MediaKind {
 }
 
 model User {
-  id          String    @id @default(cuid())
-  email       String    @unique
-  name        String?
-  suspendedAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String?
+  platformRole PlatformRole @default(USER)
+  suspendedAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 
-  sessions    Session[]
-  memberships WorkspaceMember[]
-  billing     BillingAccount?
-  invitesSent WorkspaceInvite[] @relation("InviteSender")
-  auditLogs   AuditLog[]
-  posts       Post[]
-  media       MediaAsset[]
+  sessions     Session[]
+  memberships  WorkspaceMember[]
+  billing      BillingAccount?
+  invitesSent  WorkspaceInvite[] @relation("InviteSender")
+  auditLogs    AuditLog[]
+  posts        Post[]
+  media        MediaAsset[]
+  apiKeys      ApiKey[]
 }
 
 model OtpChallenge {
@@ -319,17 +321,19 @@ model InboundEvent {
   createdAt DateTime @default(now())
 }
 
-/// Future: public REST API keys. Not exposed in the MVP.
 model ApiKey {
-  id          String    @id @default(cuid())
-  workspaceId String
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id          String      @id @default(cuid())
+  workspaceId String?
+  workspace   Workspace?  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   name        String
   prefix      String
-  hashedKey   String
+  hashedKey   String      @unique
+  scope       ApiKeyScope @default(WORKSPACE)
   lastUsedAt  DateTime?
   revokedAt   DateTime?
-  createdAt   DateTime  @default(now())
+  createdById String?
+  createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime    @default(now())
 
   @@index([workspaceId])
   @@index([prefix])
@@ -390,4 +394,21 @@ model EmailSequenceEnrollment {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+enum PlatformRole {
+  USER
+  ADMIN
+}
+
+enum ApiKeyScope {
+  SUPERADMIN
+  WORKSPACE
+}
+
+model AppSetting {
+  key         String   @id
+  value       String
+  updatedAt   DateTime @updatedAt
+  updatedById String?
 }

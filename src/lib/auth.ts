@@ -122,7 +122,8 @@ export async function requireWorkspace(minimum: MemberRole = "VIEWER") {
   return { user, memberships, current };
 }
 
-export function userIsAdmin(user: { email: string }) {
+export function userIsAdmin(user: { email: string; platformRole?: string | null }) {
+  if (user.platformRole === "ADMIN") return true;
   return isAdminEmail(user.email);
 }
 

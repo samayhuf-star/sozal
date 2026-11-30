@@ -10,13 +10,13 @@ function unauthorized() {
 }
 
 export async function GET(request: Request) {
-  if (!tokenOk(request.headers.get("authorization"))) return unauthorized();
+  if (!(await tokenOk(request.headers.get("authorization")))) return unauthorized();
   const result = await reconcileSocialAccounts();
   return NextResponse.json(result);
 }
 
 export async function POST(request: Request) {
-  if (!tokenOk(request.headers.get("authorization"))) return unauthorized();
+  if (!(await tokenOk(request.headers.get("authorization")))) return unauthorized();
   const result = await reconcileSocialAccounts();
   return NextResponse.json(result);
 }

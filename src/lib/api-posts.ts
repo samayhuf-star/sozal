@@ -1,0 +1,159 @@
+import "server-only";
+
+import { prisma } from "@/lib/db";
+import { entitlementsFor } from "@/lib/entitlements";
+import { rollUsagePeriod } from "@/lib/limits";
+import { publishPost, schedulePostJob } from "@/lib/publishing";
+import { zonedInputToUtc } from "@/lib/time";
+
+export type PostIntent = "draft" | "schedule" | "now";
+
+export async function writePost(input: {
+  workspaceId: string;
+  authorId?: string | null;
+  postId?: string;
+  title?: string;
+  caption: string;
+  timezone?: string;
+  scheduledLocal?: string;
+  scheduledAt?: string;
+  intent: PostIntent;
+  accountIds: string[];
+  overrides?: { accountId: string; caption: string }[];
+  mediaIds?: string[];
+}) {
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: input.workspaceId },
+    include: { billingAccount: { include: { owner: { select: { email: true } } } } },
+  });
+  if (!workspace) return { ok: false as const, error: "Brand not found.", status: 404 };
+
+  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
+  const caption = (input.caption ?? "").trim();
+  const title = input.title?.trim() || null;
+  const mediaIds = input.mediaIds ?? [];
+  const overrides = input.overrides ?? [];
+
+  if (caption.length === 0 && input.intent !== "draft") return { ok: false as const, error: "Write a caption before publishing.", status: 400 };
+  if (caption.length > 10000) return { ok: false as const, error: "Caption is too long.", status: 400 };
+  if (input.accountIds.length === 0 && input.intent !== "draft") {
+    return { ok: false as const, error: "Select at least one account.", status: 400 };
+  }
+
+  const accounts = await prisma.socialAccount.findMany({
+    where: { id: { in: input.accountIds }, workspaceId: workspace.id, health: { not: "DISCONNECTED" } },
+  });
+  if (accounts.length !== input.accountIds.length && input.intent !== "draft") {
+    return { ok: false as const, error: "One of the selected accounts is not connected.", status: 400 };
+  }
+
+  const media = mediaIds.length
+    ? await prisma.mediaAsset.findMany({ where: { id: { in: mediaIds }, workspaceId: workspace.id, status: "ready" } })
+    : [];
+  if (media.length !== mediaIds.length) return { ok: false as const, error: "One of the files is still uploading.", status: 400 };
+  const videos = media.filter((item) => item.kind === "VIDEO");
+  const images = media.filter((item) => item.kind === "IMAGE");
+  if (videos.length > 1) return { ok: false as const, error: "A post can include one video.", status: 400 };
+  if (videos.length && images.length) return { ok: false as const, error: "Use images or a video, not both.", status: 400 };
+
+  if (input.intent !== "draft" && !entitlements.active) {
+    return { ok: false as const, error: "This brand cannot publish on its current plan.", status: 403 };
+  }
+
+  const timezone = input.timezone || workspace.timezone;
+  let scheduledAt: Date | null = null;
+  if (input.intent === "now") scheduledAt = new Date();
+  if (input.intent === "schedule") {
+    if (input.scheduledAt) {
+      scheduledAt = new Date(input.scheduledAt);
+    } else if (input.scheduledLocal) {
+      scheduledAt = zonedInputToUtc(input.scheduledLocal, timezone);
+    }
+    if (!scheduledAt || Number.isNaN(scheduledAt.getTime())) {
+      return { ok: false as const, error: "Pick a date and time.", status: 400 };
+    }
+    if (scheduledAt.getTime() < Date.now() + 30_000) {
+      return { ok: false as const, error: "Schedule at least a minute ahead, or use intent=now.", status: 400 };
+    }
+  }
+  if (input.intent === "draft" && (input.scheduledAt || input.scheduledLocal)) {
+    scheduledAt = input.scheduledAt
+      ? new Date(input.scheduledAt)
+      : zonedInputToUtc(input.scheduledLocal!, timezone);
+  }
+
+  const existing = input.postId
+    ? await prisma.post.findFirst({ where: { id: input.postId, workspaceId: workspace.id } })
+    : null;
+  if (input.postId && !existing) return { ok: false as const, error: "That post is no longer here.", status: 404 };
+  if (existing && (existing.status === "PUBLISHED" || existing.status === "PUBLISHING")) {
+    return { ok: false as const, error: "This post has already been sent.", status: 409 };
+  }
+
+  if (input.intent !== "draft" && !existing?.countedAt) {
+    const usage = await rollUsagePeriod(workspace.id, workspace.timezone);
+    if (usage && usage.postsThisPeriod >= entitlements.monthlyPosts) {
+      return { ok: false as const, error: `This brand has used its ${entitlements.monthlyPosts} posts for the month.`, status: 403 };
+    }
+  }
+
+  const status = input.intent === "draft" ? "DRAFT" : "SCHEDULED";
+  const post = existing
+    ? await prisma.post.update({
+        where: { id: existing.id },
+        data: {
+          title,
+          caption,
+          timezone,
+          scheduledAt,
+          status,
+          failureReason: null,
+          authorId: input.authorId ?? existing.authorId,
+        },
+      })
+    : await prisma.post.create({
+        data: {
+          workspaceId: workspace.id,
+          authorId: input.authorId ?? null,
+          title,
+          caption,
+          timezone,
+          scheduledAt,
+          status,
+        },
+      });
+
+  await prisma.postTarget.deleteMany({ where: { postId: post.id } });
+  if (input.accountIds.length) {
+    await prisma.postTarget.createMany({
+      data: input.accountIds.map((accountId) => ({
+        postId: post.id,
+        socialAccountId: accountId,
+        captionOverride: overrides.find((item) => item.accountId === accountId)?.caption?.trim() || null,
+        status: status === "DRAFT" ? "PENDING" : "SCHEDULED",
+      })),
+    });
+  }
+  await prisma.postMedia.deleteMany({ where: { postId: post.id } });
+  if (media.length) {
+    await prisma.postMedia.createMany({
+      data: mediaIds.map((mediaAssetId, sortOrder) => ({ postId: post.id, mediaAssetId, sortOrder })),
+    });
+  }
+
+  if (input.intent !== "draft" && !existing?.countedAt) {
+    await prisma.post.update({ where: { id: post.id }, data: { countedAt: new Date() } });
+    await prisma.workspace.update({ where: { id: workspace.id }, data: { postsThisPeriod: { increment: 1 } } });
+  }
+
+  if (status === "SCHEDULED" && scheduledAt) {
+    if (input.intent === "now") await publishPost(post.id);
+    else await schedulePostJob(post.id, scheduledAt);
+  }
+
+  const fresh = await prisma.post.findUnique({
+    where: { id: post.id },
+    include: { targets: true, media: true },
+  });
+  return { ok: true as const, post: fresh };
+}

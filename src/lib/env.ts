@@ -1,4 +1,8 @@
+import { cachedSetting } from "@/lib/settings-cache";
+
 export function env(name: string): string | undefined {
+  const override = cachedSetting(name);
+  if (override) return override;
   const value = process.env[name]?.trim();
   return value ? value : undefined;
 }

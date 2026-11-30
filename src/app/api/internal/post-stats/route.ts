@@ -10,7 +10,7 @@ function unauthorized() {
 }
 
 export async function GET(request: Request) {
-  if (!tokenOk(request.headers.get("authorization"))) return unauthorized();
+  if (!(await tokenOk(request.headers.get("authorization")))) return unauthorized();
 
   const [workspaces, accounts, byBrandStatus, byStatus, posts] = await Promise.all([
     prisma.workspace.findMany({

@@ -9,13 +9,13 @@ function unauthorized() {
 }
 
 export async function GET(request: Request) {
-  if (!tokenOk(request.headers.get("authorization"))) return unauthorized();
+  if (!(await tokenOk(request.headers.get("authorization")))) return unauthorized();
   const brands = await listProvisionedBrands();
   return NextResponse.json({ ok: true, count: brands.length, brands });
 }
 
 export async function POST(request: Request) {
-  if (!tokenOk(request.headers.get("authorization"))) return unauthorized();
+  if (!(await tokenOk(request.headers.get("authorization")))) return unauthorized();
   let body: Record<string, unknown>;
   try {
     body = await request.json();

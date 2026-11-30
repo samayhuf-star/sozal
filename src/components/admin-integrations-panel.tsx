@@ -1,0 +1,151 @@
+"use client";
+
+import { useState } from "react";
+
+import {
+  clearIntegrationAction,
+  createWebhookAction,
+  deleteWebhookAction,
+  saveIntegrationAction,
+  toggleWebhookAction,
+} from "@/actions/admin";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type Integration = { name: string; configured: boolean; source: "override" | "environment" | "unset"; masked: string | null };
+type Hook = { id: string; url: string; events: string[]; enabled: boolean; workspaceId: string; workspaceName: string; maskedSecret: string };
+type Brand = { id: string; name: string };
+
+const LABELS: Record<string, string> = {
+  POSTFORME_API_KEY: "Post for Me API key",
+  POSTFORME_WEBHOOK_SECRET: "Post for Me webhook secret",
+  STRIPE_SECRET_KEY: "Stripe secret key",
+  STRIPE_WEBHOOK_SECRET: "Stripe webhook secret",
+  RESEND_API_KEY: "Resend API key",
+  EMAIL_FROM: "Email sender",
+};
+
+export function AdminIntegrationsPanel({
+  integrations,
+  webhooks,
+  brands,
+}: {
+  integrations: Integration[];
+  webhooks: Hook[];
+  brands: Brand[];
+}) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<string | null>(null);
+
+  return (
+    <div className="space-y-8">
+      {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
+      <section className="space-y-3">
+        <h2 className="text-lg font-normal tracking-[-0.02em]">Keys</h2>
+        <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+          {integrations.map((item) => (
+            <li key={item.name} className="space-y-3 px-4 py-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-medium">{LABELS[item.name] ?? item.name}</p>
+                  <p className="mt-1 text-muted-foreground">
+                    {item.configured ? `${item.masked} · ${item.source}` : "Not configured"}
+                  </p>
+                </div>
+                {item.source === "override" ? (
+                  <form
+                    action={async () => {
+                      const result = await clearIntegrationAction(item.name);
+                      setMessage(result.ok ? "Override cleared. The environment value is used if one is set." : result.error);
+                    }}
+                  >
+                    <Button type="submit" size="sm" variant="outline">Clear override</Button>
+                  </form>
+                ) : null}
+              </div>
+              <form
+                className="flex flex-wrap gap-2"
+                action={async (formData) => {
+                  formData.set("key", item.name);
+                  const result = await saveIntegrationAction(formData);
+                  setMessage(result.ok ? "Saved. The new secret is stored as an admin override." : result.error);
+                }}
+              >
+                <Input name="value" type="password" autoComplete="off" placeholder={item.configured ? "Enter a new value to replace it" : "Paste secret"} className="max-w-md" />
+                <Button type="submit" size="sm" variant="outline">Save</Button>
+              </form>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">Secrets are never shown in full. An override takes precedence over the Railway environment variable.</p>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-normal tracking-[-0.02em]">Customer webhooks</h2>
+        <form
+          className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-4"
+          action={async (formData) => {
+            const result = await createWebhookAction(formData);
+            if (!result.ok) {
+              setMessage(result.error);
+              setRevealed(null);
+              return;
+            }
+            setRevealed(result.webhook.secret);
+            setMessage(`Webhook created for ${result.webhook.url}. Copy the signing secret now; it will not be shown again.`);
+          }}
+        >
+          <select name="workspaceId" required className="h-11 rounded-full border border-input bg-background px-3 text-sm">
+            <option value="">Brand</option>
+            {brands.map((brand) => (
+              <option key={brand.id} value={brand.id}>{brand.name}</option>
+            ))}
+          </select>
+          <Input name="url" type="url" required placeholder="https://example.com/webhooks/sozal" className="lg:col-span-2" />
+          <Input name="events" placeholder="post.published, post.failed" />
+          <Button type="submit" className="sm:col-span-2 lg:col-span-4 sm:justify-self-start">Add webhook</Button>
+        </form>
+        {revealed ? (
+          <p className="break-all rounded-2xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
+            Signing secret (shown once): <code>{revealed}</code>
+          </p>
+        ) : null}
+        {webhooks.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No customer webhooks yet.</p>
+        ) : (
+          <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+            {webhooks.map((hook) => (
+              <li key={hook.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                <span>
+                  <span className="font-medium">{hook.workspaceName}</span>
+                  <span className="mt-1 block text-muted-foreground">
+                    {hook.url} · {hook.events.join(", ") || "no events"} · {hook.maskedSecret} · {hook.enabled ? "on" : "off"}
+                  </span>
+                </span>
+                <div className="flex gap-2">
+                  <form
+                    action={async () => {
+                      const result = await toggleWebhookAction(hook.id, !hook.enabled);
+                      setMessage(result.ok ? (hook.enabled ? "Disabled." : "Enabled.") : result.error);
+                    }}
+                  >
+                    <Button type="submit" size="sm" variant="outline">{hook.enabled ? "Disable" : "Enable"}</Button>
+                  </form>
+                  <form
+                    action={async () => {
+                      if (!window.confirm("Delete this webhook?")) return;
+                      const result = await deleteWebhookAction(hook.id);
+                      setMessage(result.ok ? "Webhook deleted." : result.error);
+                    }}
+                  >
+                    <Button type="submit" size="sm" variant="destructive">Delete</Button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

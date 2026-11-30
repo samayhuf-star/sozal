@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { hasRole, requireUser, setWorkspaceCookie } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { brandLimitMessage, entitlementsFor } from "@/lib/entitlements";
-import { TRIAL_DAYS } from "@/lib/pricing";
+import { getTrialDays } from "@/lib/settings";
 import { TIMEZONES } from "@/lib/time";
 
 function slugify(name: string) {
@@ -38,7 +38,7 @@ async function billingForUser(userId: string) {
         ownerUserId: userId,
         plan: "TRIAL",
         status: "TRIALING",
-        trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
+        trialEndsAt: new Date(Date.now() + (await getTrialDays()) * 24 * 60 * 60 * 1000),
       },
     });
   }
