@@ -5,6 +5,7 @@ import type { MemberRole, PlanTier, PostStatus, SubscriptionStatus } from "@pris
 
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { getTrialDays } from "@/lib/settings";
 import { TIMEZONES } from "@/lib/time";
 
 // Superadmin operations on any brand (workspace), its members, accounts and posts.
@@ -53,7 +54,7 @@ async function ensureUserWithBilling(email: string) {
   let billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: user.id } });
   if (!billing) {
     billing = await prisma.billingAccount.create({
-      data: { ownerUserId: user.id, plan: "TRIAL", status: "TRIALING", trialEndsAt: new Date(Date.now() + 14 * 86400000) },
+      data: { ownerUserId: user.id, plan: "TRIAL", status: "TRIALING", trialEndsAt: new Date(Date.now() + (await getTrialDays()) * 86400000) },
     });
   }
   return { user, billing };
