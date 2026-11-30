@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { postForMeMode } from "@/lib/postforme";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
-export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string }> }) {
+export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string; network?: string; reason?: string }> }) {
   const user = await requireUser();
   const { current, memberships } = await resolveWorkspace(user.id);
   if (!current) return null;
@@ -24,6 +24,8 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       demo={postForMeMode() === "mock"}
       canManage={hasRole(current.role, "ADMIN")}
       failed={params.connected === "failed"}
+      failedNetwork={params.network}
+      failedReason={params.reason}
       accounts={accounts.map((account) => ({
         id: account.id,
         platform: account.platform,

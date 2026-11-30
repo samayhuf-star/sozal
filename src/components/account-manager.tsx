@@ -27,14 +27,30 @@ const dotClass = {
   grey: "bg-transparent shadow-[0_0_0_1.5px_#1e1d1c33]",
 };
 
-export function AccountManager({ accounts, canManage, failed }: { accounts: AccountRow[]; demo: boolean; canManage: boolean; failed?: boolean }) {
+export function AccountManager({
+  accounts,
+  canManage,
+  failed,
+  failedNetwork,
+  failedReason,
+}: {
+  accounts: AccountRow[];
+  demo: boolean;
+  canManage: boolean;
+  failed?: boolean;
+  failedNetwork?: string;
+  failedReason?: string;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    if (failed) toast("That network did not connect. Try the card again.");
-  }, [failed]);
+    if (!failed) return;
+    const network = failedNetwork ? failedNetwork.replace(/_/g, " ") : "That network";
+    const reason = failedReason?.trim();
+    toast(reason ? `${network} did not connect: ${reason}` : `${network} did not connect. Try the card again.`);
+  }, [failed, failedNetwork, failedReason]);
 
   async function connect(platform: PlatformId) {
     if (!canManage) {

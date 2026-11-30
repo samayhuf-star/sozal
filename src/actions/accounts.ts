@@ -129,7 +129,7 @@ export async function refreshAccounts() {
   return { ok: true as const };
 }
 
-export async function importLiveAccounts(accountIds: string[]) {
+export async function importLiveAccounts(accountIds: string[], options?: { revalidate?: boolean }) {
   const context = await adminContext();
   if ("error" in context) return { ok: false as const, error: context.error };
   if (postForMe().mode !== "live") return { ok: true as const, imported: 0 };
@@ -189,7 +189,9 @@ export async function importLiveAccounts(accountIds: string[]) {
     }
     imported += 1;
   }
-  revalidatePath("/dashboard/accounts");
-  revalidatePath("/dashboard/brands");
+  if (options?.revalidate !== false) {
+    revalidatePath("/dashboard/accounts");
+    revalidatePath("/dashboard/brands");
+  }
   return { ok: true as const, imported };
 }
