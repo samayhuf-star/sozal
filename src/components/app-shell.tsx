@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, Inbox, Layers, Menu, Users, X } from "lucide-react";
+import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, Scissors, Inbox, Layers, Menu, Users, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { BrandSwitcher, type SwitcherBrand } from "@/components/brand-switcher";
@@ -15,6 +15,7 @@ const top = [
   { href: "/dashboard/brands", label: "Brands", icon: Layers },
   { href: "/dashboard/settings", label: "Business Profile", icon: Building2 },
   { href: "/dashboard/compose", label: "Library", icon: Bookmark },
+  { href: "/dashboard/clips", label: "Clips", icon: Scissors },
 ];
 
 const publish = [

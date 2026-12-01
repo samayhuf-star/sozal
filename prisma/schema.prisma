@@ -171,6 +171,8 @@ model Workspace {
   webhooks CustomerWebhook[]
   credits  CreditLedger[]
 
+  clipJobs ClipJob[]
+
   @@index([billingAccountId])
 }
 
@@ -411,4 +413,26 @@ model AppSetting {
   value       String
   updatedAt   DateTime @updatedAt
   updatedById String?
+}
+
+model ClipJob {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdById  String?
+  title        String?
+  sourceUrl    String
+  engineJobId  String?
+  status       String    @default("queued")
+  targetClips  Int       @default(5)
+  minSeconds   Int       @default(20)
+  maxSeconds   Int       @default(60)
+  captions     Boolean   @default(true)
+  logTail      String?
+  result       Json?
+  error        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([workspaceId, createdAt])
 }
