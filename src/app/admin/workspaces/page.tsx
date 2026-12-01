@@ -4,6 +4,7 @@ import { AdminCreateBrandForm } from "@/components/admin-brand-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { prisma } from "@/lib/db";
+import { isInternalBilling } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
 
 export default async function AdminWorkspacesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -41,7 +42,7 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
             <span>
               <span className="font-medium">{workspace.name}</span>
               <span className="mt-1 block text-muted-foreground">
-                {workspace.billingAccount.owner.email} · {workspace.billingAccount.plan.toLowerCase()} · {workspace.billingAccount.status.toLowerCase()} · {workspace._count.members} people · {workspace._count.accounts} accounts · {workspace._count.posts} posts
+                {workspace.billingAccount.owner.email} · {isInternalBilling(workspace.billingAccount, workspace.billingAccount.owner.email) ? "internal (no limits)" : `${workspace.billingAccount.plan.toLowerCase()} · ${workspace.billingAccount.status.toLowerCase()}`} · {workspace._count.members} people · {workspace._count.accounts} accounts · {workspace._count.posts} posts
               </span>
             </span>
             <Button asChild size="sm" variant="outline">
