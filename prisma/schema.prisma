@@ -142,6 +142,8 @@ model BillingAccount {
   trialEndsAt          DateTime?
   currentPeriodEnd     DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
+  /// Internal (owner-run) account: no brand, account, post or trial limits.
+  internal             Boolean            @default(false)
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
   workspaces           Workspace[]

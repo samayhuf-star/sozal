@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
-      billing: { select: { plan: true, status: true, trialEndsAt: true } },
+      billing: { select: { plan: true, status: true, trialEndsAt: true, internal: true } },
       _count: { select: { memberships: true } },
     },
   });

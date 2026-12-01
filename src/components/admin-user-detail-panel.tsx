@@ -27,6 +27,7 @@ export type AdminUserDetail = {
   plan: string | null;
   billingStatus: string | null;
   trialEndsAt: string | null;
+  internal: boolean;
   suspended: boolean;
   sessions: number;
   memberships: { brandId: string; brandName: string; role: string }[];
@@ -63,6 +64,7 @@ export function AdminUserDetailPanel({ user, brands }: { user: AdminUserDetail; 
               email: email && email !== user.email ? email : undefined,
               billingStatus: String(fd.get("billingStatus") ?? "") || undefined,
               trialEndsAt: String(fd.get("trialEndsAt") ?? "") || null,
+              internal: fd.get("internal") === "on",
             });
             say(extras, "User saved.");
           }}
@@ -90,6 +92,13 @@ export function AdminUserDetailPanel({ user, brands }: { user: AdminUserDetail; 
             </select>
           </label>
           <label className="space-y-1 text-sm">Trial ends<Input name="trialEndsAt" type="date" defaultValue={user.trialEndsAt?.slice(0, 10) ?? ""} /></label>
+          <label className="flex items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="internal" defaultChecked={user.internal} className="mt-1" />
+            <span>
+              Internal account (no limits)
+              <span className="block text-xs text-muted-foreground">For your own brands only. Every brand this user owns gets unlimited accounts, brands and posts, and keeps scheduling after the trial. Owners listed in ADMIN_EMAILS are always internal.</span>
+            </span>
+          </label>
           <p className="text-xs text-muted-foreground sm:col-span-2">Changing the plan resets status and trial date to that plan&apos;s defaults first; the status and trial fields here are then applied on top. Changing the email signs the user out.</p>
           <Button type="submit" className="sm:col-span-2 sm:w-fit">Save user</Button>
         </form>

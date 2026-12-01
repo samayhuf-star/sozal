@@ -11,7 +11,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const user = await prisma.user.findUnique({
     where: { id },
     include: {
-      billing: { select: { plan: true, status: true, trialEndsAt: true } },
+      billing: { select: { plan: true, status: true, trialEndsAt: true, internal: true } },
       memberships: { select: { role: true, workspace: { select: { id: true, name: true, slug: true } } } },
     },
   });
@@ -50,7 +50,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     suspended: typeof body.suspended === "boolean" ? body.suspended : undefined,
   });
   if (!result.ok) return jsonError(result.error, 400);
-  const extras = ["email", "billingStatus", "trialEndsAt"].some((k) => k in body);
+  const extras = ["email", "billingStatus", "trialEndsAt", "internal"].some((k) => k in body);
   if (extras) {
     const { adminUpdateUserExtras } = await import("@/lib/admin-brand-ops");
     const more = await adminUpdateUserExtras({
@@ -58,6 +58,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       email: typeof body.email === "string" ? body.email : undefined,
       billingStatus: typeof body.billingStatus === "string" ? body.billingStatus : undefined,
       trialEndsAt: body.trialEndsAt === null ? null : typeof body.trialEndsAt === "string" ? body.trialEndsAt : undefined,
+      internal: typeof body.internal === "boolean" ? body.internal : undefined,
       actorId: null,
     });
     if (!more.ok) return jsonError(more.error, more.status);
@@ -77,6 +78,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
         plan: fresh.billing?.plan ?? null,
         billingStatus: fresh.billing?.status ?? null,
         trialEndsAt: fresh.billing?.trialEndsAt ?? null,
+        internal: Boolean(fresh.billing?.internal),
         suspended: Boolean(fresh.suspendedAt),
         createdAt: fresh.createdAt,
       },

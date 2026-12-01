@@ -304,6 +304,7 @@ export async function adminUpdateUserExtras(input: Actor & {
   email?: string;
   billingStatus?: string;
   trialEndsAt?: string | null;
+  internal?: boolean;
 }) {
   const user = await prisma.user.findUnique({ where: { id: input.userId }, include: { billing: true } });
   if (!user) return fail("User not found.", 404);
@@ -316,7 +317,8 @@ export async function adminUpdateUserExtras(input: Actor & {
       await prisma.session.deleteMany({ where: { userId: user.id } });
     }
   }
-  const billingData: { status?: SubscriptionStatus; trialEndsAt?: Date | null } = {};
+  const billingData: { status?: SubscriptionStatus; trialEndsAt?: Date | null; internal?: boolean } = {};
+  if (input.internal !== undefined && input.internal !== Boolean(user.billing?.internal)) billingData.internal = input.internal;
   if (input.billingStatus !== undefined && input.billingStatus !== "") {
     const status = input.billingStatus.trim().toUpperCase() as SubscriptionStatus;
     if (!STATUSES.includes(status)) return fail(`billingStatus must be one of ${STATUSES.join(", ")}.`);
@@ -339,7 +341,7 @@ export async function adminUpdateUserExtras(input: Actor & {
     action: "admin.user.update",
     entityType: "user",
     entityId: user.id,
-    metadata: { emailChanged: Boolean(input.email && cleanEmail(input.email) !== user.email), billingStatus: billingData.status, trialEndsAt: billingData.trialEndsAt?.toISOString() ?? null },
+    metadata: { emailChanged: Boolean(input.email && cleanEmail(input.email) !== user.email), billingStatus: billingData.status, trialEndsAt: billingData.trialEndsAt?.toISOString() ?? null, internal: billingData.internal },
   });
   return { ok: true as const };
 }

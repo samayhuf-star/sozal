@@ -6,6 +6,7 @@ import {
   clearIntegrationAction,
   createWebhookAction,
   deleteWebhookAction,
+  registerPostForMeWebhookAction,
   saveIntegrationAction,
   toggleWebhookAction,
 } from "@/actions/admin";
@@ -74,6 +75,17 @@ export function AdminIntegrationsPanel({
                 <Input name="value" type="password" autoComplete="off" placeholder={item.configured ? "Enter a new value to replace it" : "Paste secret"} className="max-w-md" />
                 <Button type="submit" size="sm" variant="outline">Save</Button>
               </form>
+              {item.name === "POSTFORME_WEBHOOK_SECRET" ? (
+                <form
+                  action={async () => {
+                    const result = await registerPostForMeWebhookAction();
+                    setMessage(result.ok ? `Post for Me now sends publish status to ${result.url}. The secret is saved.` : result.error);
+                  }}
+                >
+                  <Button type="submit" size="sm">Register webhook with Post for Me</Button>
+                  <span className="ml-2 text-xs text-muted-foreground">Creates the webhook in Post for Me and saves its secret here.</span>
+                </form>
+              ) : null}
             </li>
           ))}
         </ul>

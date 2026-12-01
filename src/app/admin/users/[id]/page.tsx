@@ -36,6 +36,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           plan: user.billing?.plan ?? null,
           billingStatus: user.billing?.status ?? null,
           trialEndsAt: user.billing?.trialEndsAt?.toISOString() ?? null,
+          internal: Boolean(user.billing?.internal),
           suspended: Boolean(user.suspendedAt),
           sessions: user._count.sessions,
           memberships: user.memberships.map((m) => ({ brandId: m.workspace.id, brandName: m.workspace.name, role: m.role })),

@@ -7,9 +7,9 @@ import { adminEmails } from "@/lib/env";
 import { brandLimitFor } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
 import { findSharedAppBrand, shouldAliasToSharedAppBrand } from "@/lib/shared-app-brand";
+import { INTERNAL_OWNER_POOL as OWNER_POOL } from "@/lib/internal-owners";
 
 // Internal-only provisioning (bearer-guarded route). Does not touch the UI createWorkspace path or its caps.
-const OWNER_POOL = ["internal-owner-1@sozal.pro", "internal-owner-2@sozal.pro", "internal-owner-3@sozal.pro"];
 const LOGO_MAX_CHARS = 420_000;
 const LOGO_PREFIX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
 
@@ -48,10 +48,10 @@ async function ensureEnterpriseOwner(email: string) {
   const billing = existing
     ? await prisma.billingAccount.update({
         where: { id: existing.id },
-        data: { plan: "ENTERPRISE", status: "ACTIVE", trialEndsAt: null },
+        data: { plan: "ENTERPRISE", status: "ACTIVE", trialEndsAt: null, internal: true },
       })
     : await prisma.billingAccount.create({
-        data: { ownerUserId: user.id, plan: "ENTERPRISE", status: "ACTIVE", trialEndsAt: null },
+        data: { ownerUserId: user.id, plan: "ENTERPRISE", status: "ACTIVE", trialEndsAt: null, internal: true },
       });
   return { user, billing };
 }
