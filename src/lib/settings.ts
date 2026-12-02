@@ -41,6 +41,13 @@ async function ensureCache() {
   }
 }
 
+/** Make sure admin-saved settings (including integration keys) are loaded in this process. */
+export async function loadSettings() {
+  await ensureCache().catch((error) => {
+    console.error("[sozal] could not load settings", error);
+  });
+}
+
 export async function getSetting(key: string) {
   await ensureCache();
   return cachedSetting(key);

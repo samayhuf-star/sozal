@@ -18,12 +18,6 @@ async function adminContext() {
   return { current, memberships, user };
 }
 
-function platformDataFor(platformApi: string) {
-  if (platformApi === "instagram") {
-    return { instagram: { connection_type: "instagram" as const } };
-  }
-  return undefined;
-}
 
 function connectFailure(platform: string, error: unknown) {
   const status = error instanceof PostForMeError ? error.status : undefined;
@@ -67,7 +61,6 @@ export async function connectAccount(input: { platform: PlatformId }) {
       platform: platform.api,
       externalId: workspace.id,
       redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
-      platformData: platformDataFor(platform.api),
     });
     return { ok: true as const, url };
   } catch (error) {
@@ -164,7 +157,6 @@ export async function reconnectAccount(accountId: string) {
       externalId: context.current.workspace.id,
       redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
       forceReauth: true,
-      platformData: platformDataFor(platform.api),
     });
     return { ok: true as const, url };
   } catch (error) {
