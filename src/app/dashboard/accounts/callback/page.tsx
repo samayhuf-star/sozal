@@ -46,9 +46,11 @@ export default async function AccountCallbackPage({
       redirect(`/dashboard/accounts?${query.toString()}`);
     }
   }
-  // Facebook brings every page the login can manage. Let the admin pick which ones this brand keeps.
-  if (safeToken(provider) === "facebook" && ids.length > 1) {
-    const query = new URLSearchParams({ pick: "facebook", ids: ids.slice(0, 50).join(",") });
+  // Facebook brings every page the login manages; LinkedIn brings the profile plus every company page.
+  // Let the admin pick which ones this brand keeps.
+  const network = safeToken(provider);
+  if ((network === "facebook" || network === "linkedin") && ids.length > 1) {
+    const query = new URLSearchParams({ pick: network, ids: ids.slice(0, 50).join(",") });
     redirect(`/dashboard/accounts?${query.toString()}`);
   }
   redirect("/dashboard/accounts");

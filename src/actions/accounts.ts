@@ -265,10 +265,11 @@ export async function removeAccount(accountId: string) {
 }
 
 /**
- * After Facebook connects, the admin picks which pages this brand keeps.
- * Pages left unticked are disconnected in Post for Me and hidden from Accounts.
+ * After Facebook or LinkedIn connects, the admin picks which accounts this brand keeps.
+ * Accounts left unticked are disconnected in Post for Me and hidden from Accounts.
  */
-export async function keepFacebookPages(input: { keep: string[]; remove: string[] }) {
+export async function keepPickedAccounts(input: { platform: "FACEBOOK" | "LINKEDIN"; keep: string[]; remove: string[] }) {
+  if (input.platform !== "FACEBOOK" && input.platform !== "LINKEDIN") return { ok: false as const, error: "Not supported." };
   const context = await adminContext();
   if ("error" in context) return { ok: false as const, error: context.error };
   const keep = new Set(input.keep);
@@ -279,7 +280,7 @@ export async function keepFacebookPages(input: { keep: string[]; remove: string[
     return { ok: true as const, removed: 0 };
   }
   const accounts = await prisma.socialAccount.findMany({
-    where: { id: { in: removeIds }, workspaceId: context.current.workspaceId, platform: "FACEBOOK" },
+    where: { id: { in: removeIds }, workspaceId: context.current.workspaceId, platform: input.platform },
   });
   const live = postForMe().mode === "live";
   let removed = 0;
@@ -303,7 +304,7 @@ export async function keepFacebookPages(input: { keep: string[]; remove: string[
   revalidatePath("/dashboard/accounts");
   revalidatePath("/dashboard/brands");
   if (removed < accounts.length) {
-    return { ok: false as const, error: `${accounts.length - removed} page(s) could not be removed. Try again.` };
+    return { ok: false as const, error: `${accounts.length - removed} account(s) could not be removed. Try again.` };
   }
   return { ok: true as const, removed };
 }

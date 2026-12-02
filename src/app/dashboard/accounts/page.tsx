@@ -24,15 +24,16 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     },
     orderBy: { connectedAt: "desc" },
   });
-  // Pages that just came in from a Facebook connect, for the "which pages?" picker.
+  // Accounts that just came in from a Facebook or LinkedIn connect, for the "which ones?" picker.
+  const pickPlatform = params.pick === "facebook" ? "FACEBOOK" : params.pick === "linkedin" ? "LINKEDIN" : null;
   const pickIds =
-    params.pick === "facebook" && params.ids
+    pickPlatform && params.ids
       ? params.ids.split(",").map((id) => id.trim()).filter(Boolean).slice(0, 50)
       : [];
   const pickPages = pickIds.length
     ? accounts.filter(
         (account) =>
-          account.platform === "FACEBOOK" &&
+          account.platform === pickPlatform &&
           account.health !== "DISCONNECTED" &&
           account.postformeAccountId !== null &&
           pickIds.includes(account.postformeAccountId),
@@ -45,6 +46,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       failed={params.connected === "failed"}
       failedNetwork={params.network}
       failedReason={params.reason}
+      pickPlatform={pickPlatform ?? undefined}
       pickPages={pickPages.length > 1 ? pickPages.map((account) => ({ id: account.id, name: account.displayName || account.username })) : []}
       accounts={accounts.map((account) => ({
         id: account.id,
