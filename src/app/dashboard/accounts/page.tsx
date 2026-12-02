@@ -1,10 +1,11 @@
 import { AccountManager } from "@/components/account-manager";
+import { REMOVED_BY_YOU } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { postForMeMode } from "@/lib/postforme";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
-export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string; network?: string; reason?: string }> }) {
+export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string; network?: string; reason?: string; pick?: string; ids?: string }> }) {
   const user = await requireUser();
   const { current, memberships } = await resolveWorkspace(user.id);
   if (!current) return null;
@@ -16,9 +17,27 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     }
   }
   const accounts = await prisma.socialAccount.findMany({
-    where: { workspaceId: current.workspaceId },
+    where: {
+      workspaceId: current.workspaceId,
+      // Hide pages the admin chose not to keep; keep every other row, including null details.
+      OR: [{ health: { not: "DISCONNECTED" } }, { healthDetail: null }, { healthDetail: { not: REMOVED_BY_YOU } }],
+    },
     orderBy: { connectedAt: "desc" },
   });
+  // Pages that just came in from a Facebook connect, for the "which pages?" picker.
+  const pickIds =
+    params.pick === "facebook" && params.ids
+      ? params.ids.split(",").map((id) => id.trim()).filter(Boolean).slice(0, 50)
+      : [];
+  const pickPages = pickIds.length
+    ? accounts.filter(
+        (account) =>
+          account.platform === "FACEBOOK" &&
+          account.health !== "DISCONNECTED" &&
+          account.postformeAccountId !== null &&
+          pickIds.includes(account.postformeAccountId),
+      )
+    : [];
   return (
     <AccountManager
       demo={postForMeMode() === "mock"}
@@ -26,6 +45,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       failed={params.connected === "failed"}
       failedNetwork={params.network}
       failedReason={params.reason}
+      pickPages={pickPages.length > 1 ? pickPages.map((account) => ({ id: account.id, name: account.displayName || account.username })) : []}
       accounts={accounts.map((account) => ({
         id: account.id,
         platform: account.platform,

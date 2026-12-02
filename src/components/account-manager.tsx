@@ -5,8 +5,18 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { connectAccount, disconnectAccount, reconnectAccount, refreshAccounts } from "@/actions/accounts";
+import { connectAccount, disconnectAccount, keepFacebookPages, reconnectAccount, refreshAccounts } from "@/actions/accounts";
 import { NetworkMark } from "@/components/network-mark";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { statusDot } from "@/lib/account-health";
 import { isReminderPlatform, PLATFORMS, type PlatformId } from "@/lib/platforms";
@@ -33,6 +43,7 @@ export function AccountManager({
   failed,
   failedNetwork,
   failedReason,
+  pickPages = [],
 }: {
   accounts: AccountRow[];
   demo: boolean;
@@ -40,10 +51,46 @@ export function AccountManager({
   failed?: boolean;
   failedNetwork?: string;
   failedReason?: string;
+  pickPages?: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [pickOpen, setPickOpen] = useState(pickPages.length > 1);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [pickError, setPickError] = useState<string | null>(null);
+  const [pickPending, setPickPending] = useState(false);
+
+  function closePicker() {
+    setPickOpen(false);
+    router.replace("/dashboard/accounts");
+  }
+
+  async function savePicked() {
+    if (pickPending) return;
+    if (picked.size === 0) {
+      setPickError("Tick at least one page to keep.");
+      return;
+    }
+    setPickPending(true);
+    setPickError(null);
+    try {
+      const keep = pickPages.filter((page) => picked.has(page.id)).map((page) => page.id);
+      const remove = pickPages.filter((page) => !picked.has(page.id)).map((page) => page.id);
+      const result = await keepFacebookPages({ keep, remove });
+      if (!result.ok) {
+        setPickError(result.error ?? "That did not work. Try again.");
+        return;
+      }
+      toast(keep.length === 1 ? "Kept 1 Facebook page." : `Kept ${keep.length} Facebook pages.`);
+      closePicker();
+      router.refresh();
+    } catch {
+      setPickError("That did not work. Try again.");
+    } finally {
+      setPickPending(false);
+    }
+  }
 
   useEffect(() => {
     if (!failed) return;
@@ -223,6 +270,43 @@ export function AccountManager({
           );
         })}
       </ul>
+      <Dialog open={pickOpen} onOpenChange={(open) => (!open && !pickPending ? closePicker() : undefined)}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Which Facebook pages should this brand post to?</DialogTitle>
+            <DialogDescription>Facebook connected {pickPages.length} pages. Tick the ones to keep. The rest are removed from this brand.</DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-72 space-y-1 overflow-y-auto">
+            {pickPages.map((page) => (
+              <li key={page.id}>
+                <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-secondary/60">
+                  <Checkbox
+                    checked={picked.has(page.id)}
+                    onCheckedChange={(checked) =>
+                      setPicked((current) => {
+                        const next = new Set(current);
+                        if (checked === true) next.add(page.id);
+                        else next.delete(page.id);
+                        return next;
+                      })
+                    }
+                  />
+                  <span className="text-sm">{page.name}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {pickError ? <p className="text-sm text-[#e15b5b]">{pickError}</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={closePicker} disabled={pickPending}>
+              Keep all
+            </Button>
+            <Button type="button" onClick={savePicked} disabled={pickPending}>
+              {pickPending ? "Saving…" : "Keep ticked pages"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

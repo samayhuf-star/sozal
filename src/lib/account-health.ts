@@ -14,3 +14,6 @@ export function statusDot(health: string | null): "green" | "red" | "grey" {
   if (!health) return "grey";
   return health === "HEALTHY" ? "green" : "red";
 }
+
+/** Shown on accounts that the brand's admin chose not to keep after a Facebook connect; hidden from Accounts. */
+export const REMOVED_BY_YOU = "Removed by you";

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { healthFromRemoteStatus } from "@/lib/account-health";
+import { healthFromRemoteStatus, REMOVED_BY_YOU } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
@@ -242,4 +242,48 @@ export async function importLiveAccounts(accountIds: string[], options?: { reval
     revalidatePath("/dashboard/brands");
   }
   return { ok: true as const, imported };
+}
+
+/**
+ * After Facebook connects, the admin picks which pages this brand keeps.
+ * Pages left unticked are disconnected in Post for Me and hidden from Accounts.
+ */
+export async function keepFacebookPages(input: { keep: string[]; remove: string[] }) {
+  const context = await adminContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const keep = new Set(input.keep);
+  if (keep.size === 0) return { ok: false as const, error: "Tick at least one page to keep." };
+  const removeIds = input.remove.filter((id) => !keep.has(id));
+  if (removeIds.length === 0) {
+    revalidatePath("/dashboard/accounts");
+    return { ok: true as const, removed: 0 };
+  }
+  const accounts = await prisma.socialAccount.findMany({
+    where: { id: { in: removeIds }, workspaceId: context.current.workspaceId, platform: "FACEBOOK" },
+  });
+  const live = postForMe().mode === "live";
+  let removed = 0;
+  for (const account of accounts) {
+    if (live && account.postformeAccountId) {
+      try {
+        await postForMe().disconnectAccount(account.postformeAccountId);
+      } catch (error) {
+        console.error("[sozal] Post for Me disconnect failed", {
+          status: error instanceof PostForMeError ? error.status : undefined,
+        });
+        continue;
+      }
+    }
+    await prisma.socialAccount.update({
+      where: { id: account.id },
+      data: { health: "DISCONNECTED", disconnectedAt: new Date(), healthDetail: REMOVED_BY_YOU },
+    });
+    removed += 1;
+  }
+  revalidatePath("/dashboard/accounts");
+  revalidatePath("/dashboard/brands");
+  if (removed < accounts.length) {
+    return { ok: false as const, error: `${accounts.length - removed} page(s) could not be removed. Try again.` };
+  }
+  return { ok: true as const, removed };
 }
