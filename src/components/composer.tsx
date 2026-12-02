@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { platformById } from "@/lib/platforms";
+import { isReminderPlatform, platformById } from "@/lib/platforms";
 import { TIMEZONES } from "@/lib/time";
 
 export interface ComposerAccount {
@@ -38,6 +38,7 @@ export function Composer({
     scheduledLocal: string | null;
     accountIds: string[];
     overrides: { accountId: string; caption: string }[];
+    links?: { accountId: string; url: string }[];
     media: ComposerMedia[];
   };
   accounts: ComposerAccount[];
@@ -51,6 +52,9 @@ export function Composer({
   const [when, setWhen] = useState(post?.scheduledLocal ?? "");
   const [overrides, setOverrides] = useState<Record<string, string>>(
     Object.fromEntries((post?.overrides ?? []).map((item) => [item.accountId, item.caption])),
+  );
+  const [links, setLinks] = useState<Record<string, string>>(
+    Object.fromEntries((post?.links ?? []).map((item) => [item.accountId, item.url])),
   );
   const [media, setMedia] = useState<ComposerMedia[]>(post?.media ?? []);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +71,7 @@ export function Composer({
   }, [selected, accounts]);
 
   const youtube = limits.some((account) => account.platform === "YOUTUBE");
+  const reminders = limits.filter((account) => isReminderPlatform(account.platform));
 
   async function uploadFiles(files: FileList | null) {
     if (!files?.length) return;
@@ -126,6 +131,7 @@ export function Composer({
           overrides: Object.entries(overrides)
             .filter(([, value]) => value.trim())
             .map(([accountId, value]) => ({ accountId, caption: value })),
+          links: reminders.map((account) => ({ accountId: account.id, url: links[account.id] ?? "" })),
           mediaIds: media.map((item) => item.id),
         });
         if (result && !result.ok) setError(result.error ?? "Could not save the post.");
@@ -168,6 +174,24 @@ export function Composer({
           <div className="space-y-2">
             <Label htmlFor="title">YouTube title</Label>
             <Input id="title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} />
+          </div>
+        ) : null}
+        {reminders.length > 0 ? (
+          <div className="space-y-3 rounded-2xl bg-secondary/60 p-4">
+            <p className="text-sm">Quora has no posting API. At the scheduled time Sozal emails you the text to post yourself, then you mark it posted here.</p>
+            {reminders.map((account) => (
+              <div key={account.id} className="space-y-1">
+                <Label htmlFor={`link-${account.id}`}>Quora question to answer (optional)</Label>
+                <Input
+                  id={`link-${account.id}`}
+                  type="url"
+                  inputMode="url"
+                  placeholder="Leave blank to post on your profile or a Space"
+                  value={links[account.id] ?? ""}
+                  onChange={(event) => setLinks((current) => ({ ...current, [account.id]: event.target.value }))}
+                />
+              </div>
+            ))}
           </div>
         ) : null}
         <div className="space-y-2">

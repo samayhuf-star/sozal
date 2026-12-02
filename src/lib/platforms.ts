@@ -9,11 +9,40 @@ export const PLATFORMS = [
   { id: "PINTEREST", api: "pinterest", label: "Pinterest", captionLimit: 500, tone: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
   { id: "BLUESKY", api: "bluesky", label: "Bluesky", captionLimit: 300, tone: "bg-sky-500/15 text-sky-800 dark:text-sky-200" },
   { id: "TIKTOK_BUSINESS", api: "tiktok_business", label: "TikTok Business", captionLimit: 2200, tone: "bg-neutral-500/15 text-neutral-800 dark:text-neutral-200" },
+  { id: "QUORA", api: "quora", label: "Quora", captionLimit: 10000, tone: "bg-red-500/15 text-red-800 dark:text-red-200" },
 ] as const;
 
 export type PlatformId = (typeof PLATFORMS)[number]["id"];
 
 const byId = new Map(PLATFORMS.map((platform) => [platform.id, platform]));
+
+/**
+ * Networks with no posting API. Sozal does not publish to them: at the scheduled time it
+ * emails the post to the person who wrote it, they post it themselves, then mark it posted.
+ */
+export const REMINDER_PLATFORMS: ReadonlySet<string> = new Set(["QUORA"]);
+
+export function isReminderPlatform(id: string) {
+  return REMINDER_PLATFORMS.has(id);
+}
+
+/** Quora question links only: https, on quora.com or a subdomain of it. */
+export function normalizeQuoraLink(value: string | null | undefined) {
+  const raw = value?.trim();
+  if (!raw) return { ok: true as const, url: null };
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { ok: false as const, error: "The Quora link is not a web address." };
+  }
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== "https:" || !(host === "quora.com" || host.endsWith(".quora.com"))) {
+    return { ok: false as const, error: "The Quora link must start with https:// and be on quora.com." };
+  }
+  url.hash = "";
+  return { ok: true as const, url: url.toString() };
+}
 
 export function platformById(id: string) {
   return byId.get(id as PlatformId);

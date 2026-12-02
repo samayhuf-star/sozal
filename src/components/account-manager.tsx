@@ -9,7 +9,7 @@ import { connectAccount, disconnectAccount, reconnectAccount, refreshAccounts } 
 import { NetworkMark } from "@/components/network-mark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { statusDot } from "@/lib/account-health";
-import { PLATFORMS, type PlatformId } from "@/lib/platforms";
+import { isReminderPlatform, PLATFORMS, type PlatformId } from "@/lib/platforms";
 
 export interface AccountRow {
   id: string;
@@ -81,6 +81,11 @@ export function AccountManager({
         window.open(result.url, "_self");
         return;
       }
+      if ("message" in result && result.message) {
+        toast(result.message);
+        router.refresh();
+        return;
+      }
       toast("That network did not return a connect link. Try the card again.");
     } catch {
       if (timedOut) return;
@@ -106,7 +111,7 @@ export function AccountManager({
     router.refresh();
   }
 
-  async function run(action: () => Promise<{ ok: boolean; error?: string; url?: string; soon?: boolean }>) {
+  async function run(action: () => Promise<{ ok: boolean; error?: string; url?: string; soon?: boolean; message?: string }>) {
     if (pending) return;
     setPending("action");
     let timedOut = false;
@@ -131,6 +136,7 @@ export function AccountManager({
         window.open(result.url, "_self");
         return;
       }
+      if (result.message) toast(result.message);
       router.refresh();
     } catch {
       if (timedOut) return;
@@ -173,7 +179,9 @@ export function AccountManager({
                   <span className={`size-2 shrink-0 rounded-full ${dotClass[dot]}`} title={rows[0]?.healthDetail ?? (dot === "grey" ? "Not connected" : health ?? "")} />
                 </div>
                 {rows.length === 0 ? (
-                  <p className="mt-3 text-xs text-muted-foreground">{pending === platform.id ? "Opening…" : "Not connected"}</p>
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {pending === platform.id ? "Opening…" : isReminderPlatform(platform.id) ? "Tap to get email reminders" : "Not connected"}
+                  </p>
                 ) : (
                   <ul className="mt-3 space-y-2">
                     {rows.map((account) => (
@@ -193,7 +201,13 @@ export function AccountManager({
                               </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-                              <DropdownMenuItem onSelect={() => run(() => reconnectAccount(account.id))}>Reconnect</DropdownMenuItem>
+                              {isReminderPlatform(account.platform) ? (
+                                account.health === "DISCONNECTED" ? (
+                                  <DropdownMenuItem onSelect={() => run(() => reconnectAccount(account.id))}>Turn back on</DropdownMenuItem>
+                                ) : null
+                              ) : (
+                                <DropdownMenuItem onSelect={() => run(() => reconnectAccount(account.id))}>Reconnect</DropdownMenuItem>
+                              )}
                               {account.health !== "DISCONNECTED" ? (
                                 <DropdownMenuItem variant="destructive" onSelect={() => run(() => disconnectAccount(account.id))}>Disconnect</DropdownMenuItem>
                               ) : null}

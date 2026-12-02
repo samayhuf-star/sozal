@@ -7,7 +7,7 @@ import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
 import { appUrl } from "@/lib/env";
-import { platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
+import { isReminderPlatform, platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
 import { DIVI_MOOD_WORKSPACE_ID, syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
@@ -47,6 +47,9 @@ export async function connectAccount(input: { platform: PlatformId }) {
   const platform = platformById(input.platform);
   if (!platform) return { ok: false as const, error: "Choose a network." };
 
+  // Quora has no login to connect: add a reminder account that emails each post when it's due.
+  if (isReminderPlatform(platform.id)) return addReminderAccount(context, platform.id);
+
   const adapter = postForMe();
   if (adapter.mode !== "live") return { ok: false as const, soon: true as const };
 
@@ -70,6 +73,58 @@ export async function connectAccount(input: { platform: PlatformId }) {
   } catch (error) {
     return connectFailure(platform.api, error);
   }
+}
+
+function brandHandle(name: string) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug || "brand";
+}
+
+async function addReminderAccount(
+  context: Exclude<Awaited<ReturnType<typeof adminContext>>, { error: string }>,
+  platformId: PlatformId,
+) {
+  const workspace = context.current.workspace;
+  const existing = await prisma.socialAccount.findFirst({
+    where: { workspaceId: workspace.id, platform: platformId, postformeAccountId: null },
+    orderBy: { createdAt: "asc" },
+  });
+  if (existing && existing.health !== "DISCONNECTED") {
+    return { ok: true as const, message: "Quora is already on. Pick it in a new post and Sozal emails you the text when it's due." };
+  }
+
+  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
+  if (!entitlements.active) return { ok: false as const, error: "Your trial has ended. Choose a plan to connect accounts." };
+  const connected = await prisma.socialAccount.count({
+    where: { workspaceId: workspace.id, health: { not: "DISCONNECTED" } },
+  });
+  if (connected >= entitlements.accountsPerWorkspace) {
+    return { ok: false as const, error: `This brand can connect ${entitlements.accountsPerWorkspace} accounts.` };
+  }
+
+  const data = {
+    health: "HEALTHY" as const,
+    healthDetail: "Reminders by email",
+    disconnectedAt: null,
+    connectedAt: new Date(),
+  };
+  if (existing) {
+    await prisma.socialAccount.update({ where: { id: existing.id }, data });
+  } else {
+    await prisma.socialAccount.create({
+      data: {
+        workspaceId: workspace.id,
+        platform: platformId,
+        postformeAccountId: null,
+        displayName: workspace.name,
+        username: brandHandle(workspace.name),
+        ...data,
+      },
+    });
+  }
+  revalidatePath("/dashboard/accounts");
+  revalidatePath("/dashboard/brands");
+  return { ok: true as const, message: "Quora is on. Pick it in a new post and Sozal emails you the text when it's due." };
 }
 
 export async function disconnectAccount(accountId: string) {
@@ -99,6 +154,7 @@ export async function reconnectAccount(accountId: string) {
   if (!account) return { ok: false as const, error: "Account not found." };
   const platform = platformById(account.platform);
   if (!platform) return { ok: false as const, error: "Unknown network." };
+  if (isReminderPlatform(platform.id)) return addReminderAccount(context, platform.id);
 
   if (postForMe().mode !== "live") return { ok: false as const, soon: true as const };
 

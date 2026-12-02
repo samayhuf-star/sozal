@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
 import { rollUsagePeriod } from "@/lib/limits";
 import { cancelPublish } from "@/lib/jobs/queue";
+import { isReminderPlatform, normalizeQuoraLink } from "@/lib/platforms";
 import { publishPost, schedulePostJob } from "@/lib/publishing";
 import { replaceDateKeepTime, zonedInputToUtc } from "@/lib/time";
 
@@ -28,6 +29,8 @@ export async function savePost(input: {
   intent: "draft" | "schedule" | "now";
   accountIds: string[];
   overrides: { accountId: string; caption: string }[];
+  /** Quora question links, one per Quora account. Blank means a profile or Space post. */
+  links?: { accountId: string; url: string }[];
   mediaIds: string[];
 }) {
   const context = await editorContext();
@@ -49,6 +52,15 @@ export async function savePost(input: {
   });
   if (accounts.length !== input.accountIds.length && input.intent !== "draft") {
     return { ok: false as const, error: "One of the selected accounts is not connected." };
+  }
+
+  const links = new Map<string, string | null>();
+  for (const item of input.links ?? []) {
+    const account = accounts.find((row) => row.id === item.accountId);
+    if (!account || !isReminderPlatform(account.platform)) continue;
+    const link = normalizeQuoraLink(item.url);
+    if (!link.ok) return { ok: false as const, error: link.error };
+    links.set(item.accountId, link.url);
   }
 
   const media = await prisma.mediaAsset.findMany({
@@ -126,6 +138,7 @@ export async function savePost(input: {
         postId: post.id,
         socialAccountId: accountId,
         captionOverride: input.overrides.find((item) => item.accountId === accountId)?.caption?.trim() || null,
+        linkUrl: links.get(accountId) ?? null,
         status: status === "DRAFT" ? "PENDING" : "SCHEDULED",
       })),
     });
@@ -247,6 +260,40 @@ export async function skipQueuePost(postId: string) {
     data: { status: "DRAFT", scheduledAt: null, jobId: null, failureReason: null },
   });
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/calendar");
+  return { ok: true as const };
+}
+
+/** A reminder network (Quora) was posted by hand: record it, with the live link if given. */
+export async function markReminderPosted(targetId: string, url?: string) {
+  const context = await editorContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const target = await prisma.postTarget.findFirst({
+    where: { id: targetId, post: { workspaceId: context.current.workspaceId } },
+    include: { socialAccount: true },
+  });
+  if (!target || !isReminderPlatform(target.socialAccount.platform)) return { ok: false as const, error: "That reminder is gone." };
+  if (target.status !== "REMINDED" && target.status !== "FAILED") {
+    return { ok: false as const, error: "This one is not waiting to be posted." };
+  }
+  const link = normalizeQuoraLink(url);
+  if (!link.ok) return { ok: false as const, error: link.error };
+  await prisma.postTarget.update({
+    where: { id: target.id },
+    data: { status: "PUBLISHED", failureReason: null, platformUrl: link.url ?? target.linkUrl },
+  });
+  const targets = await prisma.postTarget.findMany({ where: { postId: target.postId } });
+  const failed = targets.filter((row) => row.status === "FAILED");
+  const done = targets.filter((row) => row.status === "PUBLISHED" || row.status === "REMINDED");
+  await prisma.post.update({
+    where: { id: target.postId },
+    data: {
+      status: failed.length === 0 ? "PUBLISHED" : done.length === 0 ? "FAILED" : "PARTIAL",
+      failureReason: failed[0]?.failureReason ?? null,
+      publishedAt: new Date(),
+    },
+  });
+  revalidatePath(`/dashboard/posts/${target.postId}`);
   revalidatePath("/dashboard/calendar");
   return { ok: true as const };
 }

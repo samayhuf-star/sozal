@@ -42,6 +42,9 @@ export default async function ComposePage({ params }: { params?: Promise<{ postI
               overrides: existing.targets
                 .filter((target) => target.captionOverride)
                 .map((target) => ({ accountId: target.socialAccountId, caption: target.captionOverride ?? "" })),
+              links: existing.targets
+                .filter((target) => target.linkUrl)
+                .map((target) => ({ accountId: target.socialAccountId, url: target.linkUrl ?? "" })),
               media: existing.media.map((item) => ({
                 id: item.mediaAssetId,
                 url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
