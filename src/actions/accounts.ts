@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { healthFromRemoteStatus } from "@/lib/account-health";
+import { healthFromRemoteStatus, REMOVED_BY_YOU, syncedHealthDetail } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
@@ -223,7 +223,12 @@ export async function importLiveAccounts(accountIds: string[], options?: { reval
     if (existing) {
       await prisma.socialAccount.update({
         where: { id: existing.id },
-        data: { ...data, workspaceId: targetWorkspaceId, platform: platform.id },
+        data: {
+          ...data,
+          healthDetail: syncedHealthDetail(existing.healthDetail, health, remote.status),
+          workspaceId: targetWorkspaceId,
+          platform: platform.id,
+        },
       });
     } else {
       await prisma.socialAccount.create({
@@ -242,4 +247,64 @@ export async function importLiveAccounts(accountIds: string[], options?: { reval
     revalidatePath("/dashboard/brands");
   }
   return { ok: true as const, imported };
+}
+
+/** Hides an already disconnected account from this brand's Accounts page. Reconnecting brings it back. */
+export async function removeAccount(accountId: string) {
+  const context = await adminContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const account = await prisma.socialAccount.findFirst({
+    where: { id: accountId, workspaceId: context.current.workspaceId },
+  });
+  if (!account) return { ok: false as const, error: "Account not found." };
+  if (account.health !== "DISCONNECTED") return { ok: false as const, error: "Disconnect it first." };
+  await prisma.socialAccount.update({ where: { id: account.id }, data: { healthDetail: REMOVED_BY_YOU } });
+  revalidatePath("/dashboard/accounts");
+  revalidatePath("/dashboard/brands");
+  return { ok: true as const };
+}
+
+/**
+ * After Facebook or LinkedIn connects, the admin picks which accounts this brand keeps.
+ * Accounts left unticked are disconnected in Post for Me and hidden from Accounts.
+ */
+export async function keepPickedAccounts(input: { platform: "FACEBOOK" | "LINKEDIN"; keep: string[]; remove: string[] }) {
+  if (input.platform !== "FACEBOOK" && input.platform !== "LINKEDIN") return { ok: false as const, error: "Not supported." };
+  const context = await adminContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const keep = new Set(input.keep);
+  if (keep.size === 0) return { ok: false as const, error: "Tick at least one page to keep." };
+  const removeIds = input.remove.filter((id) => !keep.has(id));
+  if (removeIds.length === 0) {
+    revalidatePath("/dashboard/accounts");
+    return { ok: true as const, removed: 0 };
+  }
+  const accounts = await prisma.socialAccount.findMany({
+    where: { id: { in: removeIds }, workspaceId: context.current.workspaceId, platform: input.platform },
+  });
+  const live = postForMe().mode === "live";
+  let removed = 0;
+  for (const account of accounts) {
+    if (live && account.postformeAccountId) {
+      try {
+        await postForMe().disconnectAccount(account.postformeAccountId);
+      } catch (error) {
+        console.error("[sozal] Post for Me disconnect failed", {
+          status: error instanceof PostForMeError ? error.status : undefined,
+        });
+        continue;
+      }
+    }
+    await prisma.socialAccount.update({
+      where: { id: account.id },
+      data: { health: "DISCONNECTED", disconnectedAt: new Date(), healthDetail: REMOVED_BY_YOU },
+    });
+    removed += 1;
+  }
+  revalidatePath("/dashboard/accounts");
+  revalidatePath("/dashboard/brands");
+  if (removed < accounts.length) {
+    return { ok: false as const, error: `${accounts.length - removed} account(s) could not be removed. Try again.` };
+  }
+  return { ok: true as const, removed };
 }

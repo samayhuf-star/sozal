@@ -1,6 +1,6 @@
 import "server-only";
 
-import { healthFromRemoteStatus } from "@/lib/account-health";
+import { healthFromRemoteStatus, syncedHealthDetail } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
 import { platformFromApi, type PlatformId } from "@/lib/platforms";
@@ -66,7 +66,10 @@ async function upsertLocalAccount(targetWorkspaceId: string, remote: RemoteAccou
 
   const inTarget = rows.find((row) => row.workspaceId === targetWorkspaceId);
   if (inTarget) {
-    await prisma.socialAccount.update({ where: { id: inTarget.id }, data });
+    await prisma.socialAccount.update({
+      where: { id: inTarget.id },
+      data: { ...data, healthDetail: syncedHealthDetail(inTarget.healthDetail, health, remote.status) },
+    });
     for (const extra of rows.filter((row) => row.id !== inTarget.id && !isDiviMood(row.workspaceId))) {
       if (extra.health === "DISCONNECTED") continue;
       await prisma.socialAccount.update({
@@ -82,7 +85,11 @@ async function upsertLocalAccount(targetWorkspaceId: string, remote: RemoteAccou
     if (!primary) return "skipped" as const;
     await prisma.socialAccount.update({
       where: { id: primary.id },
-      data: { ...data, workspaceId: targetWorkspaceId },
+      data: {
+        ...data,
+        healthDetail: syncedHealthDetail(primary.healthDetail, health, remote.status),
+        workspaceId: targetWorkspaceId,
+      },
     });
     for (const extra of extras) {
       if (extra.health === "DISCONNECTED") continue;
