@@ -28,6 +28,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/admin/workspaces">Brands</Link>
             <Link href="/admin/settings">Settings</Link>
             <Link href="/admin/integrations">Integrations</Link>
+            <Link href="/admin/import">Bulk import</Link>
             <Link href="/admin/tokens">API & Tokens</Link>
             <Link href="/admin/audit">Audit</Link>
             <Link href="/dashboard">App</Link>
