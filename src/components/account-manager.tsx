@@ -17,6 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { statusDot } from "@/lib/account-health";
 import { isReminderPlatform, PLATFORMS, type PlatformId } from "@/lib/platforms";
@@ -95,6 +97,9 @@ export function AccountManager({
       setPickPending(false);
     }
   }
+  const [blueskyOpen, setBlueskyOpen] = useState(false);
+  const [blueskyError, setBlueskyError] = useState<string | null>(null);
+  const [blueskyPending, setBlueskyPending] = useState(false);
 
   useEffect(() => {
     if (!failed) return;
@@ -103,9 +108,53 @@ export function AccountManager({
     toast(reason ? `${network} did not connect: ${reason}` : `${network} did not connect. Try the card again.`);
   }, [failed, failedNetwork, failedReason]);
 
+  function openBluesky(error?: string) {
+    setBlueskyError(error ?? null);
+    setBlueskyOpen(true);
+  }
+
+  async function submitBluesky(formData: FormData) {
+    if (blueskyPending) return;
+    setBlueskyPending(true);
+    setBlueskyError(null);
+    try {
+      const result = await connectAccount({
+        platform: "BLUESKY",
+        bluesky: {
+          handle: String(formData.get("handle") ?? ""),
+          appPassword: String(formData.get("appPassword") ?? ""),
+        },
+      });
+      if (!result.ok) {
+        if ("soon" in result && result.soon) {
+          setBlueskyOpen(false);
+          toast("Connecting opens soon");
+          return;
+        }
+        setBlueskyError(result.error ?? "Bluesky did not connect. Try again.");
+        return;
+      }
+      if ("url" in result && result.url) {
+        window.open(result.url, "_self");
+        return;
+      }
+      setBlueskyOpen(false);
+      router.refresh();
+    } catch {
+      setBlueskyError("Bluesky did not connect. Try again.");
+    } finally {
+      setBlueskyPending(false);
+    }
+  }
+
   async function connect(platform: PlatformId) {
     if (!canManage) {
       toast("You can view accounts. An admin connects them.");
+      return;
+    }
+    // Bluesky signs in with a handle and an app password instead of a login page.
+    if (platform === "BLUESKY") {
+      openBluesky();
       return;
     }
     if (pending) return;
@@ -162,7 +211,9 @@ export function AccountManager({
     router.refresh();
   }
 
-  async function run(action: () => Promise<{ ok: boolean; error?: string; url?: string; soon?: boolean; message?: string }>) {
+  async function run(
+    action: () => Promise<{ ok: boolean; error?: string; url?: string; soon?: boolean; message?: string; needsBluesky?: boolean }>,
+  ) {
     if (pending) return;
     setPending("action");
     let timedOut = false;
@@ -178,6 +229,10 @@ export function AccountManager({
       if (!result.ok) {
         if (result.soon) {
           toast("Connecting opens soon");
+          return;
+        }
+        if (result.needsBluesky) {
+          openBluesky();
           return;
         }
         toast(result.error ?? "That did not work.");
@@ -318,6 +373,34 @@ export function AccountManager({
               {pickPending ? "Saving…" : "Keep ticked pages"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={blueskyOpen} onOpenChange={(open) => !blueskyPending && setBlueskyOpen(open)}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Connect Bluesky</DialogTitle>
+            <DialogDescription>
+              Bluesky connects with your handle and an app password, not your login password. Make one in Bluesky under
+              Settings, Privacy and security, App passwords.
+            </DialogDescription>
+          </DialogHeader>
+          <form action={submitBluesky} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="bluesky-handle">Handle</Label>
+              <Input id="bluesky-handle" name="handle" placeholder="name.bsky.social" autoComplete="off" autoCapitalize="none" spellCheck={false} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bluesky-app-password">App password</Label>
+              <Input id="bluesky-app-password" name="appPassword" type="password" placeholder="abcd-efgh-ijkl-mnop" autoComplete="off" required />
+              <p className="text-xs text-muted-foreground">Sozal passes it to Post for Me to connect and does not keep it.</p>
+            </div>
+            {blueskyError ? <p className="text-sm text-[#e15b5b]">{blueskyError}</p> : null}
+            <DialogFooter>
+              <Button type="submit" disabled={blueskyPending}>
+                {blueskyPending ? "Connecting…" : "Connect"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

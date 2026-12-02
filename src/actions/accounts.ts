@@ -9,6 +9,7 @@ import { entitlementsFor } from "@/lib/entitlements";
 import { appUrl } from "@/lib/env";
 import { isReminderPlatform, platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
+import type { PostForMePlatformData } from "@/lib/postforme/types";
 import { DIVI_MOOD_WORKSPACE_ID, syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
 async function adminContext() {
@@ -34,7 +35,24 @@ function connectFailure(platform: string, error: unknown) {
   return { ok: false as const, error: "That network did not open. Try the card again." };
 }
 
-export async function connectAccount(input: { platform: PlatformId }) {
+/** Bluesky has no login page: Post for Me signs in with the handle and an app password. */
+function blueskyData(input?: { handle?: string; appPassword?: string }) {
+  const handle = (input?.handle ?? "").trim().replace(/^@+/, "").toLowerCase();
+  const appPassword = (input?.appPassword ?? "").trim();
+  if (!handle || !appPassword) return { error: "Enter your Bluesky handle and an app password." as const };
+  if (!/^[a-z0-9][a-z0-9.-]*\.[a-z0-9.-]+$/.test(handle)) {
+    return { error: "Enter the full handle, like name.bsky.social." as const };
+  }
+  if (!/^[a-z0-9]{4}(-[a-z0-9]{4}){3}$/i.test(appPassword)) {
+    return { error: "Use an app password from Bluesky (four groups of four, like abcd-efgh-ijkl-mnop), not your login password." as const };
+  }
+  return { data: { bluesky: { handle, app_password: appPassword } } };
+}
+
+export async function connectAccount(input: {
+  platform: PlatformId;
+  bluesky?: { handle?: string; appPassword?: string };
+}) {
   const context = await adminContext();
   if ("error" in context) return { ok: false as const, error: context.error };
   const workspace = context.current.workspace;
@@ -56,14 +74,26 @@ export async function connectAccount(input: { platform: PlatformId }) {
     return { ok: false as const, error: `This brand can connect ${entitlements.accountsPerWorkspace} accounts.` };
   }
 
+  let platformData: PostForMePlatformData | undefined;
+  if (platform.api === "bluesky") {
+    const bluesky = blueskyData(input.bluesky);
+    if ("error" in bluesky) return { ok: false as const, needsBluesky: true as const, error: bluesky.error };
+    platformData = bluesky.data;
+  }
+
   try {
     const { url } = await adapter.createAuthUrl({
       platform: platform.api,
       externalId: workspace.id,
       redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
+      platformData,
     });
     return { ok: true as const, url };
   } catch (error) {
+    if (platform.api === "bluesky" && error instanceof PostForMeError && error.status >= 400 && error.status < 500 && error.status !== 404) {
+      console.error("[sozal] Post for Me Bluesky connect refused", { status: error.status });
+      return { ok: false as const, needsBluesky: true as const, error: "Bluesky did not accept that handle and app password. Check both and try again." };
+    }
     return connectFailure(platform.api, error);
   }
 }
@@ -148,6 +178,8 @@ export async function reconnectAccount(accountId: string) {
   const platform = platformById(account.platform);
   if (!platform) return { ok: false as const, error: "Unknown network." };
   if (isReminderPlatform(platform.id)) return addReminderAccount(context, platform.id);
+  // Bluesky reconnects with a fresh handle and app password, so the page asks for them again.
+  if (platform.api === "bluesky") return { ok: false as const, needsBluesky: true as const };
 
   if (postForMe().mode !== "live") return { ok: false as const, soon: true as const };
 
