@@ -44,6 +44,7 @@ export interface AccountList {
 export type PostForMePlatformData = {
   instagram?: { connection_type: "instagram" | "facebook" };
   linkedin?: { connection_type: "personal" | "organization" };
+  bluesky?: { handle: string; app_password: string };
 };
 
 export interface PostForMeAdapter {
