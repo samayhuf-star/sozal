@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { connectAccount, disconnectAccount, keepFacebookPages, reconnectAccount, refreshAccounts } from "@/actions/accounts";
+import { connectAccount, disconnectAccount, keepFacebookPages, reconnectAccount, refreshAccounts, removeAccount } from "@/actions/accounts";
 import { NetworkMark } from "@/components/network-mark";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -255,6 +255,9 @@ export function AccountManager({
                               ) : (
                                 <DropdownMenuItem onSelect={() => run(() => reconnectAccount(account.id))}>Reconnect</DropdownMenuItem>
                               )}
+                              {account.health === "DISCONNECTED" && !isReminderPlatform(account.platform) ? (
+                                <DropdownMenuItem variant="destructive" onSelect={() => run(() => removeAccount(account.id))}>Remove</DropdownMenuItem>
+                              ) : null}
                               {account.health !== "DISCONNECTED" ? (
                                 <DropdownMenuItem variant="destructive" onSelect={() => run(() => disconnectAccount(account.id))}>Disconnect</DropdownMenuItem>
                               ) : null}

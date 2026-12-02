@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { healthFromRemoteStatus, REMOVED_BY_YOU } from "@/lib/account-health";
+import { healthFromRemoteStatus, REMOVED_BY_YOU, syncedHealthDetail } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
@@ -223,7 +223,12 @@ export async function importLiveAccounts(accountIds: string[], options?: { reval
     if (existing) {
       await prisma.socialAccount.update({
         where: { id: existing.id },
-        data: { ...data, workspaceId: targetWorkspaceId, platform: platform.id },
+        data: {
+          ...data,
+          healthDetail: syncedHealthDetail(existing.healthDetail, health, remote.status),
+          workspaceId: targetWorkspaceId,
+          platform: platform.id,
+        },
       });
     } else {
       await prisma.socialAccount.create({
@@ -242,6 +247,21 @@ export async function importLiveAccounts(accountIds: string[], options?: { reval
     revalidatePath("/dashboard/brands");
   }
   return { ok: true as const, imported };
+}
+
+/** Hides an already disconnected account from this brand's Accounts page. Reconnecting brings it back. */
+export async function removeAccount(accountId: string) {
+  const context = await adminContext();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const account = await prisma.socialAccount.findFirst({
+    where: { id: accountId, workspaceId: context.current.workspaceId },
+  });
+  if (!account) return { ok: false as const, error: "Account not found." };
+  if (account.health !== "DISCONNECTED") return { ok: false as const, error: "Disconnect it first." };
+  await prisma.socialAccount.update({ where: { id: account.id }, data: { healthDetail: REMOVED_BY_YOU } });
+  revalidatePath("/dashboard/accounts");
+  revalidatePath("/dashboard/brands");
+  return { ok: true as const };
 }
 
 /**
