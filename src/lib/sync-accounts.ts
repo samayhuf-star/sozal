@@ -21,6 +21,31 @@ async function findWorkspaceByExternalId(externalId: string) {
   });
 }
 
+/**
+ * True when Post for Me returned a list that shares no account with Sozal's
+ * records, which means the API key belongs to another Post for Me project.
+ * Removing accounts then would wrongly disconnect every brand.
+ */
+async function listLooksLikeOtherProject(accounts: RemoteAccount[]) {
+  const known = await prisma.socialAccount.findMany({
+    where: { postformeAccountId: { not: null } },
+    select: { postformeAccountId: true },
+  });
+  const knownIds = known
+    .map((row) => row.postformeAccountId)
+    .filter((id): id is string => typeof id === "string" && !id.startsWith("mock_"));
+  if (!knownIds.length) return false;
+  const remoteIds = new Set(accounts.map((account) => account.id));
+  const overlap = knownIds.some((id) => remoteIds.has(id));
+  if (!overlap) {
+    console.error("[sozal] Post for Me returned no known accounts; skipping removals", {
+      remote: accounts.length,
+      known: knownIds.length,
+    });
+  }
+  return !overlap;
+}
+
 async function upsertLocalAccount(targetWorkspaceId: string, remote: RemoteAccount) {
   if (isDiviMood(targetWorkspaceId) || isDiviMood(remote.externalId)) return "skipped" as const;
   const platform = platformFromApi(remote.platform);
@@ -149,7 +174,7 @@ export async function syncWorkspaceAccounts(workspaceId: string) {
     seen.add(remote.id);
   }
 
-  if (complete) {
+  if (complete && !(await listLooksLikeOtherProject(accounts))) {
     const locals = await prisma.socialAccount.findMany({
       where: { workspaceId, postformeAccountId: { not: null }, health: { not: "DISCONNECTED" } },
     });
@@ -206,7 +231,7 @@ export async function reconcileSocialAccounts() {
     seen.add(remote.id);
   }
 
-  if (complete) {
+  if (complete && !(await listLooksLikeOtherProject(accounts))) {
     const locals = await prisma.socialAccount.findMany({
       where: { postformeAccountId: { not: null }, health: { not: "DISCONNECTED" }, workspaceId: { not: DIVI_MOOD_WORKSPACE_ID } },
     });

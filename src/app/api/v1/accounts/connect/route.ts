@@ -49,7 +49,6 @@ export async function POST(request: Request) {
       externalId: workspace.id,
       redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
       forceReauth: body.forceReauth === true,
-      platformData: platform.api === "instagram" ? { instagram: { connection_type: "instagram" } } : undefined,
     });
     return jsonOk({ authUrl: url, platform: platform.id, brandId: workspace.id, next: "Open authUrl in a browser, approve, then POST /api/v1/accounts/sync." });
   } catch (error) {

@@ -1,7 +1,15 @@
 import "server-only";
 
 import { env } from "@/lib/env";
-import type { AccountList, CreateRemotePostInput, PostForMeAdapter, RemoteAccount, RemoteResult } from "@/lib/postforme/types";
+import { loadSettings } from "@/lib/settings";
+import type {
+  AccountList,
+  CreateRemotePostInput,
+  PostForMeAdapter,
+  PostForMePlatformData,
+  RemoteAccount,
+  RemoteResult,
+} from "@/lib/postforme/types";
 
 const BASE = "https://api.postforme.dev";
 
@@ -25,6 +33,9 @@ export function redactUpstream(text: string) {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // The admin-saved key lives in the database. Load it before every call so a
+  // restart never falls back to the server's environment key.
+  await loadSettings();
   const key = env("POSTFORME_API_KEY");
   if (!key) throw new Error("POSTFORME_API_KEY is not set.");
   const response = await fetch(`${BASE}${path}`, {
@@ -101,6 +112,17 @@ function nextCursor(body: unknown) {
   return typeof value === "string" && value ? value : null;
 }
 
+/** Networks whose connect flow needs extra data from us. */
+function defaultPlatformData(platform: string): PostForMePlatformData | undefined {
+  if (platform === "instagram") return { instagram: { connection_type: "instagram" } };
+  // Post for Me: company-page LinkedIn connections need "organization".
+  if (platform === "linkedin") return { linkedin: { connection_type: "organization" } };
+  return undefined;
+}
+
+/** Networks where Post for Me's own project redirect must be used. */
+const NO_REDIRECT_OVERRIDE = new Set(["linkedin"]);
+
 export const liveAdapter: PostForMeAdapter = {
   mode: "live",
   async createAuthUrl({ platform, externalId, redirectUrl, forceReauth, platformData }) {
@@ -110,11 +132,9 @@ export const liveAdapter: PostForMeAdapter = {
       permissions: ["posts", "feeds"],
     };
     if (forceReauth) body.force_reauth = true;
-    const data =
-      platformData ??
-      (platform === "instagram" ? { instagram: { connection_type: "instagram" } } : undefined);
+    const data = platformData ?? defaultPlatformData(platform);
     if (data) body.platform_data = data;
-    if (!redirectUrl) return authUrl(body);
+    if (!redirectUrl || NO_REDIRECT_OVERRIDE.has(platform)) return authUrl(body);
     try {
       return await authUrl({ ...body, redirect_url_override: redirectUrl });
     } catch (error) {
