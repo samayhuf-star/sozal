@@ -4,7 +4,9 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
+import { isReminderPlatform } from "@/lib/platforms";
 import { postForMe } from "@/lib/postforme";
+import { sendDueReminders } from "@/lib/reminders";
 
 export async function schedulePostJob(postId: string, when: Date) {
   const post = await prisma.post.findUnique({ where: { id: postId } });
@@ -34,15 +36,29 @@ export async function publishPost(postId: string) {
   if (!post) return;
   if (post.postformePostId) return;
 
-  const accounts = post.targets
-    .map((target) => target.socialAccount)
-    .filter((account) => account.health !== "DISCONNECTED" && account.postformeAccountId);
+  // Networks with no posting API (Quora) never go to Post for Me: their author gets an
+  // email with the text instead, and the target waits as REMINDED until marked posted.
+  await sendDueReminders(postId);
+
+  const apiTargets = post.targets.filter(
+    (target) => !isReminderPlatform(target.socialAccount.platform) && target.status !== "PUBLISHED",
+  );
+  if (apiTargets.length === 0) {
+    await finalizePostStatus(postId, null);
+    return;
+  }
+
+  const usable = apiTargets.filter(
+    (target) => target.socialAccount.health !== "DISCONNECTED" && target.socialAccount.postformeAccountId,
+  );
+  const accounts = usable.map((target) => target.socialAccount);
 
   if (accounts.length === 0) {
-    await prisma.post.update({
-      where: { id: postId },
+    await prisma.postTarget.updateMany({
+      where: { id: { in: apiTargets.map((target) => target.id) } },
       data: { status: "FAILED", failureReason: "No connected accounts are left on this post." },
     });
+    await finalizePostStatus(postId, null);
     return;
   }
 
@@ -56,7 +72,7 @@ export async function publishPost(postId: string) {
       title: post.title,
       accountIds: accounts.map((account) => account.postformeAccountId!),
       mediaUrls: post.media.map((item) => item.mediaAsset.publicUrl).filter((url): url is string => Boolean(url)),
-      captionOverrides: post.targets
+      captionOverrides: usable
         .filter((target) => target.captionOverride && target.socialAccount.postformeAccountId)
         .map((target) => ({
           accountId: target.socialAccount.postformeAccountId!,
@@ -70,23 +86,22 @@ export async function publishPost(postId: string) {
       data: { postformePostId: created.id, status: "PUBLISHING", jobId: null, failureReason: null },
     });
     await prisma.postTarget.updateMany({
-      where: { postId },
+      where: { id: { in: usable.map((target) => target.id) } },
       data: { status: "PUBLISHING", failureReason: null },
     });
 
     if (created.results.length > 0) {
       await applyResults(postId, created.id, created.results);
+    } else {
+      await finalizePostStatus(postId, created.id, { keepPublishing: true });
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Publishing failed.";
-    await prisma.post.update({
-      where: { id: postId },
-      data: { status: "FAILED", failureReason: message },
-    });
     await prisma.postTarget.updateMany({
-      where: { postId },
+      where: { id: { in: usable.map((target) => target.id) } },
       data: { status: "FAILED", failureReason: message },
     });
+    await finalizePostStatus(postId, null);
   }
 }
 
@@ -108,6 +123,7 @@ export async function applyResults(
   if (!post) return;
 
   for (const target of post.targets) {
+    if (isReminderPlatform(target.socialAccount.platform)) continue;
     const match =
       results.find((result) => result.accountId && result.accountId === target.socialAccount.postformeAccountId) ??
       (results.length === 1 ? results[0] : undefined);
@@ -127,14 +143,25 @@ export async function applyResults(
     });
   }
 
+  await finalizePostStatus(postId, remoteId ?? post.postformePostId);
+}
+
+/**
+ * Roll target states up to the post. A reminder that was sent counts as done, like a
+ * published target. With keepPublishing, a post whose remote targets have no result yet
+ * stays PUBLISHING until the webhook reports back.
+ */
+async function finalizePostStatus(postId: string, remoteId: string | null, options?: { keepPublishing?: boolean }) {
   const targets = await prisma.postTarget.findMany({ where: { postId } });
+  if (options?.keepPublishing && targets.some((target) => target.status === "PUBLISHING")) return;
   const failed = targets.filter((target) => target.status === "FAILED");
-  const published = targets.filter((target) => target.status === "PUBLISHED");
-  const status = failed.length === 0 ? "PUBLISHED" : published.length === 0 ? "FAILED" : "PARTIAL";
+  const done = targets.filter((target) => target.status === "PUBLISHED" || target.status === "REMINDED");
+  const status = failed.length === 0 ? "PUBLISHED" : done.length === 0 ? "FAILED" : "PARTIAL";
+  const current = await prisma.post.findUnique({ where: { id: postId }, select: { postformePostId: true } });
   await prisma.post.update({
     where: { id: postId },
     data: {
-      postformePostId: remoteId ?? post.postformePostId,
+      postformePostId: remoteId ?? current?.postformePostId ?? null,
       status,
       publishedAt: status === "PUBLISHED" || status === "PARTIAL" ? new Date() : null,
       failureReason: failed[0]?.failureReason ?? null,

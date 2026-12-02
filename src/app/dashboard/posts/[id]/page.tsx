@@ -1,12 +1,13 @@
 import Link from "next/link";
 
-import { retryPost } from "@/actions/posts";
+import { markReminderPosted, retryPost } from "@/actions/posts";
 import { MascotCue } from "@/components/mascot-cue";
 import { StatusPill } from "@/components/status-pill";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { platformById } from "@/lib/platforms";
+import { isReminderPlatform, platformById } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
 import { notFound } from "next/navigation";
 
@@ -72,7 +73,42 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             </div>
             {target.captionOverride ? <p className="text-muted-foreground">On this account: {target.captionOverride}</p> : null}
             {target.failureReason ? <p className="text-rose-700 dark:text-rose-300">{target.failureReason}</p> : null}
-            {target.status === "PUBLISHED" ? (
+            {isReminderPlatform(target.socialAccount.platform) ? (
+              <p className="text-muted-foreground">
+                {target.linkUrl ? (
+                  <>
+                    Answer to{" "}
+                    <a href={target.linkUrl} target="_blank" rel="noreferrer" className="underline">
+                      this question
+                    </a>
+                  </>
+                ) : (
+                  "A post on the profile or a Space"
+                )}
+                {target.status === "REMINDED" ? " · emailed to you to post" : null}
+                {target.status === "PUBLISHED" && target.platformUrl && target.platformUrl !== target.linkUrl ? (
+                  <>
+                    {" · "}
+                    <a href={target.platformUrl} target="_blank" rel="noreferrer" className="underline">
+                      Open on Quora
+                    </a>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+            {isReminderPlatform(target.socialAccount.platform) && (target.status === "REMINDED" || target.status === "FAILED") && canEdit ? (
+              <form
+                className="flex flex-wrap items-center gap-2 pt-1"
+                action={async (formData: FormData) => {
+                  "use server";
+                  await markReminderPosted(target.id, String(formData.get("url") ?? ""));
+                }}
+              >
+                <Input name="url" type="url" inputMode="url" placeholder="Link to your Quora post (optional)" className="h-9 max-w-sm flex-1" />
+                <Button type="submit" size="sm">Mark posted</Button>
+              </form>
+            ) : null}
+            {target.status === "PUBLISHED" && !isReminderPlatform(target.socialAccount.platform) ? (
               <p className="text-muted-foreground">
                 {target.views ?? "–"} views · {target.likes ?? "–"} likes · {target.comments ?? "–"} comments · {target.shares ?? "–"} shares
               </p>

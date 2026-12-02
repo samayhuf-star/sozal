@@ -46,6 +46,7 @@ enum SocialPlatform {
   THREADS
   PINTEREST
   BLUESKY
+  QUORA
 }
 
 enum AccountHealth {
@@ -71,6 +72,7 @@ enum TargetStatus {
   PUBLISHING
   PUBLISHED
   FAILED
+  REMINDED
 }
 
 enum MediaKind {
@@ -277,6 +279,8 @@ model PostTarget {
   socialAccountId String
   socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
   captionOverride String?
+  /// Quora: the question to answer. Empty means a post on the profile or a Space.
+  linkUrl         String?
   status          TargetStatus  @default(PENDING)
   failureReason   String?
   platformUrl     String?

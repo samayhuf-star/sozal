@@ -2,7 +2,7 @@ import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-aut
 import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
 import { appUrl } from "@/lib/env";
-import { platformById, PLATFORMS } from "@/lib/platforms";
+import { isReminderPlatform, platformById, PLATFORMS } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +27,9 @@ export async function POST(request: Request) {
   if (scope === "__denied__" || scope === "__none__") return jsonError("forbidden", 403);
   const platform = platformById(String(body.platform ?? "").toUpperCase());
   if (!platform) return jsonError(`platform must be one of ${PLATFORMS.map((p) => p.id).join(", ")}`, 400);
+  if (isReminderPlatform(platform.id)) {
+    return jsonError(`${platform.label} has no login to connect. Turn it on from the brand's Accounts page; Sozal then emails each ${platform.label} post when it's due.`, 400);
+  }
 
   const workspace = await prisma.workspace.findUnique({
     where: { id: brandId },

@@ -7,6 +7,7 @@ const tones: Record<string, string> = {
   PUBLISHED: "bg-secondary text-foreground",
   FAILED: "bg-[var(--rose-tile)] text-foreground",
   PARTIAL: "bg-[var(--rose-tile)] text-foreground",
+  REMINDED: "bg-secondary text-foreground",
   HEALTHY: "bg-secondary text-foreground",
   EXPIRING: "bg-secondary text-foreground",
   RECONNECT: "bg-secondary text-foreground",
@@ -20,8 +21,12 @@ const tones: Record<string, string> = {
   INCOMPLETE: "bg-secondary text-muted-foreground",
 };
 
+const LABELS: Record<string, string> = {
+  REMINDED: "reminder sent",
+};
+
 export function StatusPill({ status, className }: { status: string; className?: string }) {
-  const label = status.toLowerCase().replaceAll("_", " ");
+  const label = LABELS[status] ?? status.toLowerCase().replaceAll("_", " ");
   return (
     <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize", tones[status] ?? tones.DRAFT, className)}>
       {label}
