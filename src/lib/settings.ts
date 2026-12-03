@@ -21,6 +21,7 @@ const INTEGRATION_KEYS = [
   "STRIPE_WEBHOOK_SECRET",
   "RESEND_API_KEY",
   "EMAIL_FROM",
+  "YOUTUBE_API_KEY",
 ] as const;
 
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];

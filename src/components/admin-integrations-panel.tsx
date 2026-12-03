@@ -23,6 +23,7 @@ const LABELS: Record<string, string> = {
   STRIPE_WEBHOOK_SECRET: "Stripe webhook secret",
   RESEND_API_KEY: "Resend API key",
   EMAIL_FROM: "Email sender",
+  YOUTUBE_API_KEY: "YouTube Data API key (follower counts on Stats)",
 };
 
 export function AdminIntegrationsPanel({
