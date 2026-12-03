@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, Inbox, Layers, Menu, Users, X } from "lucide-react";
+import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, Inbox, Layers, Menu, Sparkles, Users, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { BrandSwitcher, type SwitcherBrand } from "@/components/brand-switcher";
@@ -21,6 +21,7 @@ const publish = [
   { href: "/dashboard", label: "Queue", icon: Inbox },
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/dashboard/upcoming", label: "Next 30 days", icon: CalendarDays },
+  { href: "/dashboard/autopilot", label: "Content Autopilot", icon: Sparkles },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/dashboard/team", label: "Team", icon: Users },

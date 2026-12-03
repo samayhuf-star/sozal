@@ -21,6 +21,8 @@ const INTEGRATION_KEYS = [
   "STRIPE_WEBHOOK_SECRET",
   "RESEND_API_KEY",
   "EMAIL_FROM",
+  "GEMINI_API_KEY",
+  "FAL_KEY",
 ] as const;
 
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];

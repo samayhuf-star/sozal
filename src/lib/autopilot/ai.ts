@@ -1,0 +1,101 @@
+import "server-only";
+
+import { env } from "@/lib/env";
+import { loadSettings } from "@/lib/settings";
+
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
+
+export class AutopilotSetupError extends Error {}
+
+function redact(text: string) {
+  return text.replace(/key=[^&\s"]+/gi, "key=[redacted]").slice(0, 300);
+}
+
+async function geminiKey() {
+  await loadSettings();
+  const key = env("GEMINI_API_KEY");
+  if (!key) throw new AutopilotSetupError("Add a Gemini API key in Admin > Integrations to write posts.");
+  return key;
+}
+
+/** True when this server is set to write sample posts without calling any AI service. */
+export function autopilotMock() {
+  return process.env.AUTOPILOT_MOCK === "1";
+}
+
+type GeminiPart = { text?: string; inlineData?: { mimeType: string; data: string } };
+
+async function gemini(model: string, body: Record<string, unknown>) {
+  const key = await geminiKey();
+  const response = await fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`Gemini ${response.status}: ${redact(text)}`);
+  const json = JSON.parse(text) as { candidates?: { content?: { parts?: GeminiPart[] } }[] };
+  return json.candidates?.[0]?.content?.parts ?? [];
+}
+
+/** Ask the text model for JSON and parse it. */
+export async function writeJson<T>(prompt: string): Promise<T> {
+  const model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash";
+  const parts = await gemini(model, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0.9 },
+  });
+  const raw = parts.map((part) => part.text ?? "").join("").trim();
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    const match = raw.match(/[[{][\s\S]*[\]}]/);
+    if (match) return JSON.parse(match[0]) as T;
+    throw new Error("The writer did not return a plan Sozal could read.");
+  }
+}
+
+/** One AI picture, returned as image bytes. */
+export async function generateImage(prompt: string, aspectRatio: "4:5" | "9:16" | "1:1") {
+  const model = env("AUTOPILOT_IMAGE_MODEL") ?? "gemini-2.5-flash-image";
+  const parts = await gemini(model, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio } },
+  });
+  const image = parts.find((part) => part.inlineData?.data);
+  if (!image?.inlineData) throw new Error("The picture service returned no image.");
+  return { body: Buffer.from(image.inlineData.data, "base64"), contentType: image.inlineData.mimeType || "image/png" };
+}
+
+/** One short AI video clip (fal.ai queue), returned as MP4 bytes. */
+export async function generateVideoClip(prompt: string, seconds: 5 | 10) {
+  await loadSettings();
+  const key = env("FAL_KEY");
+  if (!key) throw new AutopilotSetupError("Add a fal.ai key in Admin > Integrations to make AI video clips.");
+  const model = env("AUTOPILOT_VIDEO_MODEL") ?? "fal-ai/kling-video/v2.6/pro/text-to-video";
+  const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
+  const submit = await fetch(`https://queue.fal.run/${model}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ prompt, duration: String(seconds), aspect_ratio: "9:16", generate_audio: false }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  const submitted = (await submit.json().catch(() => ({}))) as { status_url?: string; response_url?: string; detail?: unknown };
+  if (!submit.ok || !submitted.status_url || !submitted.response_url) {
+    throw new Error(`fal.ai ${submit.status}: ${redact(JSON.stringify(submitted.detail ?? submitted))}`);
+  }
+  const deadline = Date.now() + 12 * 60_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 8000));
+    const status = (await (await fetch(submitted.status_url, { headers })).json().catch(() => ({}))) as { status?: string };
+    if (status.status === "COMPLETED") break;
+    if (status.status && !["IN_QUEUE", "IN_PROGRESS"].includes(status.status)) throw new Error(`fal.ai clip ${status.status.toLowerCase()}.`);
+  }
+  const result = (await (await fetch(submitted.response_url, { headers })).json().catch(() => ({}))) as { video?: { url?: string } };
+  const url = result.video?.url;
+  if (!url) throw new Error("fal.ai finished without a video.");
+  const file = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  if (!file.ok) throw new Error(`Could not download the clip (${file.status}).`);
+  return Buffer.from(await file.arrayBuffer());
+}
