@@ -1,0 +1,134 @@
+"use server";
+
+import type { Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+
+import { runAutopilotBatch, scheduleAutopilotBatch } from "@/lib/autopilot/engine";
+import { estimateCents, type AutopilotKind, type AutopilotLook, type AutopilotSettings } from "@/lib/autopilot/types";
+import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { enqueueAutopilot } from "@/lib/jobs/queue";
+import { isReminderPlatform } from "@/lib/platforms";
+import { dayKey } from "@/lib/time";
+
+const KINDS = new Set<AutopilotKind>(["CAROUSEL", "GIF", "VIDEO"]);
+const LOOKS = new Set<AutopilotLook>(["TEMPLATE", "AI_IMAGES", "AI_VIDEO"]);
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+async function editor() {
+  const user = await requireUser();
+  const { current } = await resolveWorkspace(user.id);
+  if (!current) return { error: "Create a brand first." as const };
+  if (!hasRole(current.role, "EDITOR")) return { error: "You have view-only access to this brand." as const };
+  return { user, current };
+}
+
+function startJob(batchId: string) {
+  enqueueAutopilot(batchId).catch((error) => {
+    console.error("[sozal] autopilot queue unavailable, running inline", error);
+    void runAutopilotBatch(batchId);
+  });
+}
+
+export async function createAutopilotBatch(input: {
+  count: number;
+  startDate: string;
+  perDay: number;
+  times: string[];
+  kinds: string[];
+  look: string;
+  accountIds: string[];
+  notes: string;
+  colors: { background: string; accent: string; text: string };
+}) {
+  const context = await editor();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const { user, current } = context;
+  const timezone = current.workspace.timezone;
+
+  const count = Math.round(Number(input.count));
+  if (!Number.isFinite(count) || count < 1 || count > 90) return { ok: false as const, error: "Pick between 1 and 90 posts." };
+  const perDay = Math.round(Number(input.perDay));
+  if (![1, 2, 3].includes(perDay)) return { ok: false as const, error: "Pick 1, 2 or 3 posts a day." };
+  const times = input.times.slice(0, perDay);
+  if (times.length !== perDay || times.some((time) => !/^\d{2}:\d{2}$/.test(time))) return { ok: false as const, error: "Pick a time for each daily post." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) return { ok: false as const, error: "Pick a start date." };
+  if (input.startDate < dayKey(new Date(), timezone)) return { ok: false as const, error: "The start date has passed." };
+  const kinds = Array.from(new Set(input.kinds)).filter((kind): kind is AutopilotKind => KINDS.has(kind as AutopilotKind));
+  if (kinds.length === 0) return { ok: false as const, error: "Pick at least one post type." };
+  if (!LOOKS.has(input.look as AutopilotLook)) return { ok: false as const, error: "Pick a look." };
+  const look = input.look as AutopilotLook;
+  const colors = input.colors;
+  if (![colors.background, colors.accent, colors.text].every((value) => HEX.test(value))) return { ok: false as const, error: "Colours must look like #1A2B3C." };
+
+  const accounts = await prisma.socialAccount.findMany({
+    where: { id: { in: input.accountIds }, workspaceId: current.workspaceId, health: { not: "DISCONNECTED" } },
+    select: { id: true, platform: true },
+  });
+  const usable = accounts.filter((account) => !isReminderPlatform(account.platform));
+  if (usable.length === 0) return { ok: false as const, error: "Pick at least one connected account." };
+
+  const settings: AutopilotSettings = {
+    count,
+    startDate: input.startDate,
+    times,
+    perDay,
+    kinds,
+    look,
+    accountIds: usable.map((account) => account.id),
+    notes: input.notes.trim().slice(0, 2000),
+    colors,
+    timezone,
+  };
+  const batch = await prisma.autopilotBatch.create({
+    data: {
+      workspaceId: current.workspaceId,
+      createdById: user.id,
+      settings: settings as unknown as Prisma.InputJsonValue,
+      total: count,
+      estCents: estimateCents(settings),
+    },
+  });
+  startJob(batch.id);
+  revalidatePath("/dashboard/autopilot");
+  return { ok: true as const, batchId: batch.id };
+}
+
+async function ownBatch(batchId: string) {
+  const context = await editor();
+  if ("error" in context) return { error: context.error };
+  const batch = await prisma.autopilotBatch.findFirst({ where: { id: batchId, workspaceId: context.current.workspaceId } });
+  if (!batch) return { error: "That batch is no longer here." as const };
+  return { user: context.user, current: context.current, batch };
+}
+
+export async function retryAutopilotBatch(batchId: string) {
+  const context = await ownBatch(batchId);
+  if ("error" in context) return { ok: false as const, error: context.error };
+  if (context.batch.status !== "FAILED" && context.batch.status !== "READY") return { ok: false as const, error: "This batch is still running." };
+  await prisma.autopilotBatch.update({ where: { id: batchId }, data: { status: "QUEUED", error: null } });
+  startJob(batchId);
+  revalidatePath("/dashboard/autopilot");
+  return { ok: true as const };
+}
+
+/** Schedule every draft in the batch. This is the step that makes the posts go out. */
+export async function scheduleAutopilotDrafts(batchId: string) {
+  const context = await ownBatch(batchId);
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const result = await scheduleAutopilotBatch(batchId, context.current.workspaceId, context.user.id);
+  revalidatePath("/dashboard/autopilot");
+  revalidatePath("/dashboard/calendar");
+  return { ok: true as const, ...result };
+}
+
+/** Delete the batch's posts that are still drafts. Scheduled or sent posts are left alone. */
+export async function discardAutopilotDrafts(batchId: string) {
+  const context = await ownBatch(batchId);
+  if ("error" in context) return { ok: false as const, error: context.error };
+  if (["QUEUED", "PLANNING", "RENDERING"].includes(context.batch.status)) return { ok: false as const, error: "Wait for the batch to finish first." };
+  const removed = await prisma.post.deleteMany({ where: { autopilotBatchId: batchId, status: "DRAFT" } });
+  revalidatePath("/dashboard/autopilot");
+  revalidatePath("/dashboard/calendar");
+  return { ok: true as const, removed: removed.count };
+}

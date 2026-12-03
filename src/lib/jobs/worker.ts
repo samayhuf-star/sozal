@@ -1,4 +1,5 @@
-import { PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
+import { runAutopilotBatch } from "@/lib/autopilot/engine";
+import { AUTOPILOT_QUEUE, PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
 import { publishPost, sweepDuePosts } from "@/lib/publishing";
 
 const globalForWorker = globalThis as unknown as { postlyWorker?: boolean };
@@ -13,6 +14,12 @@ export async function startWorker() {
       for (const job of jobs) {
         const data = job.data as { postId?: string };
         if (data.postId) await publishPost(data.postId);
+      }
+    });
+    await boss.work(AUTOPILOT_QUEUE, { pollingIntervalSeconds: 5 }, async (jobs) => {
+      for (const job of jobs) {
+        const data = job.data as { batchId?: string };
+        if (data.batchId) await runAutopilotBatch(data.batchId);
       }
     });
     console.info("[sozal] pg-boss worker started");

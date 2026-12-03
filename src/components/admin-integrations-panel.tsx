@@ -23,6 +23,8 @@ const LABELS: Record<string, string> = {
   STRIPE_WEBHOOK_SECRET: "Stripe webhook secret",
   RESEND_API_KEY: "Resend API key",
   EMAIL_FROM: "Email sender",
+  GEMINI_API_KEY: "Gemini API key (Content Autopilot writing and pictures)",
+  FAL_KEY: "fal.ai key (Content Autopilot video clips)",
 };
 
 export function AdminIntegrationsPanel({
