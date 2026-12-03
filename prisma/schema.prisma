@@ -89,14 +89,14 @@ model User {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  sessions     Session[]
-  memberships  WorkspaceMember[]
-  billing      BillingAccount?
-  invitesSent  WorkspaceInvite[] @relation("InviteSender")
-  auditLogs    AuditLog[]
-  posts        Post[]
-  media        MediaAsset[]
-  apiKeys      ApiKey[]
+  sessions    Session[]
+  memberships WorkspaceMember[]
+  billing     BillingAccount?
+  invitesSent WorkspaceInvite[] @relation("InviteSender")
+  auditLogs   AuditLog[]
+  posts       Post[]
+  media       MediaAsset[]
+  apiKeys     ApiKey[]
 }
 
 model OtpChallenge {
@@ -207,20 +207,20 @@ model WorkspaceInvite {
 }
 
 model SocialAccount {
-  id                 String         @id @default(cuid())
+  id                 String                @id @default(cuid())
   workspaceId        String
-  workspace          Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace          Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   platform           SocialPlatform
   postformeAccountId String?
   displayName        String
   username           String
   avatarUrl          String?
-  health             AccountHealth  @default(HEALTHY)
+  health             AccountHealth         @default(HEALTHY)
   healthDetail       String?
-  connectedAt        DateTime       @default(now())
+  connectedAt        DateTime              @default(now())
   disconnectedAt     DateTime?
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
   targets            PostTarget[]
   statSnapshots      AccountStatSnapshot[]
 
@@ -229,33 +229,33 @@ model SocialAccount {
 }
 
 model MediaAsset {
-  id           String    @id @default(cuid())
+  id           String      @id @default(cuid())
   workspaceId  String
-  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace    Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   uploadedById String?
-  uploadedBy   User?     @relation(fields: [uploadedById], references: [id])
+  uploadedBy   User?       @relation(fields: [uploadedById], references: [id])
   kind         MediaKind
   filename     String
   contentType  String
   sizeBytes    Int
   storageKey   String
   publicUrl    String?
-  status       String    @default("pending")
-  createdAt    DateTime  @default(now())
+  status       String      @default("pending")
+  createdAt    DateTime    @default(now())
   posts        PostMedia[]
 
   @@index([workspaceId])
 }
 
 model Post {
-  id              String     @id @default(cuid())
+  id              String       @id @default(cuid())
   workspaceId     String
-  workspace       Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace       Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   authorId        String?
-  author          User?      @relation(fields: [authorId], references: [id])
+  author          User?        @relation(fields: [authorId], references: [id])
   title           String?
-  caption         String     @default("")
-  status          PostStatus @default(DRAFT)
+  caption         String       @default("")
+  status          PostStatus   @default(DRAFT)
   timezone        String
   scheduledAt     DateTime?
   publishedAt     DateTime?
@@ -263,8 +263,8 @@ model Post {
   postformePostId String?
   jobId           String?
   failureReason   String?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
   targets         PostTarget[]
   media           PostMedia[]
 
@@ -293,6 +293,33 @@ model PostTarget {
 
   @@unique([postId, socialAccountId])
   @@index([socialAccountId])
+}
+
+/// One reading of a connected account's numbers, taken weekly (and on "Refresh now").
+/// Post numbers are lifetime values per post as the network reported them through
+/// Post for Me; growth over a week is the difference between two readings.
+model AccountStatSnapshot {
+  id              String        @id @default(cuid())
+  workspaceId     String
+  socialAccountId String
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  capturedAt      DateTime      @default(now())
+  /// ok, partial (some numbers missing), no_data, or error.
+  status          String
+  note            String?
+  followers       Int?
+  /// Where the follower count came from, e.g. youtube_api or bluesky_api.
+  followersSource String?
+  postsRead       Int           @default(0)
+  views           Int?
+  likes           Int?
+  comments        Int?
+  shares          Int?
+  /// Per-post lifetime numbers: [{ id, url, postedAt, caption, views, likes, comments, shares }].
+  posts           Json?
+
+  @@index([socialAccountId, capturedAt])
+  @@index([workspaceId, capturedAt])
 }
 
 model PostMedia {
@@ -346,27 +373,27 @@ model ApiKey {
 
 /// Future: customer outbound webhooks, HMAC signed. Not exposed in the MVP.
 model CustomerWebhook {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   url         String
   secret      String
   events      String[]
-  enabled     Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  enabled     Boolean   @default(true)
+  createdAt   DateTime  @default(now())
 
   @@index([workspaceId])
 }
 
 /// Future: AI planner credits and referral credits.
 model CreditLedger {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   amount      Int
   reason      String
   metadata    Json?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
   @@index([workspaceId])
 }
@@ -416,31 +443,4 @@ model AppSetting {
   value       String
   updatedAt   DateTime @updatedAt
   updatedById String?
-}
-
-/// One reading of a connected account's numbers, taken weekly (and on "Refresh now").
-/// Post numbers are lifetime values per post as the network reported them through
-/// Post for Me; growth over a week is the difference between two readings.
-model AccountStatSnapshot {
-  id              String        @id @default(cuid())
-  workspaceId     String
-  socialAccountId String
-  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
-  capturedAt      DateTime      @default(now())
-  /// ok, partial (some numbers missing), no_data, or error.
-  status          String
-  note            String?
-  followers       Int?
-  /// Where the follower count came from, e.g. youtube_api or bluesky_api.
-  followersSource String?
-  postsRead       Int           @default(0)
-  views           Int?
-  likes           Int?
-  comments        Int?
-  shares          Int?
-  /// Per-post lifetime numbers: [{ id, url, postedAt, caption, views, likes, comments, shares }].
-  posts           Json?
-
-  @@index([socialAccountId, capturedAt])
-  @@index([workspaceId, capturedAt])
 }

@@ -1,9 +1,10 @@
 "use client";
 
+import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, Inbox, Layers, Menu, TrendingUp, Users, X } from "lucide-react";
+import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, Inbox, Layers, Menu, Users, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { BrandSwitcher, type SwitcherBrand } from "@/components/brand-switcher";

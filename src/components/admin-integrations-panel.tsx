@@ -19,11 +19,11 @@ type Brand = { id: string; name: string };
 const LABELS: Record<string, string> = {
   POSTFORME_API_KEY: "Post for Me API key",
   POSTFORME_WEBHOOK_SECRET: "Post for Me webhook secret",
+  YOUTUBE_API_KEY: "YouTube Data API key (follower counts on Stats)",
   STRIPE_SECRET_KEY: "Stripe secret key",
   STRIPE_WEBHOOK_SECRET: "Stripe webhook secret",
   RESEND_API_KEY: "Resend API key",
   EMAIL_FROM: "Email sender",
-  YOUTUBE_API_KEY: "YouTube Data API key (follower counts on Stats)",
 };
 
 export function AdminIntegrationsPanel({

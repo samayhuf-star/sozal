@@ -1,6 +1,6 @@
 import { PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
-import { startStatsSchedule } from "@/lib/jobs/stats";
 import { publishPost, sweepDuePosts } from "@/lib/publishing";
+import { startStatsSchedule } from "@/lib/jobs/stats";
 
 const globalForWorker = globalThis as unknown as { postlyWorker?: boolean };
 
