@@ -87,6 +87,7 @@ function asAccount(value: unknown): RemoteAccount | null {
     externalId: textOf(record, ["external_id", "externalId"]),
     status: textOf(record, ["status", "connection_status", "access_token_status"]),
     platformUserId: textOf(record, ["user_id", "platform_user_id", "platform_id", "channel_id"]),
+    tokenExpiresAt: textOf(record, ["access_token_expires_at", "token_expires_at", "expires_at", "refresh_token_expires_at"]),
   };
 }
 

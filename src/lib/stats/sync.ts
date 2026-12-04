@@ -2,7 +2,9 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
+import { checkAccountHealth } from "@/lib/account-health-check";
 import { prisma } from "@/lib/db";
+import { notifyWorkspace } from "@/lib/notifications";
 import { postForMe } from "@/lib/postforme";
 import { readFollowers } from "@/lib/stats/followers";
 import { METRICS, POST_METRIC_GAPS, type StoredPost } from "@/lib/stats/notes";
@@ -37,6 +39,12 @@ export async function syncStats(workspaceId?: string) {
 
   let ok = 0;
   let failed = 0;
+  const byWorkspace = new Map<string, { ok: number; failed: number; errors: string[] }>();
+  const tally = (id: string) => {
+    const entry = byWorkspace.get(id) ?? { ok: 0, failed: 0, errors: [] };
+    byWorkspace.set(id, entry);
+    return entry;
+  };
   for (const account of accounts) {
     const remoteId = account.postformeAccountId!;
     try {
@@ -85,14 +93,54 @@ export async function syncStats(workspaceId?: string) {
         });
       }
       ok += 1;
+      tally(account.workspaceId).ok += 1;
     } catch (error) {
       failed += 1;
       const message = error instanceof Error ? error.message.slice(0, 300) : "unknown error";
+      tally(account.workspaceId).failed += 1;
+      tally(account.workspaceId).errors.push(`${account.platform} @${account.username}: ${message.slice(0, 120)}`);
       console.error("[sozal] stats sync failed", account.id, message);
       await prisma.accountStatSnapshot
         .create({ data: { workspaceId: account.workspaceId, socialAccountId: account.id, status: "error", note: message } })
         .catch(() => undefined);
     }
   }
-  return { accounts: accounts.length, ok, failed, mode: adapter.mode };
+  return { accounts: accounts.length, ok, failed, mode: adapter.mode, byWorkspace: Object.fromEntries(byWorkspace) };
+}
+
+/**
+ * The stats job: refresh connection status (live Post for Me check), take one reading of every
+ * account, then tell each brand how it went. Throws when every account failed so the orchestrator retries.
+ */
+export async function syncStatsTracked(workspaceId?: string) {
+  const health = await checkAccountHealth({ workspaceIds: workspaceId ? [workspaceId] : undefined, force: true }).catch((error) => {
+    console.error("[sozal] health check before stats", error instanceof Error ? error.message : error);
+    return null;
+  });
+  const result = await syncStats(workspaceId);
+  const day = new Date().toISOString().slice(0, 10);
+  for (const [id, counts] of Object.entries(result.byWorkspace)) {
+    if (counts.failed > 0) {
+      await notifyWorkspace(id, {
+        kind: "SYNC_FAILED",
+        severity: counts.ok === 0 ? "error" : "warning",
+        title: `Stats sync: ${counts.failed} account${counts.failed === 1 ? "" : "s"} couldn't be read`,
+        body: counts.errors.slice(0, 3).join(" · "),
+        actionUrl: "/dashboard/stats",
+        actionLabel: "Open Stats",
+        dedupeKey: `stats-failed:${id}:${day}`,
+      });
+    } else {
+      await notifyWorkspace(id, {
+        kind: "SYNC_DONE",
+        severity: "success",
+        title: `Stats updated for ${counts.ok} account${counts.ok === 1 ? "" : "s"}`,
+        actionUrl: "/dashboard/stats",
+        actionLabel: "Open Stats",
+        dedupeKey: `stats-done:${id}:${day}`,
+      });
+    }
+  }
+  if (result.accounts > 0 && result.ok === 0) throw new Error(`Stats sync failed for all ${result.accounts} accounts.`);
+  return { accounts: result.accounts, ok: result.ok, failed: result.failed, mode: result.mode, health };
 }

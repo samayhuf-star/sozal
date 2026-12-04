@@ -8,6 +8,8 @@ export interface RemoteAccount {
   status?: string | null;
   /** The network's own id for the account (e.g. a YouTube channel id), when Post for Me sends it. */
   platformUserId?: string | null;
+  /** When the network token expires, if Post for Me reports it (ISO string). */
+  tokenExpiresAt?: string | null;
 }
 
 /** One post from an account's feed, with lifetime numbers as the network reported them. */
