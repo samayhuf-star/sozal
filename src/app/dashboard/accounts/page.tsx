@@ -5,6 +5,8 @@ import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
 import { postForMeMode } from "@/lib/postforme";
+import { JOBS } from "@/lib/jobs/handlers";
+import { runTracked } from "@/lib/jobs/orchestrator";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string; network?: string; reason?: string; pick?: string; ids?: string }> }) {
@@ -15,7 +17,14 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   if (postForMeMode() === "live") {
     for (const member of memberships) {
       if (!hasRole(member.role, "ADMIN")) continue;
-      await syncWorkspaceAccounts(member.workspaceId).catch(() => undefined);
+      // Recorded in JobRun only when it changed something or failed.
+      await runTracked({
+        name: JOBS.accountSync,
+        kind: "accounts",
+        workspaceId: member.workspaceId,
+        handler: () => syncWorkspaceAccounts(member.workspaceId),
+        isNoop: (result) => result.synced === 0,
+      });
     }
   }
   const loaded = await load("accounts", () =>
