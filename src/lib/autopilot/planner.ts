@@ -86,14 +86,18 @@ function mockPost(brand: string, slot: ReturnType<typeof slots>[number]): Writte
 export async function writePlan(input: { brand: string; settings: AutopilotSettings; recent: string[]; onChunk?: (done: number) => Promise<void> }) {
   const all = slots(input.settings);
   const plan: PlannedPost[] = [];
-  for (let start = 0; start < all.length; start += 10) {
-    const batch = all.slice(start, start + 10);
+  const provider = input.settings.captionProvider ?? "OLLAMA";
+  // Ollama on the shared VM: small sequential chunks so we do not overload it.
+  const chunk = provider === "OLLAMA" ? 3 : 10;
+  for (let start = 0; start < all.length; start += chunk) {
+    const batch = all.slice(start, start + chunk);
     let written: Written["posts"];
     if (autopilotMock()) {
       written = batch.map((slot) => mockPost(input.brand, slot));
     } else {
       const result = await writeJson<Written>(
         prompt({ brand: input.brand, notes: input.settings.notes, recent: [...input.recent, ...plan.map((item) => item.caption)], batch }),
+        provider,
       );
       written = Array.isArray(result.posts) ? result.posts : [];
     }

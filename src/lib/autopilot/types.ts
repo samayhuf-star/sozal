@@ -1,5 +1,6 @@
 export type AutopilotKind = "CAROUSEL" | "GIF" | "VIDEO";
 export type AutopilotLook = "TEMPLATE" | "AI_IMAGES" | "AI_VIDEO";
+export type CaptionProvider = "OLLAMA" | "GEMINI";
 
 export const KIND_LABELS: Record<AutopilotKind, string> = {
   CAROUSEL: "Carousel",
@@ -11,6 +12,11 @@ export const LOOK_LABELS: Record<AutopilotLook, string> = {
   TEMPLATE: "Free templates",
   AI_IMAGES: "AI pictures",
   AI_VIDEO: "AI pictures + AI video",
+};
+
+export const CAPTION_PROVIDER_LABELS: Record<CaptionProvider, string> = {
+  OLLAMA: "Local Ollama (free)",
+  GEMINI: "Gemini",
 };
 
 export type AutopilotSettings = {
@@ -26,6 +32,8 @@ export type AutopilotSettings = {
   notes: string;
   colors: { background: string; accent: string; text: string };
   timezone: string;
+  /** Who writes captions. Defaults to local Ollama. */
+  captionProvider: CaptionProvider;
 };
 
 export type PlannedSlide = { heading: string; body: string };

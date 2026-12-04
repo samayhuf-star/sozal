@@ -10,7 +10,7 @@ import { NetworkMark } from "@/components/network-mark";
 import { StatusPill } from "@/components/status-pill";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { estimateCents, LOOK_LABELS, type AutopilotKind, type AutopilotLook } from "@/lib/autopilot/types";
+import { CAPTION_PROVIDER_LABELS, estimateCents, LOOK_LABELS, type AutopilotKind, type AutopilotLook, type CaptionProvider } from "@/lib/autopilot/types";
 import { platformById } from "@/lib/platforms";
 
 type Account = { id: string; platform: string; username: string };
@@ -39,7 +39,8 @@ export type BatchView = {
   }[];
 };
 
-const COUNTS = [7, 14, 30, 60];
+const COUNTS = [3, 7, 14, 30, 60];
+const PROVIDERS: CaptionProvider[] = ["OLLAMA", "GEMINI"];
 const MIXES: { id: string; label: string; kinds: AutopilotKind[] }[] = [
   { id: "mix", label: "Mix of all", kinds: ["CAROUSEL", "GIF", "VIDEO"] },
   { id: "carousel", label: "Carousels", kinds: ["CAROUSEL"] },
@@ -81,7 +82,7 @@ export function AutopilotPanel({
   defaultStart: string;
   minStart: string;
   timezone: string;
-  keys: { gemini: boolean; fal: boolean; mock: boolean };
+  keys: { gemini: boolean; fal: boolean; ollama: boolean; mock: boolean };
   accounts: Account[];
   batches: BatchView[];
 }) {
@@ -93,6 +94,7 @@ export function AutopilotPanel({
   const [startDate, setStartDate] = useState(defaultStart);
   const [mix, setMix] = useState("mix");
   const [look, setLook] = useState<AutopilotLook>("TEMPLATE");
+  const [captionProvider, setCaptionProvider] = useState<CaptionProvider>("OLLAMA");
   const [picked, setPicked] = useState<string[]>(accounts.map((account) => account.id));
   const [notes, setNotes] = useState("");
   const [colors, setColors] = useState({ background: "#101828", accent: "#F97316", text: "#FFFFFF" });
@@ -112,11 +114,15 @@ export function AutopilotPanel({
 
   const keyProblem = keys.mock
     ? null
-    : !keys.gemini
-      ? "Add a Gemini API key in Admin > Integrations before creating posts."
-      : look === "AI_VIDEO" && !keys.fal
-        ? "AI video needs a fal.ai key in Admin > Integrations."
-        : null;
+    : captionProvider === "GEMINI" && !keys.gemini
+      ? "Add a Gemini API key in Admin > Integrations to use Gemini for captions."
+      : captionProvider === "OLLAMA" && !keys.ollama
+        ? "The local Ollama model is not reachable right now. Captions stay on this server at no cost once qwen2.5:14b is running."
+        : look === "AI_IMAGES" && !keys.gemini
+          ? "AI pictures need a Gemini API key in Admin > Integrations. Use free templates to create posts at $0."
+          : look === "AI_VIDEO" && !keys.fal
+            ? "AI video needs a fal.ai key in Admin > Integrations. Use free templates to create posts at $0."
+            : null;
 
   function validate() {
     const next: Record<string, string> = {};
@@ -130,7 +136,7 @@ export function AutopilotPanel({
   function create() {
     if (!validate()) return;
     startTransition(async () => {
-      const result = await createAutopilotBatch({ count, startDate, perDay, times: times.slice(0, perDay), kinds, look, accountIds: picked, notes, colors });
+      const result = await createAutopilotBatch({ count, startDate, perDay, times: times.slice(0, perDay), kinds, look, accountIds: picked, notes, colors, captionProvider });
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -205,6 +211,20 @@ export function AutopilotPanel({
           </div>
 
           <div className="space-y-2">
+            <p className="text-sm font-medium">Caption writer</p>
+            <div className="flex flex-wrap gap-2">
+              {PROVIDERS.map((item) => (
+                <Chip key={item} active={captionProvider === item} onClick={() => setCaptionProvider(item)}>{CAPTION_PROVIDER_LABELS[item]}</Chip>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {captionProvider === "OLLAMA"
+                ? "Captions are written by the free local Ollama model (qwen2.5:14b) on the AWS VM. Cost is $0."
+                : "Captions are written by Gemini. This is optional and may need a billed Google project."}
+            </p>
+          </div>
+
+          <div className="space-y-2">
             <p className="text-sm font-medium">Look</p>
             <div className="flex flex-wrap gap-2">
               {LOOKS.map((item) => (
@@ -213,7 +233,13 @@ export function AutopilotPanel({
             </div>
             <p className="text-xs text-muted-foreground">
               Estimated AI cost for this run: <span className="font-medium text-foreground">{money(estimate)}</span>
-              {look === "TEMPLATE" ? " (captions use Gemini's free tier)" : look === "AI_IMAGES" ? " (one AI picture per post)" : " (one AI picture per post, plus a 5-second clip in each video)"}
+              {look === "TEMPLATE"
+                ? captionProvider === "OLLAMA"
+                  ? " (free templates and free local captions)"
+                  : " (free templates; captions use Gemini)"
+                : look === "AI_IMAGES"
+                  ? " (one AI picture per post)"
+                  : " (one AI picture per post, plus a 5-second clip in each video)"}
             </p>
           </div>
 

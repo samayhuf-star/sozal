@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
 import { runAutopilotBatch, scheduleAutopilotBatch } from "@/lib/autopilot/engine";
-import { estimateCents, type AutopilotKind, type AutopilotLook, type AutopilotSettings } from "@/lib/autopilot/types";
+import { estimateCents, type AutopilotKind, type AutopilotLook, type AutopilotSettings, type CaptionProvider } from "@/lib/autopilot/types";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { enqueueAutopilot } from "@/lib/jobs/queue";
@@ -13,6 +13,7 @@ import { dayKey } from "@/lib/time";
 
 const KINDS = new Set<AutopilotKind>(["CAROUSEL", "GIF", "VIDEO"]);
 const LOOKS = new Set<AutopilotLook>(["TEMPLATE", "AI_IMAGES", "AI_VIDEO"]);
+const PROVIDERS = new Set<CaptionProvider>(["OLLAMA", "GEMINI"]);
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 async function editor() {
@@ -40,6 +41,7 @@ export async function createAutopilotBatch(input: {
   accountIds: string[];
   notes: string;
   colors: { background: string; accent: string; text: string };
+  captionProvider?: string;
 }) {
   const context = await editor();
   if ("error" in context) return { ok: false as const, error: context.error };
@@ -58,6 +60,9 @@ export async function createAutopilotBatch(input: {
   if (kinds.length === 0) return { ok: false as const, error: "Pick at least one post type." };
   if (!LOOKS.has(input.look as AutopilotLook)) return { ok: false as const, error: "Pick a look." };
   const look = input.look as AutopilotLook;
+  const captionProvider: CaptionProvider = PROVIDERS.has(input.captionProvider as CaptionProvider)
+    ? (input.captionProvider as CaptionProvider)
+    : "OLLAMA";
   const colors = input.colors;
   if (![colors.background, colors.accent, colors.text].every((value) => HEX.test(value))) return { ok: false as const, error: "Colours must look like #1A2B3C." };
 
@@ -79,6 +84,7 @@ export async function createAutopilotBatch(input: {
     notes: input.notes.trim().slice(0, 2000),
     colors,
     timezone,
+    captionProvider,
   };
   const batch = await prisma.autopilotBatch.create({
     data: {

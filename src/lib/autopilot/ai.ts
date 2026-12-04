@@ -2,8 +2,10 @@ import "server-only";
 
 import { env } from "@/lib/env";
 import { loadSettings } from "@/lib/settings";
+import type { CaptionProvider } from "@/lib/autopilot/types";
 
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
+const OLLAMA_TIMEOUT_MS = 180_000;
 
 export class AutopilotSetupError extends Error {}
 
@@ -23,8 +25,30 @@ export function autopilotMock() {
   return process.env.AUTOPILOT_MOCK === "1";
 }
 
-type GeminiPart = { text?: string; inlineData?: { mimeType: string; data: string } };
+export function defaultCaptionProvider(): CaptionProvider {
+  const raw = (env("AUTOPILOT_CAPTION_PROVIDER") ?? "OLLAMA").trim().toUpperCase();
+  return raw === "GEMINI" ? "GEMINI" : "OLLAMA";
+}
 
+export function ollamaBaseUrl() {
+  return (env("AUTOPILOT_OLLAMA_URL") ?? "http://127.0.0.1:11434").replace(/\/$/, "");
+}
+
+export function ollamaModel() {
+  return env("AUTOPILOT_OLLAMA_MODEL") ?? "qwen2.5:14b";
+}
+
+/** Quick check that the local Ollama server answers. */
+export async function ollamaReady() {
+  try {
+    const response = await fetch(`${ollamaBaseUrl()}/api/tags`, { signal: AbortSignal.timeout(4_000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+type GeminiPart = { text?: string; inlineData?: { mimeType: string; data: string } };
 
 function geminiHttpError(status: number, body: string) {
   const text = redact(body);
@@ -57,14 +81,7 @@ async function gemini(model: string, body: Record<string, unknown>) {
   return json.candidates?.[0]?.content?.parts ?? [];
 }
 
-/** Ask the text model for JSON and parse it. */
-export async function writeJson<T>(prompt: string): Promise<T> {
-  const model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash";
-  const parts = await gemini(model, {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0.9 },
-  });
-  const raw = parts.map((part) => part.text ?? "").join("").trim();
+function parsePlanJson<T>(raw: string): T {
   try {
     return JSON.parse(raw) as T;
   } catch {
@@ -72,6 +89,56 @@ export async function writeJson<T>(prompt: string): Promise<T> {
     if (match) return JSON.parse(match[0]) as T;
     throw new Error("The writer did not return a plan Sozal could read.");
   }
+}
+
+async function writeJsonGemini<T>(prompt: string): Promise<T> {
+  const model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash";
+  const parts = await gemini(model, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0.9 },
+  });
+  return parsePlanJson<T>(parts.map((part) => part.text ?? "").join("").trim());
+}
+
+async function writeJsonOllama<T>(prompt: string): Promise<T> {
+  const model = ollamaModel();
+  const base = ollamaBaseUrl();
+  let response: Response;
+  try {
+    response = await fetch(`${base}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        format: "json",
+        messages: [{ role: "user", content: prompt }],
+        options: { temperature: 0.8 },
+      }),
+      signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
+    });
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw new AutopilotSetupError(
+      timedOut
+        ? `The local Ollama model ${model} timed out after 3 minutes. Try a smaller batch, or check that the model is running on the AWS VM.`
+        : `Cannot reach the local Ollama server at ${base}. Start qwen2.5:14b on the AWS VM (port 11434).`,
+    );
+  }
+  const text = await response.text();
+  if (!response.ok) {
+    throw new AutopilotSetupError(`The local Ollama model did not answer (${response.status}). ${redact(text)}`);
+  }
+  const json = JSON.parse(text) as { message?: { content?: string }; error?: string };
+  if (json.error) throw new AutopilotSetupError(`Ollama: ${json.error}`);
+  return parsePlanJson<T>((json.message?.content ?? "").trim());
+}
+
+/** Ask the caption model for JSON and parse it. Defaults to local Ollama. */
+export async function writeJson<T>(prompt: string, provider?: CaptionProvider): Promise<T> {
+  const chosen = provider ?? defaultCaptionProvider();
+  if (chosen === "GEMINI") return writeJsonGemini(prompt);
+  return writeJsonOllama(prompt);
 }
 
 /** One AI picture, returned as image bytes. */

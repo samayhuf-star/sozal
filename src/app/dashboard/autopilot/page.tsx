@@ -2,6 +2,7 @@ import { AutopilotPanel, type BatchView } from "@/components/autopilot-panel";
 import type { AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { ollamaReady } from "@/lib/autopilot/ai";
 import { env } from "@/lib/env";
 import { isReminderPlatform } from "@/lib/platforms";
 import { loadSettings } from "@/lib/settings";
@@ -75,7 +76,12 @@ export default async function AutopilotPage() {
       defaultStart={shiftDayKey(today, 1, zone)}
       minStart={today}
       timezone={zone}
-      keys={{ gemini: Boolean(env("GEMINI_API_KEY")), fal: Boolean(env("FAL_KEY")), mock: process.env.AUTOPILOT_MOCK === "1" }}
+      keys={{
+        gemini: Boolean(env("GEMINI_API_KEY")),
+        fal: Boolean(env("FAL_KEY")),
+        ollama: await ollamaReady(),
+        mock: process.env.AUTOPILOT_MOCK === "1",
+      }}
       accounts={accounts
         .filter((account) => !isReminderPlatform(account.platform))
         .map((account) => ({ id: account.id, platform: account.platform, username: account.username }))}
