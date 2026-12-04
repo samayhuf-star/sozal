@@ -1,8 +1,13 @@
 import Link from "next/link";
+import { CalendarDays } from "lucide-react";
 
-import { CalendarBoard, type CalendarDay } from "@/components/calendar-board";
+import { CalendarBoard, CalendarLegend, type CalendarDay, type ChipTone } from "@/components/calendar-board";
+import { EmptyState } from "@/components/empty-state";
+import { InlineError } from "@/components/inline-error";
+import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
 import { requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { load } from "@/lib/load";
 import { platformById } from "@/lib/platforms";
 import { dayKey, formatInZone, monthGrid, monthKey, mondayIndex, shiftDayKey, timeInZone, zonedInputToUtc } from "@/lib/time";
 
@@ -12,7 +17,7 @@ export default async function CalendarPage({
   searchParams: Promise<{ view?: string; cursor?: string; account?: string; network?: string }>;
 }) {
   const user = await requireUser();
-  const { current, scope } = await resolveWorkspace(user.id);
+  const { current, scope, all, memberships } = await resolveWorkspace(user.id);
   if (!current) return null;
   const params = await searchParams;
   const view = params.view === "week" || params.view === "list" ? params.view : "month";
@@ -24,20 +29,42 @@ export default async function CalendarPage({
   const rangeStart = zonedStart(days[0], zone);
   const rangeEnd = zonedStart(shiftDayKey(days[days.length - 1], 1, zone), zone);
 
-  const posts = await prisma.post.findMany({
-    where: {
-      workspaceId: { in: scope.map((member) => member.workspaceId) },
-      OR: [
-        { scheduledAt: { gte: rangeStart, lt: rangeEnd } },
-        { scheduledAt: null, createdAt: { gte: rangeStart, lt: rangeEnd } },
-      ],
-    },
-    include: {
-      targets: { include: { socialAccount: true } },
-      media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
-    },
-    orderBy: { scheduledAt: "asc" },
+  const scopeIds = scope.map((member) => member.workspaceId);
+  const brandNames = new Map(scope.map((member) => [member.workspaceId, member.workspace.name]));
+  const selfHref = `/dashboard/calendar?${new URLSearchParams({ view, cursor, ...(params.account ? { account: params.account } : {}), ...(params.network ? { network: params.network } : {}) }).toString()}`;
+
+  // Every status is shown, drafts and PUBLISHING included (future posts handed to Post for Me stay PUBLISHING until due).
+  const loaded = await load("calendar", async () => {
+    const [posts, accounts, totalInScope] = await Promise.all([
+      prisma.post.findMany({
+        where: {
+          workspaceId: { in: scopeIds },
+          OR: [
+            { scheduledAt: { gte: rangeStart, lt: rangeEnd } },
+            { scheduledAt: null, createdAt: { gte: rangeStart, lt: rangeEnd } },
+          ],
+        },
+        include: {
+          targets: { include: { socialAccount: true } },
+          media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+        },
+        orderBy: { scheduledAt: "asc" },
+      }),
+      prisma.socialAccount.findMany({ where: { workspaceId: { in: scopeIds } }, orderBy: { username: "asc" } }),
+      prisma.post.count({ where: { workspaceId: { in: scopeIds } } }),
+    ]);
+    return { posts, accounts, totalInScope };
   });
+  if (!loaded.ok) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Calendar</h1>
+        <InlineError title="Couldn't load the calendar" message={loaded.message} hint={loaded.hint ?? "Try again in a moment."} reference={loaded.reference} retryHref={selfHref} />
+      </div>
+    );
+  }
+  const { posts, accounts, totalInScope } = loaded.data;
+  const now = nowMs();
 
   const filtered = posts.filter((post) => {
     if (params.account && !post.targets.some((target) => target.socialAccountId === params.account)) return false;
@@ -45,7 +72,6 @@ export default async function CalendarPage({
     return true;
   });
 
-  const accounts = await prisma.socialAccount.findMany({ where: { workspaceId: { in: scope.map((member) => member.workspaceId) } }, orderBy: { username: "asc" } });
   const byDay = new Map<string, CalendarDay>();
   for (const key of days) {
     const inMonth = key.slice(0, 7) === monthKey(zonedStart(cursor, zone), zone);
@@ -56,13 +82,29 @@ export default async function CalendarPage({
     const key = dayKey(instant, zone);
     const bucket = byDay.get(key);
     if (!bucket) continue;
+    const tone: ChipTone =
+      post.status === "DRAFT"
+        ? "draft"
+        : post.status === "PUBLISHING"
+          ? post.scheduledAt && post.scheduledAt.getTime() > now
+            ? "handed"
+            : "publishing"
+          : post.status === "PUBLISHED"
+            ? "published"
+            : post.status === "FAILED" || post.status === "PARTIAL"
+              ? "failed"
+              : "scheduled";
     bucket.posts.push({
       id: post.id,
-      title: post.caption.slice(0, 42) || "Untitled",
-      time: post.scheduledAt ? timeInZone(post.scheduledAt, zone) : "draft",
+      title: (post.title || post.caption).slice(0, 42) || "Untitled",
+      time: post.scheduledAt ? timeInZone(post.scheduledAt, zone) : "no date",
       status: post.status,
-      draggable: post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED",
+      tone,
+      undated: !post.scheduledAt,
+      // Drafts without a date stay put: they have no time to keep when moved.
+      draggable: (post.status === "DRAFT" && Boolean(post.scheduledAt)) || post.status === "SCHEDULED" || post.status === "FAILED",
       account: post.targets[0]?.socialAccount.username ?? "",
+      brand: all ? brandNames.get(post.workspaceId) : undefined,
       media: post.media.map((item) => ({
         id: item.mediaAsset.id,
         url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
@@ -119,6 +161,35 @@ export default async function CalendarPage({
         </select>
         <button className="rounded-full bg-secondary px-4 py-2 text-sm" type="submit">Filter</button>
       </form>
+      <CalendarLegend />
+      {filtered.length === 0 ? (
+        params.account || params.network ? (
+          <EmptyState
+            compact
+            icon={CalendarDays}
+            title="No posts match these filters"
+            description="Nothing in this range goes to the selected account or network."
+            action={{ label: "Clear filters", href: `/dashboard/calendar?${new URLSearchParams({ view, cursor }).toString()}`, variant: "secondary" }}
+          />
+        ) : totalInScope === 0 ? (
+          <ScopedEmptyState
+            icon={CalendarDays}
+            brandName={current.workspace.name}
+            all={all}
+            otherCount={all ? 0 : await upcomingOnOtherBrands(memberships.map((member) => member.workspaceId), scopeIds)}
+            description="Scheduled posts and drafts show up on the calendar."
+          />
+        ) : (
+          <EmptyState
+            compact
+            icon={CalendarDays}
+            title={`Nothing in this ${view === "month" ? "month" : "week"}`}
+            description={`${all ? "Your brands have" : `${current.workspace.name} has`} ${totalInScope} post${totalInScope === 1 ? "" : "s"} on other dates. Move to another ${view === "month" ? "month" : "week"} or create a post.`}
+            action={{ label: "Create a post", href: "/dashboard/compose" }}
+            secondaryAction={{ label: "Next 30 days", href: "/dashboard/upcoming" }}
+          />
+        )
+      ) : null}
       <CalendarBoard view={view === "list" ? "list" : view} days={Array.from(byDay.values())} />
     </div>
   );
@@ -144,4 +215,9 @@ function shiftMonth(cursor: string, delta: number, _zone: string) {
   const [year, month] = cursor.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1 + delta, 1));
   return dayKey(date, "UTC").slice(0, 8) + "01";
+}
+
+/** Request-time clock (kept out of the component body for the react purity lint). */
+function nowMs() {
+  return Date.now();
 }

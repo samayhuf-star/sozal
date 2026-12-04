@@ -7,6 +7,40 @@ import { LayoutGrid, List, SlidersHorizontal, Star } from "lucide-react";
 
 import { approveAllQueuePosts, approveQueuePosts, skipQueuePosts } from "@/actions/posts";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
+import { errorMessage, runAction } from "@/lib/action-toast";
+
+/**
+ * pending: dated draft waiting for approval · scheduled: approved, waiting in Sozal ·
+ * handed: future post already handed to Post for Me · publishing: due, waiting for the network ·
+ * draft: undated draft (needs a date) · published · failed.
+ */
+export type FeedKind = "pending" | "scheduled" | "handed" | "publishing" | "draft" | "published" | "failed";
+
+const KIND_BADGE: Record<FeedKind, { label: string; className: string }> = {
+  pending: { label: "Needs approval", className: "bg-[var(--peach)] text-foreground" },
+  scheduled: { label: "Scheduled", className: "bg-secondary text-foreground" },
+  handed: { label: "Scheduled · Post for Me", className: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" },
+  publishing: { label: "Publishing…", className: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
+  draft: { label: "Draft · needs a date", className: "border border-dashed border-border text-muted-foreground" },
+  published: { label: "Published", className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
+  failed: { label: "Failed", className: "bg-[var(--rose-tile)] text-foreground" },
+};
+
+/** Approve applies to these; drafts without a date can only be skipped or given a date. */
+const APPROVABLE: FeedKind[] = ["pending", "scheduled", "failed"];
+const SELECTABLE: FeedKind[] = ["pending", "scheduled", "failed", "draft"];
+
+type ErrorValue = string | { code?: string; message: string; hint?: string | null } | null | undefined;
+type BulkResult = { ok: boolean; error?: ErrorValue; failed?: { id: string; error?: ErrorValue }[] } | null | undefined;
+
+function failedIdsOf(result: BulkResult) {
+  return Array.isArray(result?.failed) ? result.failed.map((item) => item.id) : [];
+}
+
+function bulkErrorOf(result: BulkResult, fallback: string) {
+  const first = result?.error ?? result?.failed?.[0]?.error;
+  return errorMessage(first, fallback);
+}
 
 export interface FeedCard {
   id: string;
@@ -17,11 +51,11 @@ export interface FeedCard {
   destinations: { platform: string; account: string; handle: string }[];
   time: string;
   day: string;
-  kind: "pending" | "published" | "failed";
+  kind: FeedKind;
   media: PostMediaItem[];
 }
 
-export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; canEdit: boolean; network?: string }) {
+export function ActivityFeed({ cards, canEdit, network, empty }: { cards: FeedCard[]; canEdit: boolean; network?: string; empty?: React.ReactNode }) {
   const router = useRouter();
   const [hidden, setHidden] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -32,7 +66,8 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
 
   const visible = cards.filter((card) => !hidden.includes(card.id) && (!network || card.network === network));
   const days = [...new Set(visible.map((card) => card.day))];
-  const actionable = visible.filter((card) => canEdit && card.kind !== "published");
+  const actionable = visible.filter((card) => canEdit && SELECTABLE.includes(card.kind));
+  const approvableCount = visible.filter((card) => canEdit && APPROVABLE.includes(card.kind)).length;
   const actionableIds = actionable.map((card) => card.id);
   const selectedVisible = selected.filter((id) => actionableIds.includes(id));
   const allSelected = actionableIds.length > 0 && actionableIds.every((id) => selectedVisible.includes(id));
@@ -51,22 +86,33 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
   }
 
   function toggleDay(day: string) {
-    const ids = visible.filter((card) => card.day === day && card.kind !== "published" && canEdit).map((card) => card.id);
+    const ids = visible.filter((card) => card.day === day && SELECTABLE.includes(card.kind) && canEdit).map((card) => card.id);
     const allOn = ids.length > 0 && ids.every((id) => selected.includes(id));
     setSelected(allOn ? selected.filter((id) => !ids.includes(id)) : [...new Set([...selected, ...ids])]);
   }
 
-  function act(ids: string[], kind: "approve" | "skip") {
-    if (ids.length === 0) return;
+  function act(rawIds: string[], kind: "approve" | "skip") {
+    // Undated drafts can't be approved; leave them out of a bulk approve.
+    const ids = kind === "approve" ? rawIds.filter((id) => APPROVABLE.includes(cards.find((card) => card.id === id)?.kind ?? "published")) : rawIds;
+    if (ids.length === 0) {
+      if (kind === "approve" && rawIds.length > 0) setBulkError("Drafts without a date can't be approved. Open them and add a date first.");
+      return;
+    }
     setBulkError(null);
     setHidden((current) => [...current, ...ids]);
     setSelected((current) => current.filter((id) => !ids.includes(id)));
+    const many = ids.length > 1;
     startTransition(async () => {
-      const result = kind === "approve" ? await approveQueuePosts(ids) : await skipQueuePosts(ids);
-      if (!result.ok) {
-        const failedIds = result.failed.map((item) => item.id);
-        setHidden((current) => current.filter((id) => !failedIds.includes(id)));
-        setBulkError(result.error ?? result.failed[0]?.error ?? "Those posts could not be updated.");
+      const result = (await runAction<BulkResult>(() => (kind === "approve" ? approveQueuePosts(ids) : skipQueuePosts(ids)) as Promise<BulkResult>, {
+        loading: kind === "approve" ? (many ? `Approving ${ids.length} posts…` : "Approving…") : many ? `Skipping ${ids.length} posts…` : "Skipping…",
+        success: kind === "approve" ? (many ? `${ids.length} posts approved` : "Post approved") : many ? `${ids.length} posts skipped` : "Post skipped",
+        error: kind === "approve" ? "Couldn't approve" : "Couldn't skip",
+      })) as BulkResult;
+      if (!result || !result.ok) {
+        const failedIds = result ? failedIdsOf(result) : ids;
+        const restore = failedIds.length ? failedIds : ids;
+        setHidden((current) => current.filter((id) => !restore.includes(id)));
+        setBulkError(bulkErrorOf(result, "Those posts could not be updated."));
       }
       router.refresh();
     });
@@ -75,15 +121,20 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
   function approveAll() {
     setConfirmAll(false);
     setBulkError(null);
-    const ids = actionableIds;
+    const ids = visible.filter((card) => canEdit && APPROVABLE.includes(card.kind)).map((card) => card.id);
     setHidden((current) => [...current, ...ids]);
     setSelected([]);
     startTransition(async () => {
-      const result = await approveAllQueuePosts(network);
-      if (!result.ok) {
-        const failedIds = result.failed.map((item) => item.id);
-        setHidden((current) => current.filter((id) => !failedIds.includes(id)));
-        setBulkError(result.error ?? result.failed[0]?.error ?? "Those posts could not be approved.");
+      const result = (await runAction<BulkResult>(() => approveAllQueuePosts(network) as Promise<BulkResult>, {
+        loading: "Approving all posts…",
+        success: "All posts approved",
+        error: "Couldn't approve every post",
+      })) as BulkResult;
+      if (!result || !result.ok) {
+        const failedIds = result ? failedIdsOf(result) : ids;
+        const restore = failedIds.length ? failedIds : ids;
+        setHidden((current) => current.filter((id) => !restore.includes(id)));
+        setBulkError(bulkErrorOf(result, "Those posts could not be approved."));
       }
       router.refresh();
     });
@@ -104,7 +155,7 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
           </label>
         ) : <span />}
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {canEdit && actionableIds.length > 0 ? (
+          {canEdit && approvableCount > 0 ? (
             <button
               type="button"
               disabled={pending}
@@ -161,19 +212,29 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
           </div>
         </div>
       ) : null}
-      {visible.length === 0 ? (
-        <div className="rounded-[24px] bg-secondary px-6 py-16 text-center">
-          <p className="text-[28px] font-normal tracking-[-0.02em]">Nothing waiting</p>
-          <p className="mt-2 text-sm text-muted-foreground">New posts show up here before they go out.</p>
-          <Link href="/dashboard/compose" className="mt-6 inline-flex h-[46px] items-center rounded-full bg-primary px-7 text-[15px] font-medium text-primary-foreground">
-            Create a post
-          </Link>
+      {cards.length === 0 && empty ? empty : null}
+      {visible.length === 0 && (cards.length > 0 || !empty) ? (
+        <div className="rounded-[24px] bg-secondary px-6 py-14 text-center">
+          <p className="text-[24px] font-normal tracking-[-0.02em]">{network && cards.length > 0 ? `Nothing on ${network}` : "Nothing waiting"}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {network && cards.length > 0 ? "No posts in this queue go to that network. Clear the filter to see everything." : "New posts show up here before they go out."}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            {network && cards.length > 0 ? (
+              <Link href="/dashboard" className="inline-flex h-10 items-center rounded-full bg-background px-5 text-sm font-medium shadow-[0_0_0_1px_var(--border)]">
+                Clear filter
+              </Link>
+            ) : null}
+            <Link href="/dashboard/compose" className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground">
+              Create a post
+            </Link>
+          </div>
         </div>
       ) : null}
       <div className="space-y-8">
         {days.map((day) => {
           const dayCards = visible.filter((card) => card.day === day);
-          const dayIds = dayCards.filter((card) => canEdit && card.kind !== "published").map((card) => card.id);
+          const dayIds = dayCards.filter((card) => canEdit && SELECTABLE.includes(card.kind)).map((card) => card.id);
           const dayAll = dayIds.length > 0 && dayIds.every((id) => selected.includes(id));
           return (
             <section key={day}>
@@ -195,10 +256,14 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
               </h2>
               <div className="space-y-3">
                 {dayCards.map((card) => {
-                  const canSelect = canEdit && card.kind !== "published";
+                  const canSelect = canEdit && SELECTABLE.includes(card.kind);
+                  const badge = KIND_BADGE[card.kind];
                   const on = selected.includes(card.id);
                   return (
-                    <article key={card.id} className={`rounded-[18px] bg-background px-4 py-4 shadow-[0_0_0_1px_#1e1d1c0f] ${on ? "shadow-[0_0_0_2px_var(--foreground)]" : ""}`}>
+                    <article
+                      key={card.id}
+                      className={`rounded-[18px] bg-background px-4 py-4 ${card.kind === "draft" ? "border border-dashed border-border" : "shadow-[0_0_0_1px_#1e1d1c0f]"} ${on ? "shadow-[0_0_0_2px_var(--foreground)]" : ""}`}
+                    >
                       <div className="flex items-start gap-3">
                         {canSelect ? (
                           <input
@@ -213,6 +278,7 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
                           <Star className="size-4" strokeWidth={1.75} />
                         </span>
                         <div className="min-w-0 flex-1">
+                          <span className={`mb-1 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}>{badge.label}</span>
                           <Link href={`/dashboard/posts/${card.id}`} className="block text-[15px] leading-snug font-medium">{card.title}</Link>
                           <p className="mt-0.5 text-sm text-muted-foreground">{card.subline}</p>
                           <PostMediaPreview media={card.media} />
@@ -230,7 +296,22 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
                             {card.brand ? <span className="rounded-full border border-border px-2.5 py-1 text-[13px] whitespace-nowrap">{card.brand}</span> : null}
                             <span className="whitespace-nowrap">{card.time}</span>
                           </div>
-                          {canEdit && card.kind !== "published" ? (
+                          {canEdit && card.kind === "draft" ? (
+                            <div className="mt-3 flex flex-wrap justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={pending}
+                                onClick={() => act([card.id], "skip")}
+                                className="h-8 rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)]"
+                              >
+                                Skip
+                              </button>
+                              <Link href={`/dashboard/compose/${card.id}`} className="inline-flex h-8 items-center rounded-full bg-primary px-3 text-sm text-primary-foreground">
+                                Add a date
+                              </Link>
+                            </div>
+                          ) : null}
+                          {canEdit && APPROVABLE.includes(card.kind) ? (
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
                               <button
                                 type="button"
