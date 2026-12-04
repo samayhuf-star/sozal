@@ -1,6 +1,7 @@
 import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { deleteAdminUser, updateAdminUser } from "@/lib/admin-ops";
 import { prisma } from "@/lib/db";
+import { presentBilling } from "@/lib/entitlements";
 
 export const dynamic = "force-dynamic";
 
@@ -22,9 +23,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       email: user.email,
       name: user.name,
       role: user.platformRole,
-      plan: user.billing?.plan ?? null,
-      billingStatus: user.billing?.status ?? null,
-      trialEndsAt: user.billing?.trialEndsAt ?? null,
+      plan: user.billing ? presentBilling(user.billing.plan).plan : null,
+      billingStatus: user.billing ? presentBilling(user.billing.plan).billingStatus : null,
+      trialEndsAt: null,
       suspended: Boolean(user.suspendedAt),
       createdAt: user.createdAt,
       brands: user.memberships.map((m) => ({ id: m.workspace.id, name: m.workspace.name, slug: m.workspace.slug, role: m.role })),
@@ -74,9 +75,9 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
         email: fresh.email,
         name: fresh.name,
         role: fresh.platformRole,
-        plan: fresh.billing?.plan ?? null,
-        billingStatus: fresh.billing?.status ?? null,
-        trialEndsAt: fresh.billing?.trialEndsAt ?? null,
+        plan: fresh.billing ? presentBilling(fresh.billing.plan).plan : null,
+        billingStatus: fresh.billing ? presentBilling(fresh.billing.plan).billingStatus : null,
+        trialEndsAt: null,
         suspended: Boolean(fresh.suspendedAt),
         createdAt: fresh.createdAt,
       },

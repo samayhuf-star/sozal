@@ -5,4 +5,8 @@ export async function register() {
   await startWorker();
   const { refreshSettingsCache } = await import("./lib/settings");
   await refreshSettingsCache().catch(() => undefined);
+  const { ensureInternalBilling } = await import("./lib/entitlements");
+  await ensureInternalBilling().catch((error) => {
+    console.error("[sozal] could not clear stored trial billing", error);
+  });
 }

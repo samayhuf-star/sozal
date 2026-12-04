@@ -1,6 +1,7 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { adminCreateBrand } from "@/lib/admin-brand-ops";
 import { prisma } from "@/lib/db";
+import { presentBilling } from "@/lib/entitlements";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +34,9 @@ export async function GET(request: Request) {
       slug: brand.slug,
       timezone: brand.timezone,
       hasLogo: Boolean(brand.logoUrl),
-      plan: brand.billingAccount.plan,
-      status: brand.billingAccount.status,
+      plan: presentBilling(brand.billingAccount.plan).plan,
+      status: presentBilling(brand.billingAccount.plan).status,
+      trialEndsAt: null,
       owner: brand.billingAccount.owner.email,
       accounts: brand._count.accounts,
       posts: brand._count.posts,

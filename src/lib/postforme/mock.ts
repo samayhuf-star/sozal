@@ -71,4 +71,7 @@ export const mockAdapter: PostForMeAdapter = {
     });
     return { posts, complete: true };
   },
+  async getPostResults() {
+    return [];
+  },
 };

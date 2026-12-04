@@ -105,12 +105,17 @@ export async function getMemberships(userId: string) {
   });
 }
 
+export const ALL_BRANDS = "all";
+
 export async function resolveWorkspace(userId: string) {
   const memberships = await getMemberships(userId);
-  if (memberships.length === 0) return { memberships, current: null };
+  if (memberships.length === 0) return { memberships, current: null, all: false, scope: [] as typeof memberships };
   const preferred = await workspaceCookie();
+  const all = preferred === ALL_BRANDS && memberships.length > 0;
   const current = memberships.find((member) => member.workspaceId === preferred) ?? memberships[0];
-  return { memberships, current };
+  // `scope` is what list pages show: every brand on the All tab, otherwise just the selected brand.
+  const scope = all ? memberships : [current];
+  return { memberships, current, all, scope };
 }
 
 export async function requireWorkspace(minimum: MemberRole = "VIEWER") {

@@ -35,6 +35,7 @@ export interface RemoteResult {
   status: "success" | "failed" | "pending";
   error?: string | null;
   platformUrl?: string | null;
+  platformPostId?: string | null;
   metrics?: {
     likes?: number | null;
     comments?: number | null;
@@ -86,4 +87,6 @@ export interface PostForMeAdapter {
   getFeedMetrics(accountId: string): Promise<RemoteResult[]>;
   /** Every post on the account (including ones made outside Sozal), paged, with lifetime metrics. */
   getAccountFeed(accountId: string, options?: { maxPages?: number }): Promise<AccountFeed>;
+  /** Per-account outcome of a post already handed to Post for Me. Empty while still processing. */
+  getPostResults(remotePostId: string): Promise<RemoteResult[]>;
 }

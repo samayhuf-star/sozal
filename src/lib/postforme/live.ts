@@ -203,11 +203,11 @@ export const liveAdapter: PostForMeAdapter = {
     return posts.map((post) => {
       const record = post as Record<string, unknown>;
       const metrics = (record.metrics ?? {}) as Record<string, unknown>;
+      const info = (record.post_info ?? {}) as Record<string, unknown>;
       return {
         status: "success",
-        platformUrl: typeof (record.post_info as Record<string, unknown> | undefined)?.url === "string"
-          ? String((record.post_info as Record<string, unknown>).url)
-          : null,
+        platformUrl: typeof info.url === "string" ? String(info.url) : null,
+        platformPostId: typeof info.id === "string" ? info.id : typeof record.id === "string" ? record.id : null,
         metrics: {
           likes: numberOrNull(metrics.likes ?? metrics.reactions_like),
           comments: numberOrNull(metrics.comments),
@@ -216,6 +216,33 @@ export const liveAdapter: PostForMeAdapter = {
         },
       } satisfies RemoteResult;
     });
+  },
+  async getPostResults(remotePostId) {
+    const body = await request<unknown>(`/v1/social-post-results?post_id=${encodeURIComponent(remotePostId)}&limit=100`);
+    const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+    const rows = Array.isArray(body) ? body : Array.isArray(root.data) ? root.data : Array.isArray(root.results) ? root.results : [];
+    const out: RemoteResult[] = [];
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const record = row as Record<string, unknown>;
+      const info = (record.platform_data ?? record.post_info ?? {}) as Record<string, unknown>;
+      const success = record.success;
+      const errorValue = record.error ?? record.details;
+      const error =
+        typeof errorValue === "string"
+          ? errorValue
+          : errorValue && typeof errorValue === "object"
+            ? redactUpstream(JSON.stringify(errorValue))
+            : null;
+      out.push({
+        accountId: typeof record.social_account_id === "string" ? record.social_account_id : null,
+        status: success === true ? "success" : success === false ? "failed" : "pending",
+        error: success === false ? (error ?? "The network rejected this post.") : null,
+        platformUrl: typeof info.url === "string" ? info.url : null,
+        platformPostId: typeof info.id === "string" ? info.id : null,
+      });
+    }
+    return out;
   },
 };
 

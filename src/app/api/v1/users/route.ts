@@ -1,5 +1,6 @@
 import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
+import { presentBilling } from "@/lib/entitlements";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,9 @@ export async function GET(request: Request) {
       email: user.email,
       name: user.name,
       role: user.platformRole,
-      plan: user.billing?.plan ?? null,
-      billingStatus: user.billing?.status ?? null,
-      trialEndsAt: user.billing?.trialEndsAt ?? null,
+      plan: user.billing ? presentBilling(user.billing.plan).plan : null,
+      billingStatus: user.billing ? presentBilling(user.billing.plan).billingStatus : null,
+      trialEndsAt: null,
       brands: user._count.memberships,
       suspended: Boolean(user.suspendedAt),
       createdAt: user.createdAt,
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     email: String(body.email ?? ""),
     name: typeof body.name === "string" ? body.name : "",
     role: String(body.role ?? "USER"),
-    plan: String(body.plan ?? "TRIAL"),
+    plan: String(body.plan ?? "ENTERPRISE"),
   });
   if (!result.ok) return jsonError(result.error, 400);
   return jsonOk({ user: result.user }, 201);

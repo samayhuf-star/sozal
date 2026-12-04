@@ -3,10 +3,9 @@
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 
-import { hasRole, requireUser, setWorkspaceCookie } from "@/lib/auth";
+import { ALL_BRANDS, hasRole, requireUser, setWorkspaceCookie } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { brandLimitMessage, entitlementsFor } from "@/lib/entitlements";
-import { getTrialDays } from "@/lib/settings";
+import { INTERNAL_BILLING } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
 
 function slugify(name: string) {
@@ -34,12 +33,7 @@ async function billingForUser(userId: string) {
   let billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: userId } });
   if (!billing) {
     billing = await prisma.billingAccount.create({
-      data: {
-        ownerUserId: userId,
-        plan: "TRIAL",
-        status: "TRIALING",
-        trialEndsAt: new Date(Date.now() + (await getTrialDays()) * 24 * 60 * 60 * 1000),
-      },
+      data: { ownerUserId: userId, ...INTERNAL_BILLING },
     });
   }
   return billing;
@@ -54,15 +48,6 @@ export async function createWorkspace(nameInput: string, timezoneInput: string, 
   if (!logo.ok) return { ok: false as const, error: logo.error };
 
   const billing = await billingForUser(user.id);
-  const entitlements = entitlementsFor(billing, user.email);
-  const count = await prisma.workspace.count({ where: { billingAccountId: billing.id } });
-  if (count >= entitlements.workspaces) {
-    return {
-      ok: false as const,
-      upgrade: true as const,
-      error: brandLimitMessage(entitlements),
-    };
-  }
 
   const workspace = await prisma.workspace.create({
     data: {
@@ -86,6 +71,11 @@ export async function createWorkspace(nameInput: string, timezoneInput: string, 
 
 export async function switchWorkspace(workspaceId: string) {
   const user = await requireUser();
+  if (workspaceId === ALL_BRANDS) {
+    await setWorkspaceCookie(ALL_BRANDS);
+    revalidatePath("/dashboard");
+    return { ok: true as const };
+  }
   const member = await prisma.workspaceMember.findUnique({
     where: { workspaceId_userId: { workspaceId, userId: user.id } },
   });

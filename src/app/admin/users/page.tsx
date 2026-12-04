@@ -2,6 +2,7 @@ import { AdminUsersPanel } from "@/components/admin-users-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { prisma } from "@/lib/db";
+import { presentBilling } from "@/lib/entitlements";
 
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams;
@@ -28,8 +29,8 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
           email: user.email,
           name: user.name,
           platformRole: user.platformRole,
-          plan: user.billing?.plan ?? null,
-          billingStatus: user.billing?.status ?? null,
+          plan: user.billing ? presentBilling(user.billing.plan).plan : null,
+          billingStatus: user.billing ? presentBilling(user.billing.plan).billingStatus : null,
           brands: user._count.memberships,
           suspended: Boolean(user.suspendedAt),
         }))}

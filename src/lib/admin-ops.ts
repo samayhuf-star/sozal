@@ -8,6 +8,7 @@ import { hashValue } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { appUrl } from "@/lib/env";
+import { presentBilling } from "@/lib/entitlements";
 import { getAppName, getTrialDays, setSetting, SETTING_KEYS, INTEGRATION_KEY_LIST } from "@/lib/settings";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -30,17 +31,10 @@ function parsePlan(value: string | undefined): PlanTier | null {
   return PLANS.includes(plan as PlanTier) ? (plan as PlanTier) : null;
 }
 
-function billingForPlan(plan: PlanTier, trialDays: number) {
-  if (plan === "TRIAL") {
-    return {
-      plan,
-      status: "TRIALING" as SubscriptionStatus,
-      trialEndsAt: new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000),
-    };
-  }
+function billingForPlan(plan: PlanTier) {
   return {
-    plan,
-    status: "ACTIVE" as SubscriptionStatus,
+    plan: plan === "TRIAL" ? ("ENTERPRISE" as const) : plan,
+    status: "ACTIVE" as const satisfies SubscriptionStatus,
     trialEndsAt: null,
   };
 }
@@ -56,9 +50,9 @@ async function serializeUser(userId: string) {
     email: user.email,
     name: user.name,
     role: user.platformRole,
-    plan: user.billing?.plan ?? null,
-    billingStatus: user.billing?.status ?? null,
-    trialEndsAt: user.billing?.trialEndsAt ?? null,
+    plan: user.billing ? presentBilling(user.billing.plan).plan : null,
+    billingStatus: user.billing ? presentBilling(user.billing.plan).billingStatus : null,
+    trialEndsAt: null,
     suspended: Boolean(user.suspendedAt),
     createdAt: user.createdAt,
   };
@@ -75,7 +69,7 @@ export async function createAdminUser(input: {
   if (!EMAIL.test(email)) return { ok: false as const, error: "Enter a valid email." };
   const role = parseRole(input.role ?? "USER") ?? null;
   if (!role) return { ok: false as const, error: "Role must be USER or ADMIN." };
-  const plan = parsePlan(input.plan ?? "TRIAL") ?? null;
+  const plan = parsePlan(input.plan ?? "ENTERPRISE") ?? null;
   if (!plan) return { ok: false as const, error: "Choose a valid plan." };
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return { ok: false as const, error: "A user with that email already exists." };
@@ -83,7 +77,7 @@ export async function createAdminUser(input: {
   const user = await prisma.user.create({
     data: { email, name: input.name?.trim() || null, platformRole: role },
   });
-  const billing = billingForPlan(plan, await getTrialDays());
+  const billing = billingForPlan(plan);
   await prisma.billingAccount.create({
     data: { ownerUserId: user.id, ...billing },
   });
@@ -124,7 +118,7 @@ export async function updateAdminUser(input: {
   if (input.plan !== undefined) {
     const plan = parsePlan(input.plan);
     if (!plan) return { ok: false as const, error: "Choose a valid plan." };
-    const billing = billingForPlan(plan, await getTrialDays());
+    const billing = billingForPlan(plan);
     if (target.billing) {
       await prisma.billingAccount.update({ where: { id: target.billing.id }, data: billing });
     } else {
