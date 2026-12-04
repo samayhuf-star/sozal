@@ -82,7 +82,6 @@ function asAccount(value: unknown): RemoteAccount | null {
     displayName: textOf(record, ["display_name", "displayName", "name"]) ?? username,
     username: username.replace(/^@/, ""),
     avatarUrl: textOf(record, ["avatar_url", "profile_image_url", "profile_picture_url", "picture", "image_url", "avatar"]),
-    email: textOf(record, ["email", "user_email", "account_email"]) ?? textOf((record.metadata && typeof record.metadata === "object" ? record.metadata : {}) as Record<string, unknown>, ["email"]),
     externalId: textOf(record, ["external_id", "externalId"]),
     status: textOf(record, ["status", "connection_status", "access_token_status"]),
   };

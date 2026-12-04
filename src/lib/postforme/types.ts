@@ -4,7 +4,6 @@ export interface RemoteAccount {
   displayName: string;
   username: string;
   avatarUrl?: string | null;
-  email?: string | null;
   externalId?: string | null;
   status?: string | null;
 }

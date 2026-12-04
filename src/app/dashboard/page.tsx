@@ -34,7 +34,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           platform: platformById(account.platform)?.label ?? account.platform,
           account: account.displayName || handle,
           handle: account.displayName && handle ? handle : "",
-          email: account.linkedEmail ?? (account.username.includes("@") && account.username.includes(".") ? account.username.replace(/^@/, "") : ""),
         };
       });
       const title = (post.title || post.caption || "Untitled").replace(/\s+/g, " ").slice(0, 88);
