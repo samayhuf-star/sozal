@@ -1,3 +1,4 @@
+import { PickBrand } from "@/components/pick-brand";
 import { Composer } from "@/components/composer";
 import { requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -5,8 +6,9 @@ import { dayKey, timeInZone } from "@/lib/time";
 
 export default async function ComposePage({ params }: { params?: Promise<{ postId: string }> }) {
   const user = await requireUser();
-  const { current } = await resolveWorkspace(user.id);
+  const { current, all } = await resolveWorkspace(user.id);
   if (!current) return null;
+  if (all) return <PickBrand what="Composing a post" />;
   const postId = params ? (await params).postId : undefined;
   const [accounts, existing] = await Promise.all([
     prisma.socialAccount.findMany({

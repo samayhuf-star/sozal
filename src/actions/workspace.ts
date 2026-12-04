@@ -3,7 +3,7 @@
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 
-import { hasRole, requireUser, setWorkspaceCookie } from "@/lib/auth";
+import { ALL_BRANDS, hasRole, requireUser, setWorkspaceCookie } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { INTERNAL_BILLING } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
@@ -71,6 +71,11 @@ export async function createWorkspace(nameInput: string, timezoneInput: string, 
 
 export async function switchWorkspace(workspaceId: string) {
   const user = await requireUser();
+  if (workspaceId === ALL_BRANDS) {
+    await setWorkspaceCookie(ALL_BRANDS);
+    revalidatePath("/dashboard");
+    return { ok: true as const };
+  }
   const member = await prisma.workspaceMember.findUnique({
     where: { workspaceId_userId: { workspaceId, userId: user.id } },
   });

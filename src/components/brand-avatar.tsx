@@ -1,5 +1,5 @@
-export function BrandAvatar({ name, logoUrl, size = "sm" }: { name: string; logoUrl?: string | null; size?: "sm" | "md" }) {
-  const dim = size === "md" ? "size-10 text-sm" : "size-7 text-xs";
+export function BrandAvatar({ name, logoUrl, size = "sm" }: { name: string; logoUrl?: string | null; size?: "xs" | "sm" | "md" }) {
+  const dim = size === "md" ? "size-10 text-sm" : size === "xs" ? "size-5 text-[10px]" : "size-7 text-xs";
   const initial = (name.trim()[0] || "B").toUpperCase();
   if (logoUrl) {
     return (

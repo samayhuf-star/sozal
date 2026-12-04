@@ -7,7 +7,7 @@ import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string; network?: string; reason?: string; pick?: string; ids?: string }> }) {
   const user = await requireUser();
-  const { current, memberships } = await resolveWorkspace(user.id);
+  const { current, memberships, all, scope } = await resolveWorkspace(user.id);
   if (!current) return null;
   const params = await searchParams;
   if (postForMeMode() === "live") {
@@ -18,7 +18,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   }
   const accounts = await prisma.socialAccount.findMany({
     where: {
-      workspaceId: current.workspaceId,
+      workspaceId: { in: scope.map((member) => member.workspaceId) },
       // Hide pages the admin chose not to keep; keep every other row, including null details.
       OR: [{ health: { not: "DISCONNECTED" } }, { healthDetail: null }, { healthDetail: { not: REMOVED_BY_YOU } }],
     },
@@ -42,7 +42,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   return (
     <AccountManager
       demo={postForMeMode() === "mock"}
-      canManage={hasRole(current.role, "ADMIN")}
+      canManage={!all && hasRole(current.role, "ADMIN")}
       failed={params.connected === "failed"}
       failedNetwork={params.network}
       failedReason={params.reason}

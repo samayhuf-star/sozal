@@ -20,12 +20,13 @@ const num = (value: number | null | undefined) => (value == null ? "–" : value
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<Search> }) {
   const user = await requireUser();
-  const { memberships } = await resolveWorkspace(user.id);
+  const { memberships, all, scope } = await resolveWorkspace(user.id);
   const params = await searchParams;
   const brands = new Map(memberships.map((member) => [member.workspaceId, member.workspace]));
   const roles = new Map(memberships.map((member) => [member.workspaceId, member.role]));
 
-  const brandIds = params.brand && brands.has(params.brand) ? [params.brand] : Array.from(brands.keys());
+  const scopeIds = scope.map((member) => member.workspaceId);
+  const brandIds = all && params.brand && scopeIds.includes(params.brand) ? [params.brand] : scopeIds;
   const status = STATUSES.find((value) => value === params.status);
   const network = PLATFORMS.find((platform) => platform.id === params.network)?.id;
   const page = Math.max(1, Number(params.page) || 1);
@@ -80,7 +81,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <div>
           <h1 className="text-[28px] font-normal tracking-[-0.02em]">Post history</h1>
           <p className="text-sm text-muted-foreground">
-            Every post across {brands.size} brand{brands.size === 1 ? "" : "s"}: where it went, whether each network accepted it, and its numbers.
+            Every post across {scopeIds.length} brand{scopeIds.length === 1 ? "" : "s"}: where it went, whether each network accepted it, and its numbers.
           </p>
         </div>
         <SyncButton />
@@ -126,13 +127,15 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       </section>
 
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted-foreground">Brand</span>
-          <FilterLink href={query({ brand: undefined, page: undefined })} active={!params.brand}>All</FilterLink>
-          {Array.from(brands.values()).map((brand) => (
-            <FilterLink key={brand.id} href={query({ brand: brand.id, page: undefined })} active={params.brand === brand.id}>{brand.name}</FilterLink>
-          ))}
-        </div>
+        {all ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Brand</span>
+            <FilterLink href={query({ brand: undefined, page: undefined })} active={!params.brand}>All</FilterLink>
+            {scope.map((member) => (
+              <FilterLink key={member.workspaceId} href={query({ brand: member.workspaceId, page: undefined })} active={params.brand === member.workspaceId}>{member.workspace.name}</FilterLink>
+            ))}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">Status</span>
           <FilterLink href={query({ status: undefined, page: undefined })} active={!status}>Sent or attempted</FilterLink>

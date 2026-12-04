@@ -6,12 +6,12 @@ import { dayKey, formatInZone } from "@/lib/time";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ network?: string }> }) {
   const user = await requireUser();
-  const { current } = await resolveWorkspace(user.id);
+  const { current, all, scope } = await resolveWorkspace(user.id);
   if (!current) return null;
-  const workspace = current.workspace;
   const params = await searchParams;
+  const zones = new Map(scope.map((member) => [member.workspaceId, member.workspace]));
   const posts = await prisma.post.findMany({
-    where: { workspaceId: workspace.id, status: { not: "PUBLISHING" } },
+    where: { workspaceId: { in: scope.map((member) => member.workspaceId) }, status: { not: "PUBLISHING" } },
     orderBy: { updatedAt: "desc" },
     take: 250,
     include: {
@@ -20,10 +20,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     },
   });
 
-  const today = dayKey(new Date(), workspace.timezone);
   const cards: FeedCard[] = posts
     .filter((post) => post.status !== "DRAFT" || post.scheduledAt)
     .map((post) => {
+      const workspace = zones.get(post.workspaceId) ?? current.workspace;
+      const today = dayKey(new Date(), workspace.timezone);
       const when = post.publishedAt ?? post.scheduledAt ?? post.updatedAt;
       const day = dayKey(when, workspace.timezone);
       const network = platformById(post.targets[0]?.socialAccount.platform ?? "")?.label ?? "Sozal";
@@ -50,6 +51,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               ? "Waiting for approval"
               : `Scheduled for ${formatInZone(post.scheduledAt ?? when, workspace.timezone)}`,
         network,
+        brand: all ? workspace.name : undefined,
         destinations,
         time: relative(when),
         day: day === today ? "Today" : formatInZone(when, workspace.timezone, { hour: undefined, minute: undefined, month: "short", day: "numeric" }),
@@ -65,7 +67,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   cards.sort((a, b) => Number(a.kind === "published") - Number(b.kind === "published"));
 
-  return <ActivityFeed cards={cards} canEdit={hasRole(current.role, "EDITOR")} network={params.network} />;
+  return <ActivityFeed cards={cards} canEdit={scope.some((member) => hasRole(member.role, "EDITOR"))} network={params.network} />;
 }
 
 function relative(date: Date) {

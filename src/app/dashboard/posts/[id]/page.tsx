@@ -13,11 +13,11 @@ import { notFound } from "next/navigation";
 
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
-  const { current } = await resolveWorkspace(user.id);
+  const { current, memberships } = await resolveWorkspace(user.id);
   if (!current) return null;
   const { id } = await params;
   const post = await prisma.post.findFirst({
-    where: { id, workspaceId: current.workspaceId },
+    where: { id, workspaceId: { in: memberships.map((member) => member.workspaceId) } },
     include: {
       targets: { include: { socialAccount: true } },
       media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
@@ -25,7 +25,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   });
   if (!post) notFound();
   const editable = post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED";
-  const canEdit = hasRole(current.role, "EDITOR");
+  const canEdit = hasRole(memberships.find((member) => member.workspaceId === post.workspaceId)?.role ?? "VIEWER", "EDITOR");
 
   return (
     <div className="space-y-6">

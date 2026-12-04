@@ -13,6 +13,7 @@ export interface FeedCard {
   title: string;
   subline: string;
   network: string;
+  brand?: string;
   destinations: { platform: string; account: string; handle: string }[];
   time: string;
   day: string;
@@ -226,6 +227,7 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
                                 </span>
                               ))
                             )}
+                            {card.brand ? <span className="rounded-full border border-border px-2.5 py-1 text-[13px] whitespace-nowrap">{card.brand}</span> : null}
                             <span className="whitespace-nowrap">{card.time}</span>
                           </div>
                           {canEdit && card.kind !== "published" ? (
