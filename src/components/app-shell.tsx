@@ -1,5 +1,6 @@
 "use client";
 
+import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -23,6 +24,7 @@ const publish = [
   { href: "/dashboard/upcoming", label: "Next 30 days", icon: CalendarDays },
   { href: "/dashboard/autopilot", label: "Content Autopilot", icon: Sparkles },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
+  { href: "/dashboard/stats", label: "Stats", icon: TrendingUp },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/dashboard/team", label: "Team", icon: Users },
   { href: "/dashboard/billing", label: "Billing", icon: CreditCard },

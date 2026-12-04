@@ -1,6 +1,7 @@
 import { runAutopilotBatch } from "@/lib/autopilot/engine";
 import { AUTOPILOT_QUEUE, PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
 import { publishPost, sweepDuePosts } from "@/lib/publishing";
+import { startStatsSchedule } from "@/lib/jobs/stats";
 
 const globalForWorker = globalThis as unknown as { postlyWorker?: boolean };
 
@@ -23,6 +24,7 @@ export async function startWorker() {
       }
     });
     console.info("[sozal] pg-boss worker started");
+    await startStatsSchedule(boss).catch((error) => console.error("[sozal] weekly stats schedule", error));
   } catch (error) {
     console.error("[sozal] pg-boss failed to start. Due posts will still be swept.", error);
   }

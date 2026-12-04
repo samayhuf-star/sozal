@@ -223,6 +223,7 @@ model SocialAccount {
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
   targets            PostTarget[]
+  statSnapshots      AccountStatSnapshot[]
 
   @@index([workspaceId])
   @@index([postformeAccountId])
@@ -297,6 +298,33 @@ model PostTarget {
 
   @@unique([postId, socialAccountId])
   @@index([socialAccountId])
+}
+
+/// One reading of a connected account's numbers, taken weekly (and on "Refresh now").
+/// Post numbers are lifetime values per post as the network reported them through
+/// Post for Me; growth over a week is the difference between two readings.
+model AccountStatSnapshot {
+  id              String        @id @default(cuid())
+  workspaceId     String
+  socialAccountId String
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  capturedAt      DateTime      @default(now())
+  /// ok, partial (some numbers missing), no_data, or error.
+  status          String
+  note            String?
+  followers       Int?
+  /// Where the follower count came from, e.g. youtube_api or bluesky_api.
+  followersSource String?
+  postsRead       Int           @default(0)
+  views           Int?
+  likes           Int?
+  comments        Int?
+  shares          Int?
+  /// Per-post lifetime numbers: [{ id, url, postedAt, caption, views, likes, comments, shares }].
+  posts           Json?
+
+  @@index([socialAccountId, capturedAt])
+  @@index([workspaceId, capturedAt])
 }
 
 model PostMedia {
