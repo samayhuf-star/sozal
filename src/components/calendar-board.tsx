@@ -67,6 +67,8 @@ export function CalendarBoard({ view, days }: { view: "month" | "week" | "list";
   const router = useRouter();
   const [dragEnabled, setDragEnabled] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // Enable drag only after hydration (dnd-kit ids differ between server and client).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setDragEnabled(true), []);
   const [, startTransition] = useTransition();
   const posts = days.flatMap((day) => day.posts.map((post) => ({ ...post, day: day.key })));
