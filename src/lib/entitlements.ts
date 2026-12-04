@@ -3,6 +3,7 @@ import "server-only";
 import type { BillingAccount, PlanTier } from "@prisma/client";
 
 import { isAdminEmail } from "@/lib/env";
+import { isInternalOwnerEmail } from "@/lib/internal-owners";
 import { HARD_ACCOUNT_CAP, PLANS, UNLIMITED, isUnlimited, type PlanId } from "@/lib/pricing";
 
 /** Trial and other unpaid preview accounts get one extra brand above Individual (plan doc is 1). */
@@ -27,16 +28,25 @@ function planKey(plan: PlanTier): PlanId {
   return "individual";
 }
 
+type BillingLike = Pick<BillingAccount, "plan" | "status" | "trialEndsAt"> & { internal?: boolean | null };
+
+/**
+ * Internal accounts are the platform owner's own brands: marked internal by an admin,
+ * owned by an ADMIN_EMAILS address, or owned by one of the internal provisioning owners.
+ * They are never capped or blocked by a trial. Customer accounts are unaffected.
+ */
+export function isInternalBilling(billing: BillingLike, ownerEmail?: string | null) {
+  if (billing.internal) return true;
+  return Boolean(ownerEmail && (isAdminEmail(ownerEmail) || isInternalOwnerEmail(ownerEmail)));
+}
+
 function isPreviewBilling(billing: Pick<BillingAccount, "plan" | "status" | "trialEndsAt">) {
   const open = !billing.trialEndsAt || billing.trialEndsAt > new Date();
   return open && (billing.plan === "TRIAL" || billing.status === "TRIALING");
 }
 
-export function brandLimitFor(
-  billing: Pick<BillingAccount, "plan" | "status" | "trialEndsAt">,
-  ownerEmail?: string | null,
-) {
-  if (ownerEmail && isAdminEmail(ownerEmail)) return UNLIMITED;
+export function brandLimitFor(billing: BillingLike, ownerEmail?: string | null) {
+  if (isInternalBilling(billing, ownerEmail)) return UNLIMITED;
   const key = planKey(billing.plan);
   const paidLimit = PLANS[key].workspaces;
   if (isPreviewBilling(billing) && (billing.plan === "TRIAL" || billing.plan === "INDIVIDUAL")) {
@@ -45,11 +55,8 @@ export function brandLimitFor(
   return paidLimit;
 }
 
-export function entitlementsFor(
-  billing: Pick<BillingAccount, "plan" | "status" | "trialEndsAt">,
-  ownerEmail?: string | null,
-): Entitlements {
-  if (ownerEmail && isAdminEmail(ownerEmail)) {
+export function entitlementsFor(billing: BillingLike, ownerEmail?: string | null): Entitlements {
+  if (isInternalBilling(billing, ownerEmail)) {
     return {
       active: true,
       trial: false,

@@ -13,6 +13,7 @@ type UserRow = {
   platformRole: "USER" | "ADMIN";
   plan: string | null;
   billingStatus: string | null;
+  internal?: boolean;
   brands: number;
   suspended: boolean;
 };
@@ -59,8 +60,8 @@ export function AdminUsersPanel({ users }: { users: UserRow[] }) {
               <span>
                 <span className="font-medium">{user.name ?? user.email}</span>
                 <span className="mt-1 block text-muted-foreground">
-                  {user.email} · {user.platformRole.toLowerCase()} · {(user.plan ?? "no plan").toLowerCase()}
-                  {user.billingStatus ? ` · ${user.billingStatus.toLowerCase()}` : ""} · {user.brands} brands
+                  {user.email} · {user.platformRole.toLowerCase()} · {user.internal ? "internal (no limits)" : (user.plan ?? "no plan").toLowerCase()}
+                  {!user.internal && user.billingStatus ? ` · ${user.billingStatus.toLowerCase()}` : ""} · {user.brands} brands
                   {user.suspended ? " · suspended" : ""}
                 </span>
               </span>

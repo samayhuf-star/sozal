@@ -2,6 +2,7 @@ import { AdminUsersPanel } from "@/components/admin-users-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { prisma } from "@/lib/db";
+import { isInternalBilling } from "@/lib/entitlements";
 
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams;
@@ -30,6 +31,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
           platformRole: user.platformRole,
           plan: user.billing?.plan ?? null,
           billingStatus: user.billing?.status ?? null,
+          internal: isInternalBilling(user.billing ?? { plan: "TRIAL", status: "TRIALING", trialEndsAt: null }, user.email),
           brands: user._count.memberships,
           suspended: Boolean(user.suspendedAt),
         }))}
