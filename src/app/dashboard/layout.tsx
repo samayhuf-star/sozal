@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 
 import { AppShell } from "@/components/app-shell";
 import { CreateWorkspace } from "@/components/create-workspace";
+import { dashboardAlerts, type DashboardAlert } from "@/lib/alerts";
 import { requireUser, resolveWorkspace, userIsAdmin } from "@/lib/auth";
 import { brandLimitMessage } from "@/lib/entitlements";
+import { latestNotifications, toNotificationView, unreadCount, type NotificationView } from "@/lib/notifications";
 import { postForMeMode } from "@/lib/postforme";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +17,38 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const { memberships, current, all } = await resolveWorkspace(user.id);
+  const { memberships, current, all, scope } = await resolveWorkspace(user.id);
   if (!current) return <CreateWorkspace />;
 
   const canCreateBrand = true;
   const limitMessage = brandLimitMessage();
+  const isAdmin = userIsAdmin(user);
+  const demo = postForMeMode() === "mock";
+
+  // The bell and banners must never take the whole dashboard down.
+  let notifications: NotificationView[] = [];
+  let unread = 0;
+  let alerts: DashboardAlert[] = [];
+  const [notes, count, computed] = await Promise.allSettled([
+    latestNotifications(user.id, { take: 20 }),
+    unreadCount(user.id),
+    dashboardAlerts({
+      workspaceIds: scope.map((member) => member.workspaceId),
+      brandNames: new Map(memberships.map((member) => [member.workspaceId, member.workspace.name])),
+      showBrand: all,
+      isAdmin,
+      demo,
+    }),
+  ]);
+  if (notes.status === "fulfilled") notifications = notes.value.map(toNotificationView);
+  else console.error("[sozal] notifications for header", notes.reason);
+  if (count.status === "fulfilled") unread = count.value;
+  if (computed.status === "fulfilled") alerts = computed.value;
+  else console.error("[sozal] dashboard alerts", computed.reason);
 
   return (
     <AppShell
-      user={{ email: user.email, name: user.name, isAdmin: userIsAdmin(user) }}
+      user={{ email: user.email, name: user.name, isAdmin }}
       memberships={memberships.map((member) => ({
         id: member.workspaceId,
         name: member.workspace.name,
@@ -37,9 +62,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
         logoUrl: current.workspace.logoUrl,
       }}
       all={all}
-      demo={postForMeMode() === "mock"}
+      demo={demo}
       canCreateBrand={canCreateBrand}
       brandLimitMessage={limitMessage}
+      notifications={notifications}
+      unread={unread}
+      alerts={alerts}
     >
       {children}
     </AppShell>
