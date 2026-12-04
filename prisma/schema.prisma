@@ -89,14 +89,15 @@ model User {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  sessions    Session[]
-  memberships WorkspaceMember[]
-  billing     BillingAccount?
-  invitesSent WorkspaceInvite[] @relation("InviteSender")
-  auditLogs   AuditLog[]
-  posts       Post[]
-  media       MediaAsset[]
-  apiKeys     ApiKey[]
+  sessions      Session[]
+  memberships   WorkspaceMember[]
+  billing       BillingAccount?
+  invitesSent   WorkspaceInvite[] @relation("InviteSender")
+  auditLogs     AuditLog[]
+  posts         Post[]
+  media         MediaAsset[]
+  apiKeys       ApiKey[]
+  notifications Notification[]
 }
 
 model OtpChallenge {
@@ -173,6 +174,8 @@ model Workspace {
   webhooks         CustomerWebhook[]
   credits          CreditLedger[]
   autopilotBatches AutopilotBatch[]
+  notifications    Notification[]
+  jobRuns          JobRun[]
 
   @@index([billingAccountId])
 }
@@ -208,20 +211,24 @@ model WorkspaceInvite {
 }
 
 model SocialAccount {
-  id                 String         @id @default(cuid())
+  id                 String                @id @default(cuid())
   workspaceId        String
-  workspace          Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace          Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   platform           SocialPlatform
   postformeAccountId String?
   displayName        String
   username           String
   avatarUrl          String?
-  health             AccountHealth  @default(HEALTHY)
+  health             AccountHealth         @default(HEALTHY)
   healthDetail       String?
-  connectedAt        DateTime       @default(now())
+  connectedAt        DateTime              @default(now())
   disconnectedAt     DateTime?
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  /// When the network token expires, if Post for Me reports it.
+  tokenExpiresAt     DateTime?
+  /// Last live connection check against Post for Me.
+  healthCheckedAt    DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
   targets            PostTarget[]
   statSnapshots      AccountStatSnapshot[]
 
@@ -480,5 +487,70 @@ model AutopilotBatch {
   updatedAt   DateTime        @updatedAt
   posts       Post[]
 
+  @@index([workspaceId, createdAt])
+}
+
+enum NotificationSeverity {
+  info
+  success
+  warning
+  error
+}
+
+/// In-app notification for one user (bell icon + /dashboard/notifications).
+/// kind: POST_PUBLISHED, POST_FAILED, TOKEN_EXPIRED, ACCOUNT_DISCONNECTED, SYNC_DONE, SYNC_FAILED, JOB_FAILED, QUOTA, INFO.
+model Notification {
+  id          String               @id @default(cuid())
+  userId      String
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String?
+  workspace   Workspace?           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  kind        String
+  severity    NotificationSeverity @default(info)
+  title       String
+  body        String?
+  actionUrl   String?
+  actionLabel String?
+  /// Same key for the same user within 24h is not repeated.
+  dedupeKey   String?
+  readAt      DateTime?
+  dismissedAt DateTime?
+  createdAt   DateTime             @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@index([userId, dedupeKey, createdAt])
+  @@index([workspaceId, createdAt])
+}
+
+enum JobRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  DEAD
+}
+
+/// One recorded execution of background work, with retry/backoff and dead-lettering.
+model JobRun {
+  id             String       @id @default(cuid())
+  name           String
+  kind           String       @default("system")
+  workspaceId    String?
+  workspace      Workspace?   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  status         JobRunStatus @default(QUEUED)
+  attempts       Int          @default(0)
+  maxAttempts    Int          @default(4)
+  nextRunAt      DateTime?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  lastError      String?
+  payload        Json?
+  result         Json?
+  deadLetteredAt DateTime?
+  dismissedAt    DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([status, nextRunAt])
+  @@index([name, createdAt])
   @@index([workspaceId, createdAt])
 }
