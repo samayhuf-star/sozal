@@ -13,6 +13,7 @@ export interface FeedCard {
   title: string;
   subline: string;
   network: string;
+  destinations: { platform: string; account: string; handle: string }[];
   time: string;
   day: string;
   kind: "pending" | "published" | "failed";
@@ -215,7 +216,16 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
                           <p className="mt-0.5 text-sm text-muted-foreground">{card.subline}</p>
                           <PostMediaPreview media={card.media} />
                           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                            <span className="rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}</span>
+                            {card.destinations.length === 0 ? (
+                              <span className="rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}</span>
+                            ) : (
+                              card.destinations.map((dest, index) => (
+                                <span key={index} className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">
+                                  <span className="font-medium text-foreground">{dest.platform}</span>
+                                  <span>→ {dest.account}{dest.handle ? ` (${dest.handle})` : ""}</span>
+                                </span>
+                              ))
+                            )}
                             <span className="whitespace-nowrap">{card.time}</span>
                           </div>
                           {canEdit && card.kind !== "published" ? (
