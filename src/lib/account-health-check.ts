@@ -12,6 +12,8 @@ import { DIVI_MOOD_WORKSPACE_ID } from "@/lib/sync-accounts";
 /** A live check is reused for this long (Stats page loads, alerts). */
 export const HEALTH_CACHE_MS = 10 * 60_000;
 const EXPIRING_SOON_MS = 7 * 24 * 60 * 60_000;
+/** Networks whose access tokens last 1-2 hours and are renewed by Post for Me on use, so an old expiry date is normal. */
+const SHORT_LIVED_TOKENS = new Set(["X", "YOUTUBE"]);
 
 function parseDate(value: string | null | undefined) {
   if (!value) return null;
@@ -64,7 +66,7 @@ export async function checkAccountHealth(options?: { workspaceIds?: string[]; fo
     if (remote) {
       health = healthFromRemoteStatus(remote.status);
       tokenExpiresAt = parseDate(remote.tokenExpiresAt) ?? tokenExpiresAt;
-      if (health === "HEALTHY" && tokenExpiresAt && tokenExpiresAt.getTime() - now.getTime() < EXPIRING_SOON_MS) {
+      if (health === "HEALTHY" && tokenExpiresAt && !SHORT_LIVED_TOKENS.has(String(local.platform)) && tokenExpiresAt.getTime() - now.getTime() < EXPIRING_SOON_MS) {
         health = tokenExpiresAt.getTime() < now.getTime() ? "RECONNECT" : "EXPIRING";
       }
       const status = remote.status ? remote.status.toLowerCase() : "connected";
