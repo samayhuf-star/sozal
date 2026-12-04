@@ -50,7 +50,7 @@ export function AdminSettingsForm({
       <div className="space-y-2">
         <Label htmlFor="trialDays">Trial length (days)</Label>
         <Input id="trialDays" name="trialDays" type="number" min={0} max={90} defaultValue={trialDays} />
-        <p className="text-xs text-muted-foreground">Default is {defaultTrialDays} days for new accounts.</p>
+        <p className="text-xs text-muted-foreground">Not used. Access does not expire. The saved default was {defaultTrialDays} days.</p>
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="signupsEnabled" value="true" defaultChecked={signups} className="size-4 rounded border-input" />

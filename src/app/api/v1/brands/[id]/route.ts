@@ -1,5 +1,6 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
+import { presentBilling } from "@/lib/entitlements";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +26,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       name: brand.name,
       slug: brand.slug,
       timezone: brand.timezone,
-      plan: brand.billingAccount.plan,
-      status: brand.billingAccount.status,
+      plan: presentBilling(brand.billingAccount.plan).plan,
+      status: presentBilling(brand.billingAccount.plan).status,
+      trialEndsAt: null,
       owner: brand.billingAccount.owner.email,
       members: brand.members.map((m) => ({ email: m.user.email, name: m.user.name, role: m.role })),
       accounts: brand.accounts,

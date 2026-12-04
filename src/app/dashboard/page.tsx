@@ -13,8 +13,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const posts = await prisma.post.findMany({
     where: { workspaceId: { in: scope.map((member) => member.workspaceId) }, status: { not: "PUBLISHING" } },
     orderBy: { updatedAt: "desc" },
-    take: 40,
-    include: { targets: { include: { socialAccount: true } } },
+    take: 250,
+    include: {
+      targets: { include: { socialAccount: true } },
+      media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+    },
   });
 
   const cards: FeedCard[] = posts
@@ -25,6 +28,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       const when = post.publishedAt ?? post.scheduledAt ?? post.updatedAt;
       const day = dayKey(when, workspace.timezone);
       const network = platformById(post.targets[0]?.socialAccount.platform ?? "")?.label ?? "Sozal";
+      const destinations = post.targets.map((target) => {
+        const account = target.socialAccount;
+        const handle = account.username ? (account.username.startsWith("@") ? account.username : `@${account.username}`) : "";
+        return {
+          platform: platformById(account.platform)?.label ?? account.platform,
+          account: account.displayName || handle,
+          handle: account.displayName && handle ? handle : "",
+        };
+      });
       const title = (post.title || post.caption || "Untitled").replace(/\s+/g, " ").slice(0, 88);
       const failed = post.status === "FAILED" || post.status === "PARTIAL";
       const published = post.status === "PUBLISHED";
@@ -40,9 +52,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               : `Scheduled for ${formatInZone(post.scheduledAt ?? when, workspace.timezone)}`,
         network,
         brand: all ? workspace.name : undefined,
+        destinations,
         time: relative(when),
         day: day === today ? "Today" : formatInZone(when, workspace.timezone, { hour: undefined, minute: undefined, month: "short", day: "numeric" }),
         kind: failed ? "failed" : published ? "published" : "pending",
+        media: post.media.map((item) => ({
+          id: item.mediaAsset.id,
+          url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
+          kind: item.mediaAsset.kind,
+          contentType: item.mediaAsset.contentType,
+        })),
       };
     });
 

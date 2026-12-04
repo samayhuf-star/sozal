@@ -6,6 +6,7 @@ import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSe
 import { useEffect, useState, useTransition } from "react";
 
 import { reschedulePost } from "@/actions/posts";
+import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
 import { StatusPill } from "@/components/status-pill";
 
 export interface CalendarChip {
@@ -15,6 +16,7 @@ export interface CalendarChip {
   status: string;
   draggable: boolean;
   account: string;
+  media?: PostMediaItem[];
 }
 
 export interface CalendarDay {
@@ -58,9 +60,12 @@ export function CalendarBoard({ view, days }: { view: "month" | "week" | "list";
         {posts.length === 0 ? <p className="p-8 text-sm text-muted-foreground">Nothing in this range.</p> : null}
         {posts.map((post) => (
           <Link key={post.id} href={`/dashboard/posts/${post.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
-            <span className="min-w-0">
-              <span className="text-muted-foreground">{post.day} · {post.time}</span>
-              <span className="mt-1 block truncate font-medium">{post.title}</span>
+            <span className="flex min-w-0 items-center gap-3">
+              <PostMediaPreview media={post.media ?? []} compact />
+              <span className="min-w-0">
+                <span className="text-muted-foreground">{post.day} · {post.time}</span>
+                <span className="mt-1 block truncate font-medium">{post.title}</span>
+              </span>
             </span>
             <StatusPill status={post.status} className="shrink-0" />
           </Link>
@@ -142,8 +147,13 @@ function DraggableChip({ post }: { post: CalendarChip }) {
       {...listeners}
       {...attributes}
     >
-      <span className="text-muted-foreground">{post.time}</span>
-      <span className="mt-0.5 block truncate font-medium">{post.title}</span>
+      <span className="flex items-start gap-1">
+        <ChipThumb post={post} />
+        <span className="min-w-0 flex-1">
+          <span className="text-muted-foreground">{post.time}</span>
+          <span className="mt-0.5 block truncate font-medium">{post.title}</span>
+        </span>
+      </span>
     </Link>
   );
 }
@@ -151,8 +161,17 @@ function DraggableChip({ post }: { post: CalendarChip }) {
 function ChipLink({ post }: { post: CalendarChip }) {
   return (
     <Link href={`/dashboard/posts/${post.id}`} className={`block overflow-hidden rounded-lg px-1.5 py-1 text-[10px] md:rounded-xl md:px-2 md:text-xs ${chipTone(post.status)}`}>
-      <span className="text-muted-foreground">{post.time}</span>
-      <span className="mt-0.5 block truncate font-medium">{post.title}</span>
+      <span className="flex items-start gap-1">
+        <ChipThumb post={post} />
+        <span className="min-w-0 flex-1">
+          <span className="text-muted-foreground">{post.time}</span>
+          <span className="mt-0.5 block truncate font-medium">{post.title}</span>
+        </span>
+      </span>
     </Link>
   );
+}
+
+function ChipThumb({ post }: { post: CalendarChip }) {
+  return <PostMediaPreview media={post.media ?? []} compact className="size-7 md:size-8" />;
 }

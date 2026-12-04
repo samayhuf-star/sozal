@@ -4,7 +4,6 @@ import { randomBytes } from "crypto";
 
 import { prisma } from "@/lib/db";
 import { adminEmails } from "@/lib/env";
-import { brandLimitFor } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
 import { findSharedAppBrand, shouldAliasToSharedAppBrand } from "@/lib/shared-app-brand";
 
@@ -187,17 +186,7 @@ export async function provisionBrand(input: {
   const existing = await findExistingBrand(name, members);
   if (existing) return finishExisting(existing, members, logo.logoUrl);
 
-  // Pick the first internal owner with free capacity.
-  let chosen: Awaited<ReturnType<typeof ensureEnterpriseOwner>> | null = null;
-  for (const email of poolEmails) {
-    const o = await ensureEnterpriseOwner(email);
-    const count = await prisma.workspace.count({ where: { billingAccountId: o.billing.id } });
-    if (count < brandLimitFor(o.billing, o.user.email)) {
-      chosen = o;
-      break;
-    }
-  }
-  if (!chosen) return { status: 409, error: "No internal owner has free brand capacity" };
+  const chosen = await ensureEnterpriseOwner(poolEmails[0]);
 
   const workspace = await prisma.workspace.create({
     data: {

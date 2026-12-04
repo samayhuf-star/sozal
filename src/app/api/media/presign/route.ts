@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 
 import { getCurrentUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { entitlementsFor } from "@/lib/entitlements";
 import { createUploadTarget } from "@/lib/storage";
 
 const IMAGE = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -23,19 +22,6 @@ export async function POST(request: Request) {
   if (size <= 0) return NextResponse.json({ error: "That file is empty." }, { status: 400 });
   if (kind === "IMAGE" && size > 8 * 1024 * 1024) return NextResponse.json({ error: "Images must be 8 MB or smaller." }, { status: 400 });
   if (kind === "VIDEO" && size > 100 * 1024 * 1024) return NextResponse.json({ error: "Videos must be 100 MB or smaller." }, { status: 400 });
-
-  if (kind === "VIDEO") {
-    const entitlements = entitlementsFor(
-      current.workspace.billingAccount,
-      current.workspace.billingAccount.owner?.email,
-    );
-    if (!entitlements.unlimited && Number.isFinite(entitlements.videoStorageBytes)) {
-      const nextBytes = current.workspace.videoBytes + BigInt(size);
-      if (nextBytes > BigInt(entitlements.videoStorageBytes)) {
-        return NextResponse.json({ error: "This brand is at its video storage cap." }, { status: 400 });
-      }
-    }
-  }
 
   const asset = await prisma.mediaAsset.create({
     data: {

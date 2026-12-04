@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { PostMediaPreview } from "@/components/post-media-preview";
 import { StatusPill } from "@/components/status-pill";
 import { requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -23,7 +24,10 @@ export default async function UpcomingPage() {
       scheduledAt: { gte: now, lt: end },
       status: { in: ["SCHEDULED", "PUBLISHING", "DRAFT", "FAILED", "PARTIAL"] },
     },
-    include: { targets: { include: { socialAccount: true } } },
+    include: {
+      targets: { include: { socialAccount: true } },
+      media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+    },
     orderBy: { scheduledAt: "asc" },
   });
 
@@ -66,6 +70,7 @@ export default async function UpcomingPage() {
               <th className="px-4 py-3 font-medium">When</th>
               <th className="px-4 py-3 font-medium">Brand</th>
               <th className="px-4 py-3 font-medium">Accounts</th>
+              <th className="px-4 py-3 font-medium">Media</th>
               <th className="px-4 py-3 font-medium">Post</th>
               <th className="px-4 py-3 font-medium">Status</th>
             </tr>
@@ -73,7 +78,7 @@ export default async function UpcomingPage() {
           <tbody className="divide-y divide-border">
             {posts.length === 0 ? (
               <tr>
-                <td colSpan={5} className="p-8 text-muted-foreground">Nothing scheduled in the next {DAYS} days for any brand.</td>
+                <td colSpan={6} className="p-8 text-muted-foreground">Nothing scheduled in the next {DAYS} days for any brand.</td>
               </tr>
             ) : null}
             {posts.map((post) => {
@@ -84,6 +89,17 @@ export default async function UpcomingPage() {
                   <td className="whitespace-nowrap px-4 py-2">{post.scheduledAt ? formatInZone(post.scheduledAt, zone, { weekday: "short" }) : "—"}</td>
                   <td className="whitespace-nowrap px-4 py-2">{brand?.name}</td>
                   <td className="px-4 py-2 text-muted-foreground">{post.targets.map((t) => `${t.socialAccount.platform} @${t.socialAccount.username}`).join(", ") || "—"}</td>
+                  <td className="px-4 py-2">
+                    <PostMediaPreview
+                      compact
+                      media={post.media.map((item) => ({
+                        id: item.mediaAsset.id,
+                        url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
+                        kind: item.mediaAsset.kind,
+                        contentType: item.mediaAsset.contentType,
+                      }))}
+                    />
+                  </td>
                   <td className="max-w-md truncate px-4 py-2">
                     <Link className="font-medium hover:underline" href={`/dashboard/posts/${post.id}`}>{post.caption.slice(0, 80) || "Untitled"}</Link>
                   </td>

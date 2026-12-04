@@ -35,7 +35,7 @@ export function CreateWorkspace() {
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6">
       <h1 className="text-3xl font-normal tracking-[-0.03em]">Name the brand</h1>
-      <p className="mt-2 text-sm text-muted-foreground">A workspace is one brand. Your first one starts a 7-day trial.</p>
+      <p className="mt-2 text-sm text-muted-foreground">A workspace is one brand. Accounts, the queue, and the calendar stay inside it.</p>
       <form action={onSubmit} className="mt-8 space-y-4">
         <div className="space-y-2">
           <Label htmlFor="name">Brand name</Label>

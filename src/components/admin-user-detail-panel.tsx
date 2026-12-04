@@ -90,7 +90,7 @@ export function AdminUserDetailPanel({ user, brands }: { user: AdminUserDetail; 
             </select>
           </label>
           <label className="space-y-1 text-sm">Trial ends<Input name="trialEndsAt" type="date" defaultValue={user.trialEndsAt?.slice(0, 10) ?? ""} /></label>
-          <p className="text-xs text-muted-foreground sm:col-span-2">Changing the plan resets status and trial date to that plan&apos;s defaults first; the status and trial fields here are then applied on top. Changing the email signs the user out.</p>
+          <p className="text-xs text-muted-foreground sm:col-span-2">Plan changes keep the account active with no end date. A trial date does not limit posting or connecting accounts. Changing the email signs the user out.</p>
           <Button type="submit" className="sm:col-span-2 sm:w-fit">Save user</Button>
         </form>
       </section>
