@@ -28,6 +28,9 @@ type GeminiPart = { text?: string; inlineData?: { mimeType: string; data: string
 
 function geminiHttpError(status: number, body: string) {
   const text = redact(body);
+  if (/free tier is not available|set up billing|billing/i.test(text)) {
+    return "Gemini key rejected by Google because this project has no billing set up. The Gemini API free tier is not available for this project.";
+  }
   if (status === 403 || /PERMISSION_DENIED|ACCESS_DENIED/i.test(text)) {
     return "Gemini key rejected by Google. Use a key from a Google Cloud project with the Generative Language API enabled.";
   }
