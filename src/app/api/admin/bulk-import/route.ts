@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { audit } from "@/lib/audit";
 import { getCurrentUser, userIsAdmin } from "@/lib/auth";
 import { runBulkImport } from "@/lib/bulk-import";
+import { withApi } from "@/lib/api-error";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export const maxDuration = 300;
 
 const ZIP_MAX = 60 * 1024 * 1024;
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user || !userIsAdmin(user)) return NextResponse.json({ error: "Admins only." }, { status: 403 });
 
@@ -45,4 +46,4 @@ export async function POST(request: Request) {
     });
   }
   return NextResponse.json(outcome);
-}
+});

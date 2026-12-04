@@ -2,10 +2,11 @@ import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-aut
 import { adminCreateBrand } from "@/lib/admin-brand-ops";
 import { prisma } from "@/lib/db";
 import { presentBilling } from "@/lib/entitlements";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
@@ -44,14 +45,14 @@ export async function GET(request: Request) {
       createdAt: brand.createdAt,
     })),
   });
-}
+});
 
 function jsonDenied() {
   return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
 }
 
 /** Create a brand. Superadmin token only (brand tokens are tied to one existing brand). */
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request, { superadmin: true });
   if ("error" in auth) return auth.error;
   let body: Record<string, unknown>;
@@ -69,4 +70,4 @@ export async function POST(request: Request) {
   });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ brand: result.brand }, 201);
-}
+});

@@ -1,11 +1,12 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { fetchRemoteMedia, storeApiMedia } from "@/lib/api-media";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
 /** List a brand's ready media. */
-export async function GET(request: Request) {
+export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
@@ -21,14 +22,14 @@ export async function GET(request: Request) {
     select: { id: true, kind: true, filename: true, contentType: true, sizeBytes: true, publicUrl: true, createdAt: true },
   });
   return jsonOk({ media });
-}
+});
 
 /**
  * Upload a picture or video for a brand. Either multipart/form-data with fields
  * brandId + file, or JSON { brandId, sourceUrl } to have the server download a public URL.
  * Returns a media id to pass as mediaIds on POST /api/v1/posts.
  */
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const type = request.headers.get("content-type") ?? "";
@@ -62,4 +63,4 @@ export async function POST(request: Request) {
   const result = await storeApiMedia({ workspaceId: brandId, ...file });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ media: result.media }, 201);
-}
+});

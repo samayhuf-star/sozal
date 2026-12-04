@@ -1,12 +1,13 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { writePost, type PostIntent } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
 const STATUSES = ["DRAFT", "SCHEDULED", "PUBLISHING", "PUBLISHED", "FAILED", "PARTIAL"] as const;
 
-export async function GET(request: Request) {
+export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
@@ -61,9 +62,9 @@ export async function GET(request: Request) {
       })),
     })),
   });
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   let body: Record<string, unknown>;
@@ -100,4 +101,4 @@ export async function POST(request: Request) {
   });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ post: result.post }, result.post && !body.postId ? 201 : 200);
-}
+});

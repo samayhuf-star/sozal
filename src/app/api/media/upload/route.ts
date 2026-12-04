@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db";
 import { verifyUploadToken, writeLocalObject } from "@/lib/storage";
+import { withApi } from "@/lib/api-error";
 
-export async function PUT(request: Request) {
+export const PUT = withApi(async (request: Request) => {
   const token = new URL(request.url).searchParams.get("token") ?? "";
   const verified = verifyUploadToken(token);
   if (!verified) return NextResponse.json({ error: "Upload link expired." }, { status: 401 });
@@ -17,4 +18,4 @@ export async function PUT(request: Request) {
   }
   await writeLocalObject(asset.storageKey, body);
   return NextResponse.json({ ok: true });
-}
+});

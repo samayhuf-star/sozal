@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 
 import { tokenOk } from "@/lib/provision";
 import { consolidateAppBrands } from "@/lib/shared-app-brand";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const CONFIRM = "klenzer-apps";
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   if (!(await tokenOk(request.headers.get("authorization")))) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
@@ -24,4 +25,4 @@ export async function POST(request: Request) {
   }
   const result = await consolidateAppBrands({ dryRun });
   return NextResponse.json(result, { status: result.ok ? 200 : 500 });
-}
+});

@@ -2,10 +2,11 @@ import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { deleteAdminUser, updateAdminUser } from "@/lib/admin-ops";
 import { prisma } from "@/lib/db";
 import { presentBilling } from "@/lib/entitlements";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const GET = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request, { superadmin: true });
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -31,9 +32,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       brands: user.memberships.map((m) => ({ id: m.workspace.id, name: m.workspace.name, slug: m.workspace.slug, role: m.role })),
     },
   });
-}
+});
 
-export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const PATCH = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request, { superadmin: true });
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -84,9 +85,9 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     });
   }
   return jsonOk({ user: result.user });
-}
+});
 
-export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const DELETE = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request, { superadmin: true });
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -103,4 +104,4 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   const result = await deleteAdminUser({ userId: id, confirmEmail });
   if (!result.ok) return jsonError(result.error, 400);
   return jsonOk({ deleted: true, id });
-}
+});

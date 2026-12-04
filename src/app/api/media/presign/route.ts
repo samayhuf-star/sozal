@@ -3,11 +3,12 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { createUploadTarget } from "@/lib/storage";
+import { withApi } from "@/lib/api-error";
 
 const IMAGE = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const VIDEO = new Set(["video/mp4", "video/quicktime", "video/webm"]);
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in to upload." }, { status: 401 });
   const { current } = await resolveWorkspace(user.id);
@@ -43,4 +44,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ assetId: asset.id, uploadUrl: target.uploadUrl, method: target.method });
-}
+});

@@ -108,7 +108,10 @@ export async function authenticateApiRequest(request: Request): Promise<ApiPrinc
   return principal;
 }
 
-export async function requireApiAuth(request: Request, opts?: { superadmin?: boolean }) {
+export async function requireApiAuth(
+  request: Request,
+  opts?: { superadmin?: boolean },
+): Promise<{ error: NextResponse } | { principal: ApiPrincipal }> {
   const principal = await authenticateApiRequest(request);
   if (!principal) {
     return { error: NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 }) };

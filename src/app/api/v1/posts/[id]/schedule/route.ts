@@ -1,10 +1,11 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { writePost } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const POST = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -40,4 +41,4 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ post: result.post });
-}
+});

@@ -1,10 +1,11 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
 /** Pull this brand's accounts from Post for Me (imports newly connected ones, refreshes health). */
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   let body: Record<string, unknown> = {};
@@ -23,4 +24,4 @@ export async function POST(request: Request) {
   } catch {
     return jsonError("Sync with Post for Me failed. Try again.", 502);
   }
-}
+});

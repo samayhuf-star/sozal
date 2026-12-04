@@ -1,9 +1,10 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const GET = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -41,10 +42,10 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       media: post.media.map((m) => m.mediaAsset),
     },
   });
-}
+});
 
 /** Edit a post's title/caption (not published ones). Use POST /posts/{id}/schedule to change timing. */
-export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const PATCH = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -67,10 +68,10 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ updated: true, id });
-}
+});
 
 /** Delete a draft, failed, or not-yet-sent scheduled post. Requires ?confirm=DELETE. */
-export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const DELETE = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -82,4 +83,4 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   const result = await adminDeletePost({ postId: id, confirm: new URL(request.url).searchParams.get("confirm") ?? "", actorId: null });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ deleted: true, id });
-}
+});

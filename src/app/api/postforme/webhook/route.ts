@@ -4,8 +4,9 @@ import { createHash, timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { applyResults } from "@/lib/publishing";
+import { withApi } from "@/lib/api-error";
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const secret = env("POSTFORME_WEBHOOK_SECRET");
   const header = request.headers.get("post-for-me-webhook-secret") ?? "";
   if (!secret || !safeEqual(header, secret)) {
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true });
-}
+});
 
 function stringValue(value: unknown) {
   return typeof value === "string" && value.trim() ? value : null;

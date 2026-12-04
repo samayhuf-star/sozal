@@ -2,11 +2,12 @@ import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-aut
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { postForMe } from "@/lib/postforme";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
 /** Disconnect a social account from its brand (also revokes it at Post for Me). */
-export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const DELETE = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -23,4 +24,4 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   });
   await audit({ actorId: null, action: "api.account.disconnect", entityType: "social_account", entityId: account.id, metadata: { token: auth.principal.name } });
   return jsonOk({ disconnected: true, id: account.id });
-}
+});

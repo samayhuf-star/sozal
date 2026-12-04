@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { isReminderPlatform, platformById, PLATFORMS } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
  * person who can log in to that social account must open in a browser. After they approve,
  * call POST /api/v1/accounts/sync (or open the brand's Accounts page) to import it.
  */
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   let body: Record<string, unknown>;
@@ -47,4 +48,4 @@ export async function POST(request: Request) {
     const status = error instanceof PostForMeError ? error.status : undefined;
     return jsonError(`Post for Me did not return an auth URL${status ? ` (${status})` : ""}.`, 502);
   }
-}
+});

@@ -1,10 +1,11 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
 import { presentBilling } from "@/lib/entitlements";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const GET = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -34,13 +35,13 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       accounts: brand.accounts,
     },
   });
-}
+});
 
 /**
  * Edit a brand. Brand tokens may change name, timezone and logo on their own brand;
  * superadmin tokens may also change slug, owner, plan, billingStatus and trialEndsAt.
  */
-export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const PATCH = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -70,10 +71,10 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ brand: result.brand });
-}
+});
 
 /** Permanently delete a brand. Superadmin only; confirmName must equal the brand name. */
-export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
+export const DELETE = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request, { superadmin: true });
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
@@ -90,4 +91,4 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   const result = await adminDeleteBrand({ brandId: id, confirmName, actorId: null });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ deleted: true, id });
-}
+});
