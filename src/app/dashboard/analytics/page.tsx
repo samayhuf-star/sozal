@@ -1,87 +1,242 @@
 import Link from "next/link";
+import { BarChart3 } from "lucide-react";
 
-import { requireUser, resolveWorkspace } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { DateRangePicker } from "@/components/date-range-picker";
+import { EmptyState } from "@/components/empty-state";
+import { InlineError } from "@/components/inline-error";
+import { NetworkMark } from "@/components/network-mark";
+import { StatsRefreshButton } from "@/components/stats-refresh-button";
+import { addNumber, collectPosts, emptyNumbers, latestReadings, postsInRange, scopeAccounts, type AnalyticsPost } from "@/lib/analytics";
+import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
+import { rangeQuery, resolveDateRange } from "@/lib/date-range";
+import { load } from "@/lib/load";
 import { platformById } from "@/lib/platforms";
+import { METRICS } from "@/lib/stats/notes";
+import { formatInZone } from "@/lib/time";
 
-export default async function AnalyticsPage() {
+export const dynamic = "force-dynamic";
+
+const SORTS = ["views", "likes", "comments", "shares", "date"] as const;
+type Sort = (typeof SORTS)[number];
+const LABELS = { views: "Views", likes: "Likes", comments: "Comments", shares: "Shares" } as const;
+const MAX_ROWS = 500;
+
+const num = (value: number | null) => (value === null ? "n/a" : value.toLocaleString("en-US"));
+
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string; sort?: string }> }) {
   const user = await requireUser();
-  const { current, scope } = await resolveWorkspace(user.id);
+  const { current, all, scope } = await resolveWorkspace(user.id);
   if (!current) return null;
-  const targets = await prisma.postTarget.findMany({
-    where: { post: { workspaceId: { in: scope.map((member) => member.workspaceId) }, status: { in: ["PUBLISHED", "PARTIAL"] } } },
-    include: { socialAccount: true, post: true },
+  const params = await searchParams;
+  const zone = current.workspace.timezone;
+  const range = resolveDateRange(params, zone);
+  const sort: Sort = (SORTS as readonly string[]).includes(params.sort ?? "") ? (params.sort as Sort) : "views";
+  const workspaceIds = scope.map((member) => member.workspaceId);
+  const brands = new Map(scope.map((member) => [member.workspaceId, member.workspace.name]));
+  const canSync = scope.some((member) => hasRole(member.role, "ADMIN"));
+  const selfHref = `/dashboard/analytics?${rangeQuery(range, { sort })}`;
+
+  const loaded = await load("analytics", async () => {
+    const accounts = await scopeAccounts(workspaceIds);
+    const latest = await latestReadings(accounts.map((account) => account.id));
+    const posts = postsInRange(await collectPosts(accounts, latest.ok), range);
+    const lastSynced = [...latest.any.values()].reduce<Date | null>((last, row) => (!last || row.capturedAt > last ? row.capturedAt : last), null);
+    return { accounts, posts, lastSynced };
   });
-  const totals = targets.reduce(
-    (sum, target) => ({
-      likes: sum.likes + (target.likes ?? 0),
-      comments: sum.comments + (target.comments ?? 0),
-      views: sum.views + (target.views ?? 0),
-      shares: sum.shares + (target.shares ?? 0),
-    }),
-    { likes: 0, comments: 0, views: 0, shares: 0 },
+
+  const header = (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-normal tracking-[-0.03em]">Analytics</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            Views, likes, comments and shares for posts made in this window on {all ? "every brand" : current.workspace.name}: posts sent from Sozal and posts made directly on the networks. Numbers are lifetime totals as each network reported them.
+          </p>
+        </div>
+        {canSync ? <StatsRefreshButton label="Sync now" /> : null}
+      </div>
+      <DateRangePicker range={range} basePath="/dashboard/analytics" extra={{ sort }} />
+    </div>
   );
-  const byAccount = new Map<string, { label: string; views: number }>();
-  for (const target of targets) {
-    const key = target.socialAccountId;
-    const currentRow = byAccount.get(key) ?? {
-      label: `${platformById(target.socialAccount.platform)?.label} @${target.socialAccount.username}`,
-      views: 0,
-    };
-    currentRow.views += target.views ?? 0;
-    byAccount.set(key, currentRow);
+
+  if (!loaded.ok) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <InlineError title="Couldn't load analytics." message={loaded.message} hint={loaded.hint} reference={loaded.reference} retryHref={selfHref} />
+      </div>
+    );
   }
-  const bars = Array.from(byAccount.values());
+
+  const { accounts, posts, lastSynced } = loaded.data;
+  const syncedText = lastSynced ? `Stats last synced ${formatInZone(lastSynced, zone)}.` : "Stats haven't been synced yet.";
+
+  if (accounts.length === 0 || posts.length === 0) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <EmptyState
+          icon={BarChart3}
+          title={accounts.length === 0 ? "No connected accounts" : "No posts in this period"}
+          description={accounts.length === 0 ? "Connect an account to see numbers for its posts." : `${syncedText} Try a longer range, or sync to read the latest posts.`}
+          action={accounts.length === 0 ? { label: "Connect an account", href: "/dashboard/accounts" } : canSync ? <StatsRefreshButton label="Sync now" variant="default" /> : undefined}
+          secondaryAction={accounts.length > 0 && range.key !== "90d" ? { label: "Show last 90 days", href: `/dashboard/analytics?${rangeQuery({ key: "90d" }, { sort })}` } : undefined}
+        />
+      </div>
+    );
+  }
+
+  const totals = emptyNumbers();
+  for (const post of posts) for (const key of METRICS) addNumber(totals, key, post[key]);
+  const viewsBy = new Map(accounts.map((account) => [account.id, 0]));
+  for (const post of posts) viewsBy.set(post.accountId, (viewsBy.get(post.accountId) ?? 0) + (post.views ?? 0));
+  const bars = accounts
+    .map((account) => ({ account, views: viewsBy.get(account.id) ?? 0, count: posts.filter((post) => post.accountId === account.id).length }))
+    .sort((a, b) => b.views - a.views);
   const max = Math.max(1, ...bars.map((bar) => bar.views));
+
+  const sorted = [...posts].sort((a, b) =>
+    sort === "date" ? (b.postedAt?.getTime() ?? 0) - (a.postedAt?.getTime() ?? 0) : (b[sort] ?? -1) - (a[sort] ?? -1),
+  );
+  const external = posts.filter((post) => post.source === "external").length;
+  const sortHref = (key: Sort) => `/dashboard/analytics?${rangeQuery(range, { sort: key })}`;
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-normal tracking-[-0.03em]">Analytics</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Likes, comments, views, and shares the networks reported for posts from this brand. If a network did not send a number, the cell stays blank.</p>
+      {header}
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {METRICS.map((key) => (
+          <div key={key} className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10 sm:p-5">
+            <p className="text-sm text-muted-foreground">{LABELS[key]}</p>
+            <p className="mt-2 text-xl font-semibold tabular-nums sm:text-2xl">{totals[key] === null ? "Not shared" : totals[key]!.toLocaleString("en-US")}</p>
+          </div>
+        ))}
       </div>
-      {targets.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">Publish a post to see likes, comments, views, and shares.</p>
-      ) : (
-        <>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <Metric label="Views" value={totals.views} />
-            <Metric label="Likes" value={totals.likes} />
-            <Metric label="Comments" value={totals.comments} />
-            <Metric label="Shares" value={totals.shares} />
-          </div>
-          <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
-            <h2 className="text-sm font-medium">Views by account</h2>
-            <div className="mt-4 flex h-44 items-end gap-3">
-              {bars.map((bar) => (
-                <div key={bar.label} className="flex min-w-0 flex-1 flex-col justify-end gap-2">
-                  <div className="w-full rounded-md bg-primary/80" style={{ height: `${Math.max(12, Math.round((bar.views / max) * 128))}px` }} />
-                  <span className="w-full truncate text-center text-[11px] text-muted-foreground">{bar.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
-            {targets.slice(0, 12).map((target) => (
-              <li key={target.id}>
-                <Link href={`/dashboard/posts/${target.postId}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/40">
-                  <span className="truncate">{target.post.caption.slice(0, 80)}</span>
-                  <span className="shrink-0 text-muted-foreground">{target.views ?? "–"} views · {target.likes ?? "–"} likes</span>
-                </Link>
-              </li>
+      <p className="-mt-5 text-[12px] text-muted-foreground">
+        {posts.length} post{posts.length === 1 ? "" : "s"} in {range.label.toLowerCase()} ({posts.length - external} from Sozal, {external} posted outside Sozal). {syncedText}
+      </p>
+
+      <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+        <h2 className="text-sm font-medium">Views by account</h2>
+        <ul className="mt-4 space-y-2.5">
+          {bars.map(({ account, views, count }) => (
+            <li key={account.id} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-[13px]">
+              <span className="flex min-w-0 items-center gap-2">
+                <NetworkMark platform={account.platform} size="sm" />
+                <span className="truncate">
+                  @{account.username}
+                  {all ? <span className="text-muted-foreground"> · {brands.get(account.workspaceId)}</span> : null}
+                </span>
+              </span>
+              <span className="h-2.5 rounded-full bg-secondary">
+                <span className="block h-full rounded-full bg-primary/80" style={{ width: `${Math.round((views / max) * 100)}%` }} />
+              </span>
+              <span className="w-24 text-right text-muted-foreground tabular-nums">{count === 0 ? "No posts" : views.toLocaleString("en-US")}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">Posts</h2>
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+            <span className="text-muted-foreground">Sort by</span>
+            {SORTS.map((key) => (
+              <Link key={key} href={sortHref(key)} className={`rounded-full px-2.5 py-1 capitalize ${sort === key ? "bg-foreground text-background" : "bg-secondary text-muted-foreground"}`}>
+                {key}
+              </Link>
             ))}
-          </ul>
-        </>
-      )}
+          </div>
+        </div>
+
+        <ul className="space-y-3 md:hidden">
+          {sorted.slice(0, MAX_ROWS).map((post) => (
+            <li key={post.key} className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
+              <PostHead post={post} brand={all ? brands.get(post.workspaceId) : undefined} zone={zone} />
+              <dl className="mt-3 grid grid-cols-4 gap-2 text-center text-[12px]">
+                {METRICS.map((key) => (
+                  <div key={key}>
+                    <dt className="text-muted-foreground">{LABELS[key]}</dt>
+                    <dd className="font-medium tabular-nums">{num(post[key])}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+
+        <div className="hidden overflow-x-auto rounded-2xl ring-1 ring-foreground/10 md:block">
+          <table className="w-full min-w-[860px] text-sm">
+            <thead className="text-left text-[12px] text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-4 py-2.5 font-normal">Post</th>
+                <th className="px-3 py-2.5 font-normal">Date</th>
+                {METRICS.map((key) => (
+                  <th key={key} className="px-3 py-2.5 text-right font-normal">
+                    <Link href={sortHref(key)} className={sort === key ? "font-medium text-foreground" : "hover:text-foreground"}>
+                      {LABELS[key]}
+                      {sort === key ? " ↓" : ""}
+                    </Link>
+                  </th>
+                ))}
+                <th className="px-4 py-2.5 font-normal">Link</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {sorted.slice(0, MAX_ROWS).map((post) => (
+                <tr key={post.key} className="align-top">
+                  <td className="max-w-sm px-4 py-3">
+                    <PostHead post={post} brand={all ? brands.get(post.workspaceId) : undefined} zone={zone} hideDate />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">{post.postedAt ? formatInZone(post.postedAt, zone) : "Date unknown"}</td>
+                  {METRICS.map((key) => (
+                    <td key={key} className="px-3 py-3 text-right tabular-nums">{num(post[key])}</td>
+                  ))}
+                  <td className="px-4 py-3">
+                    {post.url ? (
+                      <a href={post.url} target="_blank" rel="noreferrer" className="underline">Open</a>
+                    ) : post.postId ? (
+                      <Link href={`/dashboard/posts/${post.postId}`} className="underline">In Sozal</Link>
+                    ) : (
+                      <span className="text-muted-foreground">No link shared</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {sorted.length > MAX_ROWS ? <p className="text-[12px] text-muted-foreground">Showing the top {MAX_ROWS} of {sorted.length} posts. Narrow the range to see the rest.</p> : null}
+        <p className="text-[12px] text-muted-foreground">&quot;n/a&quot; means the network doesn&apos;t share that number through Post for Me (see Stats for why).</p>
+      </section>
     </div>
   );
 }
 
-function Metric({ label, value }: { label: string; value: number }) {
+function PostHead({ post, brand, zone, hideDate }: { post: AnalyticsPost; brand?: string; zone: string; hideDate?: boolean }) {
+  const caption = post.caption || "Untitled post";
   return (
-    <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-semibold">{value.toLocaleString()}</p>
+    <div className="min-w-0">
+      <div className="flex items-center gap-2">
+        <NetworkMark platform={post.platform} size="sm" />
+        <span className="truncate text-[12px] text-muted-foreground">
+          {platformById(post.platform)?.label ?? post.platform} · @{post.username}
+          {brand ? ` · ${brand}` : ""}
+          {!hideDate ? ` · ${post.postedAt ? formatInZone(post.postedAt, zone) : "date unknown"}` : ""}
+        </span>
+      </div>
+      {post.postId ? (
+        <Link href={`/dashboard/posts/${post.postId}`} className="mt-1 line-clamp-2 block font-medium hover:underline">{caption}</Link>
+      ) : post.url ? (
+        <a href={post.url} target="_blank" rel="noreferrer" className="mt-1 line-clamp-2 block font-medium hover:underline">{caption}</a>
+      ) : (
+        <p className="mt-1 line-clamp-2 font-medium">{caption}</p>
+      )}
+      <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] ${post.source === "sozal" ? "bg-secondary" : "border border-border text-muted-foreground"}`}>
+        {post.source === "sozal" ? "Sent from Sozal" : "Posted outside Sozal"}
+      </span>
     </div>
   );
 }

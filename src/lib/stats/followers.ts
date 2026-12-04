@@ -24,7 +24,13 @@ async function youtubeFollowers(input: { channelId?: string | null; username: st
   if (!stats) return { ...NONE, note: "Couldn't match this YouTube channel to look up subscribers." };
   if (stats.hiddenSubscriberCount) return { ...NONE, note: "This channel hides its subscriber count." };
   const followers = Number(stats.subscriberCount);
-  return Number.isFinite(followers) ? { followers, source: "youtube_api", note: null } : NONE;
+  return Number.isFinite(followers) ? { followers, source: "youtube-data-api", note: null } : NONE;
+}
+
+/** True when a YouTube Data API key is saved (Admin > Integrations) or set in the environment. */
+export async function youtubeKeyConfigured() {
+  await loadSettings();
+  return Boolean(env("YOUTUBE_API_KEY"));
 }
 
 /** Bluesky: the public profile API gives followers without signing in. */
@@ -38,11 +44,11 @@ async function blueskyFollowers(handle: string): Promise<FollowerReading> {
 
 /** Why a network's follower count can't be read through Sozal's connection. */
 export const FOLLOWER_GAPS: Record<string, string> = {
-  INSTAGRAM: "Instagram followers aren't shared through Post for Me.",
+  INSTAGRAM: "Instagram followers aren't available through Post for Me.",
   FACEBOOK: "Facebook followers aren't shared through Post for Me.",
-  X: "X followers need X's paid API.",
-  LINKEDIN: "LinkedIn followers aren't shared through Post for Me.",
-  THREADS: "Threads followers aren't shared through Post for Me.",
+  X: "X followers need X's paid API (not wired in Sozal).",
+  LINKEDIN: "LinkedIn shares no follower numbers through Post for Me; personal profiles have no analytics API at all.",
+  THREADS: "Threads followers aren't available through Post for Me.",
   PINTEREST: "Pinterest followers aren't shared through Post for Me.",
   TIKTOK: "TikTok followers aren't shared through Post for Me.",
   TIKTOK_BUSINESS: "TikTok followers aren't shared through Post for Me.",

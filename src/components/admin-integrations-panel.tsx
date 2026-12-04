@@ -16,10 +16,15 @@ type Integration = { name: string; configured: boolean; source: "override" | "en
 type Hook = { id: string; url: string; events: string[]; enabled: boolean; workspaceId: string; workspaceName: string; maskedSecret: string };
 type Brand = { id: string; name: string };
 
+const HELP: Record<string, string> = {
+  YOUTUBE_API_KEY:
+    "Free: in Google Cloud Console create (or pick) a project, open APIs & Services > Library, enable \"YouTube Data API v3\", then Credentials > Create credentials > API key. Restrict the key to YouTube Data API v3. The default free quota (10,000 units/day) is far more than the Stats sync uses.",
+};
+
 const LABELS: Record<string, string> = {
   POSTFORME_API_KEY: "Post for Me API key",
   POSTFORME_WEBHOOK_SECRET: "Post for Me webhook secret",
-  YOUTUBE_API_KEY: "YouTube Data API key (follower counts on Stats)",
+  YOUTUBE_API_KEY: "YouTube Data API key (subscriber counts on Stats, free)",
   STRIPE_SECRET_KEY: "Stripe secret key",
   STRIPE_WEBHOOK_SECRET: "Stripe webhook secret",
   RESEND_API_KEY: "Resend API key",
@@ -54,6 +59,7 @@ export function AdminIntegrationsPanel({
                   <p className="mt-1 text-muted-foreground">
                     {item.configured ? `${item.masked} · ${item.source}` : "Not configured"}
                   </p>
+                  {HELP[item.name] ? <p className="mt-1 max-w-xl text-xs leading-5 text-muted-foreground">{HELP[item.name]}</p> : null}
                 </div>
                 {item.source === "override" ? (
                   <form

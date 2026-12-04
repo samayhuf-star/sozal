@@ -1,29 +1,33 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { toast } from "sonner";
 
 import { refreshStatsAction } from "@/actions/stats";
 import { Button } from "@/components/ui/button";
+import { runAction } from "@/lib/action-toast";
 
-export function StatsRefreshButton() {
+export function StatsRefreshButton({ label = "Refresh now", variant = "outline" }: { label?: string; variant?: "outline" | "default" }) {
+  const router = useRouter();
   const [pending, start] = useTransition();
   return (
     <Button
-      variant="outline"
+      variant={variant}
       size="sm"
       disabled={pending}
       onClick={() =>
         start(async () => {
-          const result = await refreshStatsAction();
-          if (result.ok) toast.success(result.message);
-          else toast.error(result.error);
+          await runAction(refreshStatsAction(), {
+            loading: "Checking connections and reading accounts…",
+            success: (result) => (result && "message" in result ? result.message : "Stats refreshed."),
+          });
+          router.refresh();
         })
       }
     >
       <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} />
-      {pending ? "Reading accounts…" : "Refresh now"}
+      {pending ? "Reading accounts…" : label}
     </Button>
   );
 }
