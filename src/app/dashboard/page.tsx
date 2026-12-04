@@ -20,6 +20,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     },
   });
 
+  const owner = await prisma.workspaceMember.findFirst({
+    where: { workspaceId: workspace.id, role: "OWNER" },
+    orderBy: { createdAt: "asc" },
+    include: { user: { select: { email: true } } },
+  });
+  const ownerEmail = owner?.user.email ?? "";
+
   const today = dayKey(new Date(), workspace.timezone);
   const cards: FeedCard[] = posts
     .filter((post) => post.status !== "DRAFT" || post.scheduledAt)
@@ -34,7 +41,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           platform: platformById(account.platform)?.label ?? account.platform,
           account: account.displayName || handle,
           handle: account.displayName && handle ? handle : "",
-          email: account.linkedEmail ?? (account.username.includes("@") && account.username.includes(".") ? account.username.replace(/^@/, "") : ""),
+          email: account.linkedEmail ?? (account.username.includes("@") && account.username.includes(".") ? account.username.replace(/^@/, "") : ownerEmail),
         };
       });
       const title = (post.title || post.caption || "Untitled").replace(/\s+/g, " ").slice(0, 88);
