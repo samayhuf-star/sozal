@@ -12,6 +12,7 @@ export interface FeedCard {
   title: string;
   subline: string;
   network: string;
+  brand?: string;
   time: string;
   day: string;
   kind: "pending" | "published" | "failed";
@@ -90,7 +91,7 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
                       <Link href={`/dashboard/posts/${card.id}`} className="block text-[15px] leading-snug font-medium">{card.title}</Link>
                       <p className="mt-0.5 text-sm text-muted-foreground">{card.subline}</p>
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                        <span className="rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}</span>
+                        <span className="rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}{card.brand ? ` · ${card.brand}` : ""}</span>
                         <span className="whitespace-nowrap">{card.time}</span>
                       </div>
                       {canEdit && card.kind !== "published" ? (

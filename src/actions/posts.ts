@@ -14,10 +14,20 @@ import { replaceDateKeepTime, zonedInputToUtc } from "@/lib/time";
 
 async function editorContext() {
   const user = await requireUser();
-  const { current } = await resolveWorkspace(user.id);
+  const { current, all } = await resolveWorkspace(user.id);
   if (!current) return { error: "Create a brand first." as const };
+  if (all) return { error: "Pick a brand tab first to create or change posts." as const, all: true as const };
   if (!hasRole(current.role, "EDITOR")) return { error: "You have view-only access to this brand." as const };
   return { user, current };
+}
+
+/** Context for acting on an existing post: works from any brand the user can edit, including the All tab. */
+async function postContext(postId: string) {
+  const user = await requireUser();
+  const { memberships } = await resolveWorkspace(user.id);
+  const editable = memberships.filter((member) => hasRole(member.role, "EDITOR")).map((member) => member.workspaceId);
+  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: { in: editable } } });
+  return { user, post };
 }
 
 export async function savePost(input: {
@@ -170,10 +180,8 @@ export async function savePost(input: {
 }
 
 export async function reschedulePost(postId: string, day: string) {
-  const context = await editorContext();
-  if ("error" in context) return { ok: false as const, error: context.error };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false as const, error: "That day is not valid." };
-  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  const { post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "Post not found." };
   if (post.status === "PUBLISHED" || post.status === "PUBLISHING") {
     return { ok: false as const, error: "Published posts stay on the day they went out." };
@@ -190,9 +198,7 @@ export async function reschedulePost(postId: string, day: string) {
 }
 
 export async function retryPost(postId: string) {
-  const context = await editorContext();
-  if ("error" in context) return { ok: false as const, error: context.error };
-  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  const { post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "Post not found." };
   if (post.status !== "FAILED" && post.status !== "PARTIAL") {
     return { ok: false as const, error: "Only a failed post can be retried." };
@@ -214,9 +220,7 @@ export async function retryPost(postId: string) {
 }
 
 export async function approveQueuePost(postId: string) {
-  const context = await editorContext();
-  if ("error" in context) return { ok: false as const, error: context.error };
-  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  const { post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "That post is gone." };
 
   if (post.status === "FAILED" || post.status === "PARTIAL" || post.status === "SCHEDULED") {
@@ -247,9 +251,7 @@ export async function approveQueuePost(postId: string) {
 }
 
 export async function skipQueuePost(postId: string) {
-  const context = await editorContext();
-  if ("error" in context) return { ok: false as const, error: context.error };
-  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  const { post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "That post is gone." };
   if (post.status === "PUBLISHED" || post.status === "PUBLISHING") {
     return { ok: false as const, error: "That post has already gone out." };
@@ -266,10 +268,11 @@ export async function skipQueuePost(postId: string) {
 
 /** A reminder network (Quora) was posted by hand: record it, with the live link if given. */
 export async function markReminderPosted(targetId: string, url?: string) {
-  const context = await editorContext();
-  if ("error" in context) return { ok: false as const, error: context.error };
+  const user = await requireUser();
+  const { memberships } = await resolveWorkspace(user.id);
+  const editable = memberships.filter((member) => hasRole(member.role, "EDITOR")).map((member) => member.workspaceId);
   const target = await prisma.postTarget.findFirst({
-    where: { id: targetId, post: { workspaceId: context.current.workspaceId } },
+    where: { id: targetId, post: { workspaceId: { in: editable } } },
     include: { socialAccount: true },
   });
   if (!target || !isReminderPlatform(target.socialAccount.platform)) return { ok: false as const, error: "That reminder is gone." };
@@ -299,9 +302,7 @@ export async function markReminderPosted(targetId: string, url?: string) {
 }
 
 export async function deleteDraft(postId: string) {
-  const context = await editorContext();
-  if ("error" in context) return { ok: false as const, error: context.error };
-  const post = await prisma.post.findFirst({ where: { id: postId, workspaceId: context.current.workspaceId } });
+  const { post } = await postContext(postId);
   if (!post || post.status !== "DRAFT") return { ok: false as const, error: "Only drafts can be deleted." };
   await prisma.post.delete({ where: { id: post.id } });
   revalidatePath("/dashboard/calendar");

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const { memberships, current } = await resolveWorkspace(user.id);
+  const { memberships, current, all } = await resolveWorkspace(user.id);
   if (!current) return <CreateWorkspace />;
 
   const billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: user.id } });
@@ -42,6 +42,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         role: current.role,
         logoUrl: current.workspace.logoUrl,
       }}
+      all={all}
       demo={postForMeMode() === "mock"}
       canCreateBrand={canCreateBrand}
       brandLimitMessage={limitMessage}

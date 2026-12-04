@@ -11,8 +11,8 @@ const DAYS = 30;
 
 export default async function UpcomingPage() {
   const user = await requireUser();
-  const { memberships } = await resolveWorkspace(user.id);
-  const brands = new Map(memberships.map((member) => [member.workspaceId, member.workspace]));
+  const { scope, all } = await resolveWorkspace(user.id);
+  const brands = new Map(scope.map((member) => [member.workspaceId, member.workspace]));
 
   const now = new Date();
   const end = new Date(now.getTime() + DAYS * 24 * 60 * 60 * 1000);
@@ -33,7 +33,7 @@ export default async function UpcomingPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Next {DAYS} days · all brands</h1>
+        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Next {DAYS} days{all ? " · all brands" : ` · ${scope[0]?.workspace.name ?? ""}`}</h1>
         <p className="text-sm text-muted-foreground">
           {posts.length} post{posts.length === 1 ? "" : "s"} across {brands.size} brand{brands.size === 1 ? "" : "s"}.{" "}
           <Link className="underline" href="/dashboard/calendar">Back to calendar</Link>
