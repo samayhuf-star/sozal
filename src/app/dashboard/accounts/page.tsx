@@ -1,7 +1,9 @@
 import { AccountManager } from "@/components/account-manager";
+import { InlineError } from "@/components/inline-error";
 import { REMOVED_BY_YOU } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { load } from "@/lib/load";
 import { postForMeMode } from "@/lib/postforme";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
@@ -16,14 +18,25 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       await syncWorkspaceAccounts(member.workspaceId).catch(() => undefined);
     }
   }
-  const accounts = await prisma.socialAccount.findMany({
-    where: {
-      workspaceId: { in: scope.map((member) => member.workspaceId) },
-      // Hide pages the admin chose not to keep; keep every other row, including null details.
-      OR: [{ health: { not: "DISCONNECTED" } }, { healthDetail: null }, { healthDetail: { not: REMOVED_BY_YOU } }],
-    },
-    orderBy: { connectedAt: "desc" },
-  });
+  const loaded = await load("accounts", () =>
+    prisma.socialAccount.findMany({
+      where: {
+        workspaceId: { in: scope.map((member) => member.workspaceId) },
+        // Hide pages the admin chose not to keep; keep every other row, including null details.
+        OR: [{ health: { not: "DISCONNECTED" } }, { healthDetail: null }, { healthDetail: { not: REMOVED_BY_YOU } }],
+      },
+      orderBy: { connectedAt: "desc" },
+    }),
+  );
+  if (!loaded.ok) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Accounts</h1>
+        <InlineError title="Couldn't load accounts." message={loaded.message} hint={loaded.hint} reference={loaded.reference} retryHref="/dashboard/accounts" />
+      </div>
+    );
+  }
+  const accounts = loaded.data;
   // Accounts that just came in from a Facebook or LinkedIn connect, for the "which ones?" picker.
   const pickPlatform = params.pick === "facebook" ? "FACEBOOK" : params.pick === "linkedin" ? "LINKEDIN" : null;
   const pickIds =

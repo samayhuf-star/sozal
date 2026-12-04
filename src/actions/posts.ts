@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-
+import { actionError, safeAction } from "@/lib/api-error";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rollUsagePeriod } from "@/lib/limits";
@@ -38,7 +37,30 @@ async function postContext(postId: string) {
   return { user, post };
 }
 
-export async function savePost(input: {
+type SavePostInput = Parameters<typeof savePostInner>[0];
+
+/**
+ * Save, schedule or publish a post. Returns `{ ok: true, postId, intent }` (the composer navigates)
+ * or `{ ok: false, error: { code, message, hint } }`; nothing is thrown to the client.
+ */
+export async function savePost(input: SavePostInput) {
+  return safeAction("savePost", async () => {
+    const result = await savePostInner(input);
+    if (!result.ok) return actionError("VALIDATION", result.error ?? "Could not save the post.");
+    return result;
+  });
+}
+
+/** Turn an unexpected throw into the `{ ok: false, error: string }` shape these actions already use. */
+async function guard<T extends { ok: boolean }>(name: string, run: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  const result = await safeAction(name, run);
+  if (!result.ok && "error" in result && typeof result.error === "object" && result.error) {
+    return { ok: false as const, error: [result.error.message, result.error.hint].filter(Boolean).join(" ") };
+  }
+  return result as T;
+}
+
+async function savePostInner(input: {
   postId?: string;
   title?: string;
   caption: string;
@@ -176,10 +198,14 @@ export async function savePost(input: {
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/calendar");
-  redirect(`/dashboard/posts/${post.id}`);
+  return { ok: true as const, postId: post.id, intent: input.intent };
 }
 
 export async function reschedulePost(postId: string, day: string) {
+  return guard("reschedulePost", () => reschedulePostInner(postId, day));
+}
+
+async function reschedulePostInner(postId: string, day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false as const, error: "That day is not valid." };
   const { post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "Post not found." };
@@ -198,6 +224,10 @@ export async function reschedulePost(postId: string, day: string) {
 }
 
 export async function retryPost(postId: string) {
+  return guard("retryPost", () => retryPostInner(postId));
+}
+
+async function retryPostInner(postId: string) {
   const { post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "Post not found." };
   if (post.status !== "FAILED" && post.status !== "PARTIAL") {
@@ -275,7 +305,7 @@ export async function approveQueuePosts(postIds: string[]) {
   const approved: string[] = [];
   const failed: { id: string; error: string }[] = [];
   for (const id of unique) {
-    const result = await approveQueuePost(id);
+    const result = await guard("approveQueuePost", () => approveQueuePost(id));
     if (result.ok) approved.push(id);
     else failed.push({ id, error: result.error ?? "That post could not be updated." });
   }
@@ -291,7 +321,7 @@ export async function skipQueuePosts(postIds: string[]) {
   const approved: string[] = [];
   const failed: { id: string; error: string }[] = [];
   for (const id of unique) {
-    const result = await skipQueuePost(id);
+    const result = await guard("skipQueuePost", () => skipQueuePost(id));
     if (result.ok) approved.push(id);
     else failed.push({ id, error: result.error ?? "That post could not be updated." });
   }
@@ -323,6 +353,10 @@ export async function approveAllQueuePosts(network?: string) {
 
 /** A reminder network (Quora) was posted by hand: record it, with the live link if given. */
 export async function markReminderPosted(targetId: string, url?: string) {
+  return guard("markReminderPosted", () => markReminderPostedInner(targetId, url));
+}
+
+async function markReminderPostedInner(targetId: string, url?: string) {
   const user = await requireUser();
   const { memberships } = await resolveWorkspace(user.id);
   const editable = memberships.filter((member) => hasRole(member.role, "EDITOR")).map((member) => member.workspaceId);
@@ -356,10 +390,23 @@ export async function markReminderPosted(targetId: string, url?: string) {
   return { ok: true as const };
 }
 
+/** Delete a post that hasn't been handed to Post for Me yet (draft, scheduled or failed). */
+export async function deletePost(postId: string) {
+  return safeAction("deletePost", async () => {
+    const { post } = await postContext(postId);
+    if (!post) return actionError("NOT_FOUND", "That post is no longer here.", "Refresh the page.");
+    if (post.postformePostId || post.status === "PUBLISHED" || post.status === "PUBLISHING" || post.status === "PARTIAL") {
+      return actionError("VALIDATION", "This post was already sent to the networks, so it can't be deleted here.", "Delete it on the network itself.");
+    }
+    await cancelPublish(post.jobId);
+    await prisma.post.delete({ where: { id: post.id } });
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/calendar");
+    return { ok: true as const };
+  });
+}
+
+/** Kept for older callers: drafts only. */
 export async function deleteDraft(postId: string) {
-  const { post } = await postContext(postId);
-  if (!post || post.status !== "DRAFT") return { ok: false as const, error: "Only drafts can be deleted." };
-  await prisma.post.delete({ where: { id: post.id } });
-  revalidatePath("/dashboard/calendar");
-  redirect("/dashboard/calendar");
+  return deletePost(postId);
 }

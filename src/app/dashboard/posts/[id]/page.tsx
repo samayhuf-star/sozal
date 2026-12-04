@@ -1,10 +1,9 @@
 import Link from "next/link";
 
-import { markReminderPosted, retryPost } from "@/actions/posts";
 import { MascotCue } from "@/components/mascot-cue";
+import { PostActions, ReminderPostedForm } from "@/components/post-actions";
 import { StatusPill } from "@/components/status-pill";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isReminderPlatform, platformById } from "@/lib/platforms";
@@ -39,16 +38,18 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             {post.scheduledAt ? formatInZone(post.scheduledAt, post.timezone) : "No schedule"} · {post.timezone}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {editable && canEdit ? (
             <Button asChild variant="outline">
               <Link href={`/dashboard/compose/${post.id}`}>Edit</Link>
             </Button>
           ) : null}
-          {(post.status === "FAILED" || post.status === "PARTIAL") && canEdit ? (
-            <form action={async () => { "use server"; await retryPost(post.id); }}>
-              <Button type="submit">Retry</Button>
-            </form>
+          {canEdit ? (
+            <PostActions
+              postId={post.id}
+              canRetry={post.status === "FAILED" || post.status === "PARTIAL"}
+              canDelete={!post.postformePostId && (post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED")}
+            />
           ) : null}
         </div>
       </div>
@@ -97,16 +98,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
               </p>
             ) : null}
             {isReminderPlatform(target.socialAccount.platform) && (target.status === "REMINDED" || target.status === "FAILED") && canEdit ? (
-              <form
-                className="flex flex-wrap items-center gap-2 pt-1"
-                action={async (formData: FormData) => {
-                  "use server";
-                  await markReminderPosted(target.id, String(formData.get("url") ?? ""));
-                }}
-              >
-                <Input name="url" type="url" inputMode="url" placeholder="Link to your Quora post (optional)" className="h-9 max-w-sm flex-1" />
-                <Button type="submit" size="sm">Mark posted</Button>
-              </form>
+              <ReminderPostedForm targetId={target.id} />
             ) : null}
             {target.status === "PUBLISHED" && !isReminderPlatform(target.socialAccount.platform) ? (
               <p className="text-muted-foreground">

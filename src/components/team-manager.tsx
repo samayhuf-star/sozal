@@ -6,6 +6,7 @@ import { inviteMember, removeMember } from "@/actions/team";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { runAction } from "@/lib/action-toast";
 
 export function TeamManager({
   canInvite,
@@ -21,10 +22,16 @@ export function TeamManager({
 
   async function onSubmit(formData: FormData) {
     setPending(true);
-    const result = await inviteMember(String(formData.get("email") ?? ""), formData.get("role") as "ADMIN" | "EDITOR" | "VIEWER");
+    setError(null);
+    const email = String(formData.get("email") ?? "");
+    const result = await runAction(inviteMember(email, formData.get("role") as "ADMIN" | "EDITOR" | "VIEWER"), {
+      loading: "Sending invite…",
+      success: `Invite sent to ${email}`,
+      error: "Couldn't send invite",
+    });
     setPending(false);
-    if (!result.ok) setError(result.error);
-    else window.location.reload();
+    if (result && !result.ok) setError(result.error);
+    else if (result?.ok) window.setTimeout(() => window.location.reload(), 600);
   }
 
   return (
@@ -41,7 +48,10 @@ export function TeamManager({
               <span className="mt-1 block text-muted-foreground">{member.email} · {member.role.toLowerCase()}</span>
             </span>
             {canInvite && member.role !== "OWNER" ? (
-              <Button size="sm" variant="ghost" onClick={() => removeMember(member.id).then(() => window.location.reload())}>Remove</Button>
+              <Button size="sm" variant="ghost" onClick={async () => {
+                  const result = await runAction(removeMember(member.id), { loading: "Removing…", success: "Member removed", error: "Couldn't remove member" });
+                  if (result?.ok) window.setTimeout(() => window.location.reload(), 600);
+                }}>Remove</Button>
             ) : null}
           </li>
         ))}

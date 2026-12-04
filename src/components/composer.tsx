@@ -3,11 +3,14 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
+import { toast } from "sonner";
+
 import { savePost } from "@/actions/posts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/action-toast";
 import { isReminderPlatform, platformById } from "@/lib/platforms";
 import { TIMEZONES } from "@/lib/time";
 
@@ -85,8 +88,8 @@ export function Composer({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ filename: file.name, contentType: file.type, size: file.size }),
         });
-        const created = (await presign.json()) as { assetId?: string; uploadUrl?: string; error?: string };
-        if (!presign.ok || !created.assetId || !created.uploadUrl) throw new Error(created.error ?? "Upload failed.");
+        const created = (await presign.json().catch(() => ({}))) as { assetId?: string; uploadUrl?: string; error?: string | { message: string } };
+        if (!presign.ok || !created.assetId || !created.uploadUrl) throw new Error(errorMessage(created.error, "Upload failed."));
         const put = await fetch(created.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
         if (!put.ok) throw new Error("The file did not upload.");
         const complete = await fetch("/api/media/complete", {
@@ -94,8 +97,8 @@ export function Composer({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ assetId: created.assetId }),
         });
-        const done = (await complete.json()) as { url?: string; error?: string };
-        if (!complete.ok || !done.url) throw new Error(done.error ?? "Could not finish the upload.");
+        const done = (await complete.json().catch(() => ({}))) as { url?: string; error?: string | { message: string } };
+        if (!complete.ok || !done.url) throw new Error(errorMessage(done.error, "Could not finish the upload."));
         next.push({
           id: created.assetId,
           url: done.url,
@@ -107,7 +110,9 @@ export function Composer({
       const images = next.filter((item) => item.kind === "IMAGE");
       setMedia(videos.length ? videos.slice(-1) : images);
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : "Upload failed.");
+      const message = uploadError instanceof Error ? uploadError.message : "Upload failed.";
+      setError(message);
+      toast.error("Upload failed", { description: message });
     } finally {
       setUploading(false);
     }
@@ -118,6 +123,7 @@ export function Composer({
     submitting.current = true;
     setPendingIntent(intent);
     setError(null);
+    const toastId = toast.loading(intent === "draft" ? "Saving draft…" : intent === "schedule" ? "Scheduling…" : "Publishing…");
     startTransition(async () => {
       try {
         const result = await savePost({
@@ -134,8 +140,18 @@ export function Composer({
           links: reminders.map((account) => ({ accountId: account.id, url: links[account.id] ?? "" })),
           mediaIds: media.map((item) => item.id),
         });
-        if (result && !result.ok) setError(result.error ?? "Could not save the post.");
-        else router.refresh();
+        if (!result.ok) {
+          const message = errorMessage(result.error, "Could not save the post.");
+          setError(message);
+          toast.error(message, { id: toastId, description: typeof result.error === "object" ? (result.error.hint ?? undefined) : undefined });
+          return;
+        }
+        toast.success(intent === "draft" ? "Draft saved" : intent === "schedule" ? "Post scheduled" : "Sent to the networks. It shows as Publishing until each one confirms.", { id: toastId });
+        router.push(`/dashboard/posts/${result.postId}`);
+        router.refresh();
+      } catch {
+        setError("Could not save the post. Check your connection and try again.");
+        toast.error("Could not save the post", { id: toastId, description: "Check your connection and try again." });
       } finally {
         submitting.current = false;
         setPendingIntent(null);

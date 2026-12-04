@@ -22,6 +22,7 @@ import {
 import { fileToLogoDataUrl } from "@/lib/brand-logo";
 import { BRAND_ROW_PLATFORMS, platformById } from "@/lib/platforms";
 import { TIMEZONES } from "@/lib/time";
+import { runAction } from "@/lib/action-toast";
 
 interface BrandAccount {
   id: string;
@@ -61,7 +62,6 @@ export function BrandsManager({
   const [editing, setEditing] = useState<BrandRow | null>(null);
   const [deleting, setDeleting] = useState<BrandRow | null>(null);
   const [confirmName, setConfirmName] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function canManage(role: string) {
@@ -92,8 +92,6 @@ export function BrandsManager({
           + New brand
         </Button>
       </div>
-
-      {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
 
       <ul className="space-y-3">
         {brands.map((brand) => (
@@ -126,8 +124,8 @@ export function BrandsManager({
                     disabled={pending}
                     onClick={() => {
                       startTransition(async () => {
-                        await switchWorkspace(brand.id);
-                        router.refresh();
+                        const result = await runAction(switchWorkspace(brand.id), { success: `Switched to ${brand.name}`, error: "Couldn't switch brand" });
+                        if (result?.ok) router.refresh();
                       });
                     }}
                   >
@@ -177,18 +175,15 @@ export function BrandsManager({
                     return;
                   }
                 }
-                const result = await updateBrand(
-                  editing.id,
-                  String(formData.get("name") ?? ""),
-                  String(formData.get("timezone") ?? ""),
-                  logo,
+                const result = await runAction(
+                  updateBrand(editing.id, String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""), logo),
+                  { success: "Brand saved", error: "Couldn't save brand" },
                 );
-                if (!result.ok) {
-                  setError(result.error);
+                if (!result?.ok) {
+                  if (result) setError(result.error);
                   return;
                 }
                 setEditing(null);
-                setMessage("Brand saved.");
                 router.refresh();
               }}
             >
@@ -236,13 +231,13 @@ export function BrandsManager({
             <form
               className="space-y-4"
               action={async () => {
-                const result = await deleteBrand(deleting.id, confirmName);
-                if (!result.ok) {
-                  setError(result.error);
+                const name = deleting.name;
+                const result = await runAction(deleteBrand(deleting.id, confirmName), { loading: "Deleting brand…", success: `${name} deleted`, error: "Couldn't delete brand" });
+                if (!result?.ok) {
+                  if (result) setError(result.error);
                   return;
                 }
                 setDeleting(null);
-                setMessage("Brand deleted.");
                 router.refresh();
                 router.push("/dashboard");
               }}

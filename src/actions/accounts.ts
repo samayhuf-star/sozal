@@ -139,7 +139,12 @@ export async function disconnectAccount(accountId: string) {
   });
   if (!account) return { ok: false as const, error: "Account not found." };
   if (account.postformeAccountId && postForMe().mode === "live") {
-    await postForMe().disconnectAccount(account.postformeAccountId);
+    try {
+      await postForMe().disconnectAccount(account.postformeAccountId);
+    } catch (error) {
+      console.error("[sozal] disconnect", account.id, error instanceof Error ? error.message : error);
+      return { ok: false as const, error: "Post for Me didn't accept the disconnect. Try again in a minute." };
+    }
   }
   await prisma.socialAccount.update({
     where: { id: account.id },
