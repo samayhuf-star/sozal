@@ -2,7 +2,6 @@ import "server-only";
 
 import { healthFromRemoteStatus, syncedHealthDetail } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
-import { entitlementsFor } from "@/lib/entitlements";
 import { platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe } from "@/lib/postforme";
 import type { RemoteAccount } from "@/lib/postforme/types";
@@ -17,7 +16,7 @@ function isDiviMood(workspaceId: string | null | undefined) {
 async function findWorkspaceByExternalId(externalId: string) {
   return prisma.workspace.findFirst({
     where: { OR: [{ id: externalId }, { postformeExternalId: externalId }] },
-    include: { billingAccount: { include: { owner: { select: { email: true } } } } },
+    select: { id: true },
   });
 }
 
@@ -104,14 +103,9 @@ async function upsertLocalAccount(targetWorkspaceId: string, remote: RemoteAccou
   if (health === "DISCONNECTED") return "skipped" as const;
   const workspace = await prisma.workspace.findUnique({
     where: { id: targetWorkspaceId },
-    include: { billingAccount: { include: { owner: { select: { email: true } } } } },
+    select: { id: true },
   });
   if (!workspace) return "skipped" as const;
-  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
-  const connected = await prisma.socialAccount.count({
-    where: { workspaceId: targetWorkspaceId, health: { not: "DISCONNECTED" } },
-  });
-  if (connected >= entitlements.accountsPerWorkspace) return "capped" as const;
   await prisma.socialAccount.create({
     data: {
       workspaceId: targetWorkspaceId,
@@ -145,7 +139,7 @@ export async function syncWorkspaceAccounts(workspaceId: string) {
 
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },
-    include: { billingAccount: { include: { owner: { select: { email: true } } } } },
+    select: { id: true, postformeExternalId: true },
   });
   if (!workspace) return { synced: 0, live: true as const };
 
@@ -160,7 +154,7 @@ export async function syncWorkspaceAccounts(workspaceId: string) {
     // An empty external_id must not be claimed by whichever brand page is open.
     if (remote.externalId === workspaceId || remote.externalId === workspace.postformeExternalId) {
       const result = await upsertLocalAccount(workspaceId, remote);
-      if (result !== "skipped" && result !== "capped") synced += 1;
+      if (result !== "skipped") synced += 1;
       seen.add(remote.id);
       continue;
     }
@@ -229,7 +223,6 @@ export async function reconcileSocialAccounts() {
       if (result === "created") counts.created += 1;
       else if (result === "moved") counts.moved += 1;
       else if (result === "updated") counts.updated += 1;
-      else if (result === "capped") counts.capped += 1;
       else counts.skipped += 1;
       seen.add(remote.id);
       continue;

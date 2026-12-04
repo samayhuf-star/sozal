@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { AdminUserDetailPanel } from "@/components/admin-user-detail-panel";
 import { prisma } from "@/lib/db";
+import { presentBilling } from "@/lib/entitlements";
 
 export default async function AdminUserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,9 +34,9 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           email: user.email,
           name: user.name,
           platformRole: user.platformRole,
-          plan: user.billing?.plan ?? null,
-          billingStatus: user.billing?.status ?? null,
-          trialEndsAt: user.billing?.trialEndsAt?.toISOString() ?? null,
+          plan: user.billing ? presentBilling(user.billing.plan).plan : null,
+          billingStatus: user.billing ? presentBilling(user.billing.plan).billingStatus : null,
+          trialEndsAt: null,
           suspended: Boolean(user.suspendedAt),
           sessions: user._count.sessions,
           memberships: user.memberships.map((m) => ({ brandId: m.workspace.id, brandName: m.workspace.name, role: m.role })),

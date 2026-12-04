@@ -32,9 +32,9 @@ async function main() {
   const billing = await prisma.billingAccount.create({
     data: {
       ownerUserId: samay.id,
-      plan: "TRIAL",
-      status: "TRIALING",
-      trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      plan: "ENTERPRISE",
+      status: "ACTIVE",
+      trialEndsAt: null,
       amountCents: 0,
       currency: "usd",
     },

@@ -1,6 +1,5 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
-import { entitlementsFor } from "@/lib/entitlements";
 import { appUrl } from "@/lib/env";
 import { isReminderPlatform, platformById, PLATFORMS } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
@@ -31,17 +30,10 @@ export async function POST(request: Request) {
     return jsonError(`${platform.label} has no login to connect. Turn it on from the brand's Accounts page; Sozal then emails each ${platform.label} post when it's due.`, 400);
   }
 
-  const workspace = await prisma.workspace.findUnique({
-    where: { id: brandId },
-    include: { billingAccount: { include: { owner: { select: { email: true } } } } },
-  });
+  const workspace = await prisma.workspace.findUnique({ where: { id: brandId } });
   if (!workspace) return jsonError("Brand not found.", 404);
   const adapter = postForMe();
   if (adapter.mode !== "live") return jsonError("Account connections are not enabled on this server.", 503);
-  const ent = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
-  if (!ent.active) return jsonError("This brand's plan is not active.", 403);
-  const connected = await prisma.socialAccount.count({ where: { workspaceId: workspace.id, health: { not: "DISCONNECTED" } } });
-  if (connected >= ent.accountsPerWorkspace) return jsonError(`This brand can connect ${ent.accountsPerWorkspace} accounts.`, 403);
 
   try {
     const { url } = await adapter.createAuthUrl({

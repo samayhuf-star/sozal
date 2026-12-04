@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { entitlementsFor } from "@/lib/entitlements";
 import { rollUsagePeriod } from "@/lib/limits";
 import { cancelPublish } from "@/lib/jobs/queue";
 import { isReminderPlatform, normalizeQuoraLink, platformById } from "@/lib/platforms";
@@ -37,7 +36,6 @@ export async function savePost(input: {
   if ("error" in context) return { ok: false as const, error: context.error };
   const { user, current } = context;
   const workspace = current.workspace;
-  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
 
   const caption = input.caption.trim();
   const title = input.title?.trim() || null;
@@ -72,10 +70,6 @@ export async function savePost(input: {
   if (videos.length > 1) return { ok: false as const, error: "A post can include one video." };
   if (videos.length && images.length) return { ok: false as const, error: "Use images or a video, not both." };
 
-  if (input.intent !== "draft" && !entitlements.active) {
-    return { ok: false as const, error: "Your trial has ended. Choose a plan to publish." };
-  }
-
   let scheduledAt: Date | null = null;
   if (input.intent === "now") scheduledAt = new Date();
   if (input.intent === "schedule") {
@@ -99,10 +93,7 @@ export async function savePost(input: {
   }
 
   if (input.intent !== "draft" && !existing?.countedAt) {
-    const usage = await rollUsagePeriod(workspace.id, workspace.timezone);
-    if (usage && usage.postsThisPeriod >= entitlements.monthlyPosts) {
-      return { ok: false as const, error: `This brand has used its ${entitlements.monthlyPosts} posts for the month.` };
-    }
+    await rollUsagePeriod(workspace.id, workspace.timezone);
   }
 
   const status = input.intent === "draft" ? "DRAFT" : "SCHEDULED";
