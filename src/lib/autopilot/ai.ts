@@ -5,7 +5,7 @@ import { loadSettings } from "@/lib/settings";
 import type { CaptionProvider } from "@/lib/autopilot/types";
 
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
-const OLLAMA_TIMEOUT_MS = 180_000;
+const OLLAMA_TIMEOUT_MS = 600_000;
 
 export class AutopilotSetupError extends Error {}
 
@@ -121,7 +121,7 @@ async function writeJsonOllama<T>(prompt: string): Promise<T> {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     throw new AutopilotSetupError(
       timedOut
-        ? `The local Ollama model ${model} timed out after 3 minutes. Try a smaller batch, or check that the model is running on the AWS VM.`
+        ? `The local Ollama model ${model} timed out after 10 minutes. Try a smaller batch, or check that the model is running on the AWS VM.`
         : `Cannot reach the local Ollama server at ${base}. Start qwen2.5:14b on the AWS VM (port 11434).`,
     );
   }
