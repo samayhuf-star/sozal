@@ -47,3 +47,9 @@ export async function runAction<R extends Result>(
 export function useActionToast() {
   return runAction;
 }
+
+/** Message text from either error shape (`"text"` or `{ message }`). */
+export function errorMessage(error: string | ErrorShape | null | undefined, fallback = "That didn't work.") {
+  if (!error) return fallback;
+  return typeof error === "string" ? error : error.message || fallback;
+}
