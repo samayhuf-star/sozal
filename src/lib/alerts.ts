@@ -35,9 +35,10 @@ export async function dashboardAlerts(input: { workspaceIds: string[]; brandName
         workspaceId: { in: workspaceIds },
         platform: { not: "QUORA" },
         OR: [
-          { health: { in: ["EXPIRING", "RECONNECT", "ERROR"] } },
+          { health: "ERROR" },
+          { health: { in: ["EXPIRING", "RECONNECT"] }, platform: { notIn: ["X", "YOUTUBE"] } },
           { health: "DISCONNECTED", disconnectedAt: { gte: new Date(now - 30 * DAY) } },
-          { health: "HEALTHY", tokenExpiresAt: { lt: new Date(now + 7 * DAY) } },
+          { health: "HEALTHY", platform: { notIn: ["X", "YOUTUBE"] }, tokenExpiresAt: { lt: new Date(now + 7 * DAY) } },
         ],
       },
       orderBy: { updatedAt: "desc" },
