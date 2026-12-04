@@ -1,11 +1,21 @@
 import "server-only";
 
+import { Agent } from "undici";
+
 import { env } from "@/lib/env";
 import { loadSettings } from "@/lib/settings";
 import type { CaptionProvider } from "@/lib/autopilot/types";
 
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
-const OLLAMA_TIMEOUT_MS = 600_000;
+const OLLAMA_TIMEOUT_MS = 1_200_000;
+
+// Node's fetch (undici) defaults headersTimeout/bodyTimeout to 5 minutes.
+// Ollama with stream:false only sends headers when generation finishes, so we raise both.
+const ollamaAgent = new Agent({
+  headersTimeout: OLLAMA_TIMEOUT_MS,
+  bodyTimeout: OLLAMA_TIMEOUT_MS,
+  connectTimeout: 30_000,
+});
 
 export class AutopilotSetupError extends Error {}
 
@@ -115,13 +125,14 @@ async function writeJsonOllama<T>(prompt: string): Promise<T> {
         messages: [{ role: "user", content: prompt }],
         options: { temperature: 0.8 },
       }),
+      dispatcher: ollamaAgent,
       signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
     });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     throw new AutopilotSetupError(
       timedOut
-        ? `The local Ollama model ${model} timed out after 10 minutes. Try a smaller batch, or check that the model is running on the AWS VM.`
+        ? `The local Ollama model ${model} timed out after 20 minutes. Try a smaller batch, or check that the model is running on the AWS VM.`
         : `Cannot reach the local Ollama server at ${base}. Start qwen2.5:14b on the AWS VM (port 11434).`,
     );
   }

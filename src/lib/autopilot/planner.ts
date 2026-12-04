@@ -88,7 +88,7 @@ export async function writePlan(input: { brand: string; settings: AutopilotSetti
   const plan: PlannedPost[] = [];
   const provider = input.settings.captionProvider ?? "OLLAMA";
   // Ollama on the shared VM: small sequential chunks so we do not overload it.
-  const chunk = provider === "OLLAMA" ? 3 : 10;
+  const chunk = provider === "OLLAMA" ? 1 : 10;
   for (let start = 0; start < all.length; start += chunk) {
     const batch = all.slice(start, start + chunk);
     let written: Written["posts"];
