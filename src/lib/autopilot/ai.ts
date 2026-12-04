@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Agent } from "undici";
+import { Agent } from "node:undici";
 
 import { env } from "@/lib/env";
 import { loadSettings } from "@/lib/settings";
