@@ -25,6 +25,21 @@ export function autopilotMock() {
 
 type GeminiPart = { text?: string; inlineData?: { mimeType: string; data: string } };
 
+
+function geminiHttpError(status: number, body: string) {
+  const text = redact(body);
+  if (status === 403 || /PERMISSION_DENIED|ACCESS_DENIED/i.test(text)) {
+    return "Gemini key rejected by Google. Use a key from a Google Cloud project with the Generative Language API enabled.";
+  }
+  if (status === 400 && /API_KEY_INVALID|API key not valid|INVALID_ARGUMENT/i.test(text)) {
+    return "Gemini key rejected by Google. The key is invalid.";
+  }
+  if (status === 429) {
+    return "Gemini rate-limited this request. Try again in a few minutes.";
+  }
+  return `Gemini ${status}: ${text}`;
+}
+
 async function gemini(model: string, body: Record<string, unknown>) {
   const key = await geminiKey();
   const response = await fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
@@ -34,7 +49,7 @@ async function gemini(model: string, body: Record<string, unknown>) {
     signal: AbortSignal.timeout(120_000),
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`Gemini ${response.status}: ${redact(text)}`);
+  if (!response.ok) throw new Error(geminiHttpError(response.status, text));
   const json = JSON.parse(text) as { candidates?: { content?: { parts?: GeminiPart[] } }[] };
   return json.candidates?.[0]?.content?.parts ?? [];
 }

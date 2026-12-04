@@ -8,7 +8,7 @@ import { hashValue } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { appUrl } from "@/lib/env";
-import { getAppName, getTrialDays, setSetting, SETTING_KEYS } from "@/lib/settings";
+import { getAppName, getTrialDays, setSetting, SETTING_KEYS, INTEGRATION_KEY_LIST } from "@/lib/settings";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLANS: PlanTier[] = ["TRIAL", "INDIVIDUAL", "AGENCY", "ENTERPRISE"];
@@ -247,14 +247,7 @@ export async function saveAppSettings(input: {
   return { ok: true as const };
 }
 
-const INTEGRATION_KEYS = new Set([
-  "POSTFORME_API_KEY",
-  "POSTFORME_WEBHOOK_SECRET",
-  "STRIPE_SECRET_KEY",
-  "STRIPE_WEBHOOK_SECRET",
-  "RESEND_API_KEY",
-  "EMAIL_FROM",
-]);
+const INTEGRATION_KEYS = new Set<string>(INTEGRATION_KEY_LIST);
 
 export async function saveIntegrationSecret(input: { key: string; value: string; actorId?: string | null }) {
   if (!INTEGRATION_KEYS.has(input.key)) return { ok: false as const, error: "Unknown integration." };
