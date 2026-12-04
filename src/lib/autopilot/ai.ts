@@ -1,7 +1,6 @@
 import "server-only";
 
-import { Agent } from "node:undici";
-
+import { request as httpRequest } from "node:http";
 import { env } from "@/lib/env";
 import { loadSettings } from "@/lib/settings";
 import type { CaptionProvider } from "@/lib/autopilot/types";
@@ -9,13 +8,39 @@ import type { CaptionProvider } from "@/lib/autopilot/types";
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
 const OLLAMA_TIMEOUT_MS = 1_200_000;
 
-// Node's fetch (undici) defaults headersTimeout/bodyTimeout to 5 minutes.
-// Ollama with stream:false only sends headers when generation finishes, so we raise both.
-const ollamaAgent = new Agent({
-  headersTimeout: OLLAMA_TIMEOUT_MS,
-  bodyTimeout: OLLAMA_TIMEOUT_MS,
-  connectTimeout: 30_000,
-});
+/** POST JSON with a real socket timeout. Node fetch (undici) caps header/body wait at 5 minutes, which is too short for CPU Ollama. */
+function postJson(url: string, body: unknown, timeoutMs: number): Promise<{ ok: boolean; status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const req = httpRequest(
+      {
+        hostname: target.hostname,
+        port: target.port || "80",
+        path: `${target.pathname}${target.search}`,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+        res.on("end", () => {
+          const status = res.statusCode ?? 0;
+          resolve({ ok: status >= 200 && status < 300, status, text: Buffer.concat(chunks).toString("utf8") });
+        });
+      },
+    );
+    req.on("timeout", () => {
+      req.destroy();
+      const error = new Error("timeout");
+      error.name = "TimeoutError";
+      reject(error);
+    });
+    req.on("error", reject);
+    req.write(JSON.stringify(body));
+    req.end();
+  });
+}
 
 export class AutopilotSetupError extends Error {}
 
@@ -113,21 +138,19 @@ async function writeJsonGemini<T>(prompt: string): Promise<T> {
 async function writeJsonOllama<T>(prompt: string): Promise<T> {
   const model = ollamaModel();
   const base = ollamaBaseUrl();
-  let response: Response;
+  let response: { ok: boolean; status: number; text: string };
   try {
-    response = await fetch(`${base}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    response = await postJson(
+      `${base}/api/chat`,
+      {
         model,
         stream: false,
         format: "json",
         messages: [{ role: "user", content: prompt }],
         options: { temperature: 0.8 },
-      }),
-      dispatcher: ollamaAgent,
-      signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
-    });
+      },
+      OLLAMA_TIMEOUT_MS,
+    );
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     throw new AutopilotSetupError(
@@ -136,7 +159,7 @@ async function writeJsonOllama<T>(prompt: string): Promise<T> {
         : `Cannot reach the local Ollama server at ${base}. Start qwen2.5:14b on the AWS VM (port 11434).`,
     );
   }
-  const text = await response.text();
+  const text = response.text;
   if (!response.ok) {
     throw new AutopilotSetupError(`The local Ollama model did not answer (${response.status}). ${redact(text)}`);
   }
