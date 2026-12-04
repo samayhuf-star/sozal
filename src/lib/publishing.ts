@@ -242,12 +242,14 @@ export async function sweepDuePosts() {
 export async function syncPublishingPosts() {
   const pending = await prisma.post.findMany({
     where: { status: "PUBLISHING", postformePostId: { not: null }, updatedAt: { lte: new Date(Date.now() - 15_000) } },
-    select: { id: true, postformePostId: true, updatedAt: true },
-    take: 20,
+    select: { id: true, postformePostId: true, updatedAt: true, scheduledAt: true },
+    orderBy: { updatedAt: "asc" },
+    take: 10,
   });
   const adapter = postForMe();
   let settledCount = 0;
   for (const post of pending) {
+    let pollFailed = false;
     try {
       const results = await adapter.getPostResults(post.postformePostId!);
       const settled = results.filter((result) => result.status !== "pending");
@@ -257,9 +259,16 @@ export async function syncPublishingPosts() {
         continue;
       }
     } catch (error) {
-      console.error("[sozal] result sync", post.id, error instanceof Error ? error.message : error);
+      pollFailed = true;
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("[sozal] result sync", post.id, message);
+      // Rate limited: stop now and let the next run continue, instead of judging posts we could not check.
+      if (/\b429\b|rate.?limit/i.test(message)) break;
     }
-    if (Date.now() - post.updatedAt.getTime() > 30 * 60_000) {
+    // Give up only when Post for Me answered "still pending" (never after an error or a rate limit) and
+    // the post has been due for 30 minutes. Posts scheduled for later are still legitimately waiting.
+    const dueSince = Math.max(post.updatedAt.getTime(), post.scheduledAt?.getTime() ?? 0);
+    if (!pollFailed && Date.now() - dueSince > 30 * 60_000) {
       await prisma.postTarget.updateMany({
         where: { postId: post.id, status: "PUBLISHING" },
         data: { status: "FAILED", failureReason: "No confirmation came back from the network within 30 minutes. Retry the post." },
