@@ -1,5 +1,5 @@
 import { PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
-import { publishPost, sweepDuePosts } from "@/lib/publishing";
+import { publishPost, refreshMetrics, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
 
 const globalForWorker = globalThis as unknown as { postlyWorker?: boolean };
 
@@ -22,6 +22,12 @@ export async function startWorker() {
 
   setInterval(() => {
     void sweepDuePosts().catch((error) => console.error("[sozal] sweep", error));
+    void syncPublishingPosts().catch((error) => console.error("[sozal] result sync", error));
   }, 8000);
+  // Hourly: refresh stats for anything published in the last 14 days.
+  setInterval(() => {
+    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    void refreshMetrics({ post: { publishedAt: { gte: since } } }).catch((error) => console.error("[sozal] metrics", error));
+  }, 60 * 60 * 1000);
   void sweepDuePosts().catch((error) => console.error("[sozal] sweep", error));
 }

@@ -126,19 +126,25 @@ export async function applyResults(
     if (isReminderPlatform(target.socialAccount.platform)) continue;
     const match =
       results.find((result) => result.accountId && result.accountId === target.socialAccount.postformeAccountId) ??
-      (results.length === 1 ? results[0] : undefined);
+      (results.length === 1 && post.targets.filter((t) => !isReminderPlatform(t.socialAccount.platform)).length === 1
+        ? results[0]
+        : undefined);
     if (!match) continue;
     await prisma.postTarget.update({
       where: { id: target.id },
       data: {
         status: match.status === "success" ? "PUBLISHED" : match.status === "failed" ? "FAILED" : "PUBLISHING",
         failureReason: match.error ?? null,
-        platformUrl: match.platformUrl ?? null,
-        likes: match.metrics?.likes ?? null,
-        comments: match.metrics?.comments ?? null,
-        views: match.metrics?.views ?? null,
-        shares: match.metrics?.shares ?? null,
-        metricsSyncedAt: match.metrics ? new Date() : null,
+        ...(match.platformUrl ? { platformUrl: match.platformUrl } : {}),
+        ...(match.metrics
+          ? {
+              likes: match.metrics.likes ?? null,
+              comments: match.metrics.comments ?? null,
+              views: match.metrics.views ?? null,
+              shares: match.metrics.shares ?? null,
+              metricsSyncedAt: new Date(),
+            }
+          : {}),
       },
     });
   }
@@ -153,7 +159,13 @@ export async function applyResults(
  */
 async function finalizePostStatus(postId: string, remoteId: string | null, options?: { keepPublishing?: boolean }) {
   const targets = await prisma.postTarget.findMany({ where: { postId } });
-  if (options?.keepPublishing && targets.some((target) => target.status === "PUBLISHING")) return;
+  // A post is only done once every target has an outcome; otherwise the first account's
+  // result would mark the whole post published while the others are still in flight.
+  if (targets.some((target) => target.status === "PUBLISHING")) {
+    if (options?.keepPublishing) return;
+    await prisma.post.update({ where: { id: postId }, data: { status: "PUBLISHING", postformePostId: remoteId ?? undefined } });
+    return;
+  }
   const failed = targets.filter((target) => target.status === "FAILED");
   const done = targets.filter((target) => target.status === "PUBLISHED" || target.status === "REMINDED");
   const status = failed.length === 0 ? "PUBLISHED" : done.length === 0 ? "FAILED" : "PARTIAL";
@@ -178,6 +190,84 @@ export async function sweepDuePosts() {
   for (const post of due) {
     await publishPost(post.id);
   }
+}
+
+/**
+ * Posts handed to Post for Me wait for a webhook to say how each account went. If the
+ * webhook is not arriving (wrong URL after a server move, wrong secret) they would sit in
+ * PUBLISHING forever, so ask Post for Me directly. Gives up after 30 minutes.
+ */
+export async function syncPublishingPosts() {
+  const pending = await prisma.post.findMany({
+    where: { status: "PUBLISHING", postformePostId: { not: null }, updatedAt: { lte: new Date(Date.now() - 15_000) } },
+    select: { id: true, postformePostId: true, updatedAt: true },
+    take: 20,
+  });
+  const adapter = postForMe();
+  for (const post of pending) {
+    try {
+      const results = await adapter.getPostResults(post.postformePostId!);
+      const settled = results.filter((result) => result.status !== "pending");
+      if (settled.length > 0) {
+        await applyResults(post.id, post.postformePostId, settled);
+        continue;
+      }
+    } catch (error) {
+      console.error("[sozal] result sync", post.id, error instanceof Error ? error.message : error);
+    }
+    if (Date.now() - post.updatedAt.getTime() > 30 * 60_000) {
+      await prisma.postTarget.updateMany({
+        where: { postId: post.id, status: "PUBLISHING" },
+        data: { status: "FAILED", failureReason: "No confirmation came back from the network within 30 minutes. Retry the post." },
+      });
+      await finalizePostStatus(post.id, post.postformePostId);
+    }
+  }
+}
+
+function sameUrl(a?: string | null, b?: string | null) {
+  if (!a || !b) return false;
+  const clean = (value: string) => value.replace(/^https?:\/\/(www\.)?/i, "").replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+  return clean(a) === clean(b);
+}
+
+/** Pull fresh likes/comments/views/shares for published targets from each account's feed. */
+export async function refreshMetrics(where: Prisma.PostTargetWhereInput) {
+  const targets = await prisma.postTarget.findMany({
+    where: { ...where, status: "PUBLISHED", platformUrl: { not: null }, socialAccount: { postformeAccountId: { not: null } } },
+    include: { socialAccount: true },
+    take: 300,
+  });
+  const adapter = postForMe();
+  const byAccount = new Map<string, typeof targets>();
+  for (const target of targets) {
+    const key = target.socialAccount.postformeAccountId!;
+    byAccount.set(key, [...(byAccount.get(key) ?? []), target]);
+  }
+  let updated = 0;
+  for (const [accountId, list] of byAccount) {
+    try {
+      const feed = await adapter.getFeedMetrics(accountId);
+      for (const target of list) {
+        const hit = feed.find((item) => sameUrl(item.platformUrl, target.platformUrl));
+        if (!hit?.metrics) continue;
+        await prisma.postTarget.update({
+          where: { id: target.id },
+          data: {
+            likes: hit.metrics.likes ?? null,
+            comments: hit.metrics.comments ?? null,
+            views: hit.metrics.views ?? null,
+            shares: hit.metrics.shares ?? null,
+            metricsSyncedAt: new Date(),
+          },
+        });
+        updated += 1;
+      }
+    } catch (error) {
+      console.error("[sozal] metrics refresh", accountId, error instanceof Error ? error.message : error);
+    }
+  }
+  return updated;
 }
 
 export type ResultPayload = Prisma.JsonObject;

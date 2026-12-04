@@ -13,6 +13,7 @@ export interface RemoteResult {
   status: "success" | "failed" | "pending";
   error?: string | null;
   platformUrl?: string | null;
+  platformPostId?: string | null;
   metrics?: {
     likes?: number | null;
     comments?: number | null;
@@ -62,4 +63,6 @@ export interface PostForMeAdapter {
   disconnectAccount(id: string): Promise<void>;
   createPost(input: CreateRemotePostInput): Promise<CreatedRemotePost>;
   getFeedMetrics(accountId: string): Promise<RemoteResult[]>;
+  /** Per-account outcome of a post already handed to Post for Me. Empty while still processing. */
+  getPostResults(remotePostId: string): Promise<RemoteResult[]>;
 }
