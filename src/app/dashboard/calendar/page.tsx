@@ -32,7 +32,10 @@ export default async function CalendarPage({
         { scheduledAt: null, createdAt: { gte: rangeStart, lt: rangeEnd } },
       ],
     },
-    include: { targets: { include: { socialAccount: true } } },
+    include: {
+      targets: { include: { socialAccount: true } },
+      media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+    },
     orderBy: { scheduledAt: "asc" },
   });
 
@@ -60,6 +63,12 @@ export default async function CalendarPage({
       status: post.status,
       draggable: post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED",
       account: post.targets[0]?.socialAccount.username ?? "",
+      media: post.media.map((item) => ({
+        id: item.mediaAsset.id,
+        url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
+        kind: item.mediaAsset.kind,
+        contentType: item.mediaAsset.contentType,
+      })),
     });
   }
 

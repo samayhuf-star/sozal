@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { entitlementsFor } from "@/lib/entitlements";
 import { rollUsagePeriod } from "@/lib/limits";
 import { cancelPublish } from "@/lib/jobs/queue";
-import { isReminderPlatform, normalizeQuoraLink } from "@/lib/platforms";
+import { isReminderPlatform, normalizeQuoraLink, platformById } from "@/lib/platforms";
 import { publishPost, schedulePostJob } from "@/lib/publishing";
 import { replaceDateKeepTime, zonedInputToUtc } from "@/lib/time";
 
@@ -262,6 +262,61 @@ export async function skipQueuePost(postId: string) {
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/calendar");
   return { ok: true as const };
+}
+
+export async function approveQueuePosts(postIds: string[]) {
+  const context = await editorContext();
+  if ("error" in context) {
+    return { ok: false as const, error: context.error, approved: [] as string[], failed: postIds.map((id) => ({ id, error: context.error })) };
+  }
+  const unique = [...new Set(postIds.filter(Boolean))].slice(0, 200);
+  const approved: string[] = [];
+  const failed: { id: string; error: string }[] = [];
+  for (const id of unique) {
+    const result = await approveQueuePost(id);
+    if (result.ok) approved.push(id);
+    else failed.push({ id, error: result.error ?? "That post could not be updated." });
+  }
+  return { ok: failed.length === 0, approved, failed, error: failed[0]?.error };
+}
+
+export async function skipQueuePosts(postIds: string[]) {
+  const context = await editorContext();
+  if ("error" in context) {
+    return { ok: false as const, error: context.error, approved: [] as string[], failed: postIds.map((id) => ({ id, error: context.error })) };
+  }
+  const unique = [...new Set(postIds.filter(Boolean))].slice(0, 200);
+  const approved: string[] = [];
+  const failed: { id: string; error: string }[] = [];
+  for (const id of unique) {
+    const result = await skipQueuePost(id);
+    if (result.ok) approved.push(id);
+    else failed.push({ id, error: result.error ?? "That post could not be updated." });
+  }
+  return { ok: failed.length === 0, approved, failed, error: failed[0]?.error };
+}
+
+export async function approveAllQueuePosts(network?: string) {
+  const context = await editorContext();
+  if ("error" in context) {
+    return { ok: false as const, error: context.error, approved: [] as string[], failed: [] as { id: string; error: string }[] };
+  }
+  const posts = await prisma.post.findMany({
+    where: {
+      workspaceId: context.current.workspaceId,
+      status: { in: ["DRAFT", "SCHEDULED", "FAILED", "PARTIAL"] },
+    },
+    include: { targets: { include: { socialAccount: true } } },
+  });
+  const ids = posts
+    .filter((post) => post.status !== "DRAFT" || post.scheduledAt)
+    .filter((post) => {
+      if (!network) return true;
+      const label = platformById(post.targets[0]?.socialAccount.platform ?? "")?.label ?? "Sozal";
+      return label === network;
+    })
+    .map((post) => post.id);
+  return approveQueuePosts(ids);
 }
 
 /** A reminder network (Quora) was posted by hand: record it, with the live link if given. */

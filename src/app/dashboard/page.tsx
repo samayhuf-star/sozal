@@ -13,8 +13,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const posts = await prisma.post.findMany({
     where: { workspaceId: workspace.id, status: { not: "PUBLISHING" } },
     orderBy: { updatedAt: "desc" },
-    take: 40,
-    include: { targets: { include: { socialAccount: true } } },
+    take: 250,
+    include: {
+      targets: { include: { socialAccount: true } },
+      media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+    },
   });
 
   const today = dayKey(new Date(), workspace.timezone);
@@ -41,6 +44,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         time: relative(when),
         day: day === today ? "Today" : formatInZone(when, workspace.timezone, { hour: undefined, minute: undefined, month: "short", day: "numeric" }),
         kind: failed ? "failed" : published ? "published" : "pending",
+        media: post.media.map((item) => ({
+          id: item.mediaAsset.id,
+          url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
+          kind: item.mediaAsset.kind,
+          contentType: item.mediaAsset.contentType,
+        })),
       };
     });
 
