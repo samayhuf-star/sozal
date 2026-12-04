@@ -36,6 +36,18 @@ type Written = {
   }[];
 };
 
+
+function asStringList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === "string") {
+    return value
+      .split(/[,\n]+|\s+#/)
+      .map((item) => item.replace(/^#/, "").trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 function prompt(input: { brand: string; notes: string; recent: string[]; batch: ReturnType<typeof slots> }) {
   const items = input.batch
     .map((slot, n) => `${n + 1}. ${slot.kind} for ${slot.scheduledLocal.replace("T", " ")} (${SLIDES[slot.kind][0]}-${SLIDES[slot.kind][1]} slides)`)
@@ -117,7 +129,7 @@ export async function writePlan(input: { brand: string; settings: AutopilotSetti
         title: String(post.title ?? post.topic ?? input.brand).slice(0, 120),
         slides,
         caption: String(post.caption ?? "").trim(),
-        hashtags: (post.hashtags ?? []).map(String).slice(0, 20),
+        hashtags: asStringList(post.hashtags).slice(0, 20),
         imagePrompt: String(post.imagePrompt ?? "").slice(0, 600),
         videoPrompt: String(post.videoPrompt ?? "").slice(0, 600),
         status: "planned",
