@@ -215,6 +215,7 @@ model SocialAccount {
   displayName        String
   username           String
   avatarUrl          String?
+  linkedEmail        String?
   health             AccountHealth  @default(HEALTHY)
   healthDetail       String?
   connectedAt        DateTime       @default(now())

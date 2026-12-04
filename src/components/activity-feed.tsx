@@ -13,7 +13,7 @@ export interface FeedCard {
   title: string;
   subline: string;
   network: string;
-  destinations: { platform: string; account: string; handle: string }[];
+  destinations: { platform: string; account: string; handle: string; email: string }[];
   time: string;
   day: string;
   kind: "pending" | "published" | "failed";
@@ -222,7 +222,7 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
                               card.destinations.map((dest, index) => (
                                 <span key={index} className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">
                                   <span className="font-medium text-foreground">{dest.platform}</span>
-                                  <span>→ {dest.account}{dest.handle ? ` (${dest.handle})` : ""}</span>
+                                  <span>→ {dest.account}{dest.handle ? ` (${dest.handle})` : ""}{dest.email ? ` · ✉ ${dest.email}` : ""}</span>
                                 </span>
                               ))
                             )}

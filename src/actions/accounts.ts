@@ -226,6 +226,7 @@ export async function importLiveAccounts(accountIds: string[], options?: { reval
       displayName: remote.displayName,
       username: remote.username,
       avatarUrl: remote.avatarUrl,
+      ...(remote.email ? { linkedEmail: remote.email } : {}),
       health,
       healthDetail: remote.status,
       disconnectedAt: health === "DISCONNECTED" ? new Date() : null,
