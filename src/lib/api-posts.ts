@@ -1,7 +1,6 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import { entitlementsFor } from "@/lib/entitlements";
 import { rollUsagePeriod } from "@/lib/limits";
 import { publishPost, schedulePostJob } from "@/lib/publishing";
 import { zonedInputToUtc } from "@/lib/time";
@@ -22,13 +21,9 @@ export async function writePost(input: {
   overrides?: { accountId: string; caption: string }[];
   mediaIds?: string[];
 }) {
-  const workspace = await prisma.workspace.findUnique({
-    where: { id: input.workspaceId },
-    include: { billingAccount: { include: { owner: { select: { email: true } } } } },
-  });
+  const workspace = await prisma.workspace.findUnique({ where: { id: input.workspaceId } });
   if (!workspace) return { ok: false as const, error: "Brand not found.", status: 404 };
 
-  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
   const caption = (input.caption ?? "").trim();
   const title = input.title?.trim() || null;
   const mediaIds = input.mediaIds ?? [];
@@ -55,10 +50,6 @@ export async function writePost(input: {
   const images = media.filter((item) => item.kind === "IMAGE");
   if (videos.length > 1) return { ok: false as const, error: "A post can include one video.", status: 400 };
   if (videos.length && images.length) return { ok: false as const, error: "Use images or a video, not both.", status: 400 };
-
-  if (input.intent !== "draft" && !entitlements.active) {
-    return { ok: false as const, error: "This brand cannot publish on its current plan.", status: 403 };
-  }
 
   const timezone = input.timezone || workspace.timezone;
   let scheduledAt: Date | null = null;
@@ -91,10 +82,7 @@ export async function writePost(input: {
   }
 
   if (input.intent !== "draft" && !existing?.countedAt) {
-    const usage = await rollUsagePeriod(workspace.id, workspace.timezone);
-    if (usage && usage.postsThisPeriod >= entitlements.monthlyPosts) {
-      return { ok: false as const, error: `This brand has used its ${entitlements.monthlyPosts} posts for the month.`, status: 403 };
-    }
+    await rollUsagePeriod(workspace.id, workspace.timezone);
   }
 
   const status = input.intent === "draft" ? "DRAFT" : "SCHEDULED";

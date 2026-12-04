@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { AdminBrandPanel } from "@/components/admin-brand-panel";
 import { prisma } from "@/lib/db";
+import { presentBilling } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
 
 export default async function AdminBrandPage({ params }: { params: Promise<{ id: string }> }) {
@@ -38,9 +39,9 @@ export default async function AdminBrandPage({ params }: { params: Promise<{ id:
           timezone: brand.timezone,
           hasLogo: Boolean(brand.logoUrl),
           ownerEmail: brand.billingAccount.owner.email,
-          plan: brand.billingAccount.plan,
-          billingStatus: brand.billingAccount.status,
-          trialEndsAt: brand.billingAccount.trialEndsAt?.toISOString() ?? null,
+          plan: presentBilling(brand.billingAccount.plan).plan,
+          billingStatus: presentBilling(brand.billingAccount.plan).billingStatus,
+          trialEndsAt: null,
           members: brand.members.map((m) => ({ userId: m.user.id, email: m.user.email, name: m.user.name, role: m.role })),
           accounts: brand.accounts,
           posts: brand.posts.map((p) => ({

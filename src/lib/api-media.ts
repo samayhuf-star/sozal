@@ -1,7 +1,6 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import { entitlementsFor } from "@/lib/entitlements";
 import { appUrl } from "@/lib/env";
 import { putObject } from "@/lib/storage";
 
@@ -22,15 +21,9 @@ export async function storeApiMedia(input: { workspaceId: string; filename: stri
 
   const workspace = await prisma.workspace.findUnique({
     where: { id: input.workspaceId },
-    include: { billingAccount: { include: { owner: { select: { email: true } } } } },
+    select: { id: true },
   });
   if (!workspace) return { ok: false as const, status: 404, error: "Brand not found." };
-  if (kind === "VIDEO") {
-    const ent = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
-    if (!ent.unlimited && Number.isFinite(ent.videoStorageBytes) && workspace.videoBytes + BigInt(size) > BigInt(ent.videoStorageBytes)) {
-      return { ok: false as const, status: 400, error: "This brand is at its video storage cap." };
-    }
-  }
 
   const asset = await prisma.mediaAsset.create({
     data: {

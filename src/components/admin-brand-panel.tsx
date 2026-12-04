@@ -109,7 +109,7 @@ export function AdminBrandPanel({ brand, timezones }: { brand: AdminBrand; timez
             ) : null}
           </div>
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            Plan, status and trial date belong to the owner&apos;s billing account, so they apply to every brand that owner has.
+            Plan and status are stored on the owner&apos;s billing account and do not limit access.
             Changing the owner moves the brand to that person&apos;s billing account and makes them an owner member.
           </p>
         </form>

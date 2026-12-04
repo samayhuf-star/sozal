@@ -18,7 +18,7 @@ export default async function BrandsPage() {
   }
 
   const billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: user.id } });
-  const entitlements = billing ? entitlementsFor(billing, user.email) : null;
+  const entitlements = entitlementsFor();
   const ownedCount = billing ? await prisma.workspace.count({ where: { billingAccountId: billing.id } }) : 0;
 
   const workspaceIds = memberships.map((member) => member.workspaceId);
@@ -47,11 +47,11 @@ export default async function BrandsPage() {
         role: member.role,
         accounts: accountsByWorkspace.get(member.workspaceId) ?? [],
       }))}
-      canCreate={entitlements ? ownedCount < entitlements.workspaces : true}
-      limitMessage={entitlements ? brandLimitMessage(entitlements) : "Upgrade to add more brands."}
+      canCreate
+      limitMessage={brandLimitMessage(entitlements)}
       used={ownedCount}
-      limit={entitlements?.workspaces ?? 1}
-      planName={entitlements?.planName ?? "Trial"}
+      limit={entitlements.workspaces}
+      planName={entitlements.planName}
     />
   );
 }

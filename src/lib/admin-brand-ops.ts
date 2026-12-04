@@ -5,7 +5,7 @@ import type { MemberRole, PlanTier, PostStatus, SubscriptionStatus } from "@pris
 
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
-import { getTrialDays } from "@/lib/settings";
+import { INTERNAL_BILLING, presentBilling } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
 
 // Superadmin operations on any brand (workspace), its members, accounts and posts.
@@ -54,7 +54,7 @@ async function ensureUserWithBilling(email: string) {
   let billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: user.id } });
   if (!billing) {
     billing = await prisma.billingAccount.create({
-      data: { ownerUserId: user.id, plan: "TRIAL", status: "TRIALING", trialEndsAt: new Date(Date.now() + (await getTrialDays()) * 86400000) },
+      data: { ownerUserId: user.id, ...INTERNAL_BILLING },
     });
   }
   return { user, billing };
@@ -80,9 +80,7 @@ export async function serializeBrand(id: string) {
     owner: brand.billingAccount.owner,
     billing: {
       id: brand.billingAccount.id,
-      plan: brand.billingAccount.plan,
-      status: brand.billingAccount.status,
-      trialEndsAt: brand.billingAccount.trialEndsAt,
+      ...presentBilling(brand.billingAccount.plan),
       currentPeriodEnd: brand.billingAccount.currentPeriodEnd,
     },
     members: brand.members.map((m) => ({ userId: m.user.id, email: m.user.email, name: m.user.name, role: m.role })),
@@ -176,20 +174,23 @@ export async function adminUpdateBrand(input: Actor & {
   if (input.plan !== undefined && input.plan !== "") {
     const plan = input.plan.trim().toUpperCase() as PlanTier;
     if (!PLANS.includes(plan)) return fail("plan must be TRIAL, INDIVIDUAL, AGENCY, or ENTERPRISE.");
-    billingData.plan = plan;
+    billingData.plan = plan === "TRIAL" ? "ENTERPRISE" : plan;
+    billingData.status = "ACTIVE";
+    billingData.trialEndsAt = null;
   }
   if (input.billingStatus !== undefined && input.billingStatus !== "") {
     const status = input.billingStatus.trim().toUpperCase() as SubscriptionStatus;
     if (!STATUSES.includes(status)) return fail(`billingStatus must be one of ${STATUSES.join(", ")}.`);
-    billingData.status = status;
+    billingData.status = "ACTIVE";
+    billingData.trialEndsAt = null;
   }
   if (input.trialEndsAt !== undefined) {
-    if (input.trialEndsAt === null || input.trialEndsAt === "") billingData.trialEndsAt = null;
-    else {
+    if (input.trialEndsAt !== null && input.trialEndsAt !== "") {
       const when = new Date(input.trialEndsAt);
       if (Number.isNaN(when.getTime())) return fail("trialEndsAt must be an ISO date.");
-      billingData.trialEndsAt = when;
     }
+    billingData.trialEndsAt = null;
+    billingData.status = "ACTIVE";
   }
 
   if (Object.keys(data).length) await prisma.workspace.update({ where: { id: brand.id }, data });
@@ -316,23 +317,24 @@ export async function adminUpdateUserExtras(input: Actor & {
       await prisma.session.deleteMany({ where: { userId: user.id } });
     }
   }
-  const billingData: { status?: SubscriptionStatus; trialEndsAt?: Date | null } = {};
+  const billingData: { status?: SubscriptionStatus; trialEndsAt?: Date | null; plan?: PlanTier } = {};
   if (input.billingStatus !== undefined && input.billingStatus !== "") {
     const status = input.billingStatus.trim().toUpperCase() as SubscriptionStatus;
     if (!STATUSES.includes(status)) return fail(`billingStatus must be one of ${STATUSES.join(", ")}.`);
-    billingData.status = status;
+    billingData.status = "ACTIVE";
+    billingData.trialEndsAt = null;
   }
   if (input.trialEndsAt !== undefined) {
-    if (input.trialEndsAt === null || input.trialEndsAt === "") billingData.trialEndsAt = null;
-    else {
+    if (input.trialEndsAt !== null && input.trialEndsAt !== "") {
       const when = new Date(input.trialEndsAt);
       if (Number.isNaN(when.getTime())) return fail("trialEndsAt must be an ISO date.");
-      billingData.trialEndsAt = when;
     }
+    billingData.trialEndsAt = null;
+    billingData.status = "ACTIVE";
   }
   if (Object.keys(billingData).length) {
     if (user.billing) await prisma.billingAccount.update({ where: { id: user.billing.id }, data: billingData });
-    else await prisma.billingAccount.create({ data: { ownerUserId: user.id, ...billingData } });
+    else await prisma.billingAccount.create({ data: { ownerUserId: user.id, ...INTERNAL_BILLING } });
   }
   await audit({
     actorId: input.actorId ?? null,
