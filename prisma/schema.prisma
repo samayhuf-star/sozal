@@ -136,8 +136,8 @@ model BillingAccount {
   stripeCustomerId     String?            @unique
   stripeSubscriptionId String?            @unique
   stripePriceId        String?
-  plan                 PlanTier           @default(TRIAL)
-  status               SubscriptionStatus @default(TRIALING)
+  plan                 PlanTier           @default(ENTERPRISE)
+  status               SubscriptionStatus @default(ACTIVE)
   interval             BillingInterval    @default(MONTH)
   currency             String             @default("usd")
   amountCents          Int                @default(0)

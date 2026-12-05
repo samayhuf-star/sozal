@@ -76,14 +76,6 @@ export async function syncStats(workspaceId?: string) {
         },
       });
 
-      // Fill the numbers on posts Sozal published, so the Analytics page has them too.
-      for (const post of posts) {
-        if (!post.url) continue;
-        await prisma.postTarget.updateMany({
-          where: { socialAccountId: account.id, platformUrl: post.url },
-          data: { views: post.views, likes: post.likes, comments: post.comments, shares: post.shares, metricsSyncedAt: new Date() },
-        });
-      }
       ok += 1;
     } catch (error) {
       failed += 1;

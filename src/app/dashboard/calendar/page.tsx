@@ -12,7 +12,7 @@ export default async function CalendarPage({
   searchParams: Promise<{ view?: string; cursor?: string; account?: string; network?: string }>;
 }) {
   const user = await requireUser();
-  const { current } = await resolveWorkspace(user.id);
+  const { current, scope } = await resolveWorkspace(user.id);
   if (!current) return null;
   const params = await searchParams;
   const view = params.view === "week" || params.view === "list" ? params.view : "month";
@@ -26,13 +26,16 @@ export default async function CalendarPage({
 
   const posts = await prisma.post.findMany({
     where: {
-      workspaceId: current.workspaceId,
+      workspaceId: { in: scope.map((member) => member.workspaceId) },
       OR: [
         { scheduledAt: { gte: rangeStart, lt: rangeEnd } },
         { scheduledAt: null, createdAt: { gte: rangeStart, lt: rangeEnd } },
       ],
     },
-    include: { targets: { include: { socialAccount: true } } },
+    include: {
+      targets: { include: { socialAccount: true } },
+      media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+    },
     orderBy: { scheduledAt: "asc" },
   });
 
@@ -42,7 +45,7 @@ export default async function CalendarPage({
     return true;
   });
 
-  const accounts = await prisma.socialAccount.findMany({ where: { workspaceId: current.workspaceId }, orderBy: { username: "asc" } });
+  const accounts = await prisma.socialAccount.findMany({ where: { workspaceId: { in: scope.map((member) => member.workspaceId) } }, orderBy: { username: "asc" } });
   const byDay = new Map<string, CalendarDay>();
   for (const key of days) {
     const inMonth = key.slice(0, 7) === monthKey(zonedStart(cursor, zone), zone);
@@ -60,6 +63,12 @@ export default async function CalendarPage({
       status: post.status,
       draggable: post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED",
       account: post.targets[0]?.socialAccount.username ?? "",
+      media: post.media.map((item) => ({
+        id: item.mediaAsset.id,
+        url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
+        kind: item.mediaAsset.kind,
+        contentType: item.mediaAsset.contentType,
+      })),
     });
   }
 

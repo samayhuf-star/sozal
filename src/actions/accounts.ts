@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { healthFromRemoteStatus, REMOVED_BY_YOU, syncedHealthDetail } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { entitlementsFor } from "@/lib/entitlements";
 import { appUrl } from "@/lib/env";
 import { isReminderPlatform, platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
@@ -65,15 +64,6 @@ export async function connectAccount(input: {
   const adapter = postForMe();
   if (adapter.mode !== "live") return { ok: false as const, soon: true as const };
 
-  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
-  if (!entitlements.active) return { ok: false as const, error: "Your trial has ended. Choose a plan to connect accounts." };
-  const connected = await prisma.socialAccount.count({
-    where: { workspaceId: workspace.id, health: { not: "DISCONNECTED" } },
-  });
-  if (connected >= entitlements.accountsPerWorkspace) {
-    return { ok: false as const, error: `This brand can connect ${entitlements.accountsPerWorkspace} accounts.` };
-  }
-
   let platformData: PostForMePlatformData | undefined;
   if (platform.api === "bluesky") {
     const bluesky = blueskyData(input.bluesky);
@@ -114,15 +104,6 @@ async function addReminderAccount(
   });
   if (existing && existing.health !== "DISCONNECTED") {
     return { ok: true as const, message: "Quora is already on. Pick it in a new post and Sozal emails you the text when it's due." };
-  }
-
-  const entitlements = entitlementsFor(workspace.billingAccount, workspace.billingAccount.owner?.email);
-  if (!entitlements.active) return { ok: false as const, error: "Your trial has ended. Choose a plan to connect accounts." };
-  const connected = await prisma.socialAccount.count({
-    where: { workspaceId: workspace.id, health: { not: "DISCONNECTED" } },
-  });
-  if (connected >= entitlements.accountsPerWorkspace) {
-    return { ok: false as const, error: `This brand can connect ${entitlements.accountsPerWorkspace} accounts.` };
   }
 
   const data = {

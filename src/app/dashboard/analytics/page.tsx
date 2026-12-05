@@ -6,10 +6,10 @@ import { platformById } from "@/lib/platforms";
 
 export default async function AnalyticsPage() {
   const user = await requireUser();
-  const { current } = await resolveWorkspace(user.id);
+  const { current, scope } = await resolveWorkspace(user.id);
   if (!current) return null;
   const targets = await prisma.postTarget.findMany({
-    where: { post: { workspaceId: current.workspaceId, status: { in: ["PUBLISHED", "PARTIAL"] } } },
+    where: { post: { workspaceId: { in: scope.map((member) => member.workspaceId) }, status: { in: ["PUBLISHED", "PARTIAL"] } } },
     include: { socialAccount: true, post: true },
   });
   const totals = targets.reduce(

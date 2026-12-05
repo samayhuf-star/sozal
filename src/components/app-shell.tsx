@@ -4,16 +4,15 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, Inbox, Layers, Menu, Users, X } from "lucide-react";
+import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, History, Inbox, Menu, Users, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
-import { BrandSwitcher, type SwitcherBrand } from "@/components/brand-switcher";
+import { BrandTabs } from "@/components/brand-tabs";
 import { PageEnter } from "@/components/page-enter";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandMark } from "@/components/brand-mark";
 
 const top = [
-  { href: "/dashboard/brands", label: "Brands", icon: Layers },
   { href: "/dashboard/settings", label: "Business Profile", icon: Building2 },
   { href: "/dashboard/compose", label: "Library", icon: Bookmark },
 ];
@@ -22,6 +21,7 @@ const publish = [
   { href: "/dashboard", label: "Queue", icon: Inbox },
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/dashboard/upcoming", label: "Next 30 days", icon: CalendarDays },
+  { href: "/dashboard/history", label: "Post history", icon: History },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
   { href: "/dashboard/stats", label: "Stats", icon: TrendingUp },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
@@ -40,6 +40,7 @@ export function AppShell({
   user,
   memberships,
   workspace,
+  all,
   demo,
   canCreateBrand,
   brandLimitMessage,
@@ -48,6 +49,7 @@ export function AppShell({
   user: { email: string; name: string | null; isAdmin: boolean };
   memberships: ShellMembership[];
   workspace: { id: string; name: string; role: string; logoUrl?: string | null };
+  all: boolean;
   demo: boolean;
   canCreateBrand: boolean;
   brandLimitMessage: string;
@@ -66,7 +68,7 @@ export function AppShell({
   return (
     <div className="min-h-screen overflow-x-clip bg-background md:grid md:grid-cols-[232px_1fr]">
       <aside className="hidden border-r border-border md:flex md:flex-col">
-        <NavBody pathname={pathname} user={user} memberships={memberships} workspace={workspace} demo={demo} canCreateBrand={canCreateBrand} brandLimitMessage={brandLimitMessage} />
+        <NavBody pathname={pathname} user={user} demo={demo} />
       </aside>
       <div className="min-w-0">
         <div className="flex items-center justify-between px-4 py-3 md:hidden">
@@ -83,10 +85,17 @@ export function AppShell({
                 <X className="size-5" />
               </button>
             </div>
-            <NavBody pathname={pathname} user={user} memberships={memberships} workspace={workspace} demo={demo} canCreateBrand={canCreateBrand} brandLimitMessage={brandLimitMessage} onNavigate={() => setOpen(false)} />
+            <NavBody pathname={pathname} user={user} demo={demo} onNavigate={() => setOpen(false)} />
           </div>
         ) : null}
-        <div className="mx-auto w-full max-w-5xl px-4 pt-2 pb-24 sm:px-8 sm:py-8 md:pb-8">
+        <BrandTabs
+          brands={memberships.map((member) => ({ id: member.id, name: member.name, logoUrl: member.logoUrl }))}
+          currentId={workspace.id}
+          all={all}
+          canCreate={canCreateBrand}
+          limitMessage={brandLimitMessage}
+        />
+        <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-24 sm:px-8 sm:py-8 md:pb-8">
           <PageEnter>{children}</PageEnter>
         </div>
         <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] md:hidden">
@@ -112,20 +121,12 @@ export function AppShell({
 function NavBody({
   pathname,
   user,
-  memberships,
-  workspace,
   demo,
-  canCreateBrand,
-  brandLimitMessage,
   onNavigate,
 }: {
   pathname: string;
   user: { email: string; name: string | null; isAdmin: boolean };
-  memberships: ShellMembership[];
-  workspace: SwitcherBrand;
   demo: boolean;
-  canCreateBrand: boolean;
-  brandLimitMessage: string;
   onNavigate?: () => void;
 }) {
 
@@ -134,14 +135,7 @@ function NavBody({
       <div className="hidden px-2 pb-5 md:block" onClick={onNavigate}>
         <BrandMark href="/dashboard" />
       </div>
-      <BrandSwitcher
-        workspace={workspace}
-        memberships={memberships}
-        canCreate={canCreateBrand}
-        limitMessage={brandLimitMessage}
-        onNavigate={onNavigate}
-      />
-      <nav className="mt-4 flex flex-col gap-0.5">
+      <nav className="mt-1 flex flex-col gap-0.5">
         {top.map((link) => (
           <NavLink key={link.href} {...link} pathname={pathname} onNavigate={onNavigate} />
         ))}

@@ -9,7 +9,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (!current) return null;
   const params = await searchParams;
   const billing = current.workspace.billingAccount;
-  const entitlements = entitlementsFor(billing, billing.owner?.email);
+  const entitlements = entitlementsFor();
   const notice = params.checkout === "success"
     ? "Payment received. Your plan updates in a few seconds."
     : params.checkout === "cancel"
@@ -21,7 +21,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       canBill={billing.ownerUserId === user.id}
       stripeReady={stripeConfigured()}
       planName={entitlements.planName}
-      status={billing.status}
+      status="ACTIVE"
       notice={notice}
     />
   );

@@ -36,7 +36,7 @@ export default async function AdminPage() {
         <Stat label="Published" value={String(count("PUBLISHED"))} />
         <Stat label="Failed" value={String(count("FAILED") + count("PARTIAL"))} />
       </div>
-      <p className="text-sm text-muted-foreground">MRR uses the amount Stripe recorded on each active subscription. Trials are excluded. Currencies are not converted.</p>
+      <p className="text-sm text-muted-foreground">MRR adds the monthly amount stored on each billing account. A row with no charge contributes $0. Currencies are not converted.</p>
     </div>
   );
 }
