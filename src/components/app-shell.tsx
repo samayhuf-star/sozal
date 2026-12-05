@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, History, Inbox, Menu, Users, X } from "lucide-react";
+import { AtSign, BarChart3, Bookmark, Building2, CalendarDays, CreditCard, History, Inbox, Menu, Users, Video, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { BrandTabs } from "@/components/brand-tabs";
@@ -23,6 +23,8 @@ const publish = [
   { href: "/dashboard/history", label: "Post history", icon: History },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
+  // Separate app served under the same domain: full page load, not client routing.
+  { href: "/youtube", label: "YouTube", icon: Video, external: true },
   { href: "/dashboard/team", label: "Team", icon: Users },
   { href: "/dashboard/billing", label: "Billing", icon: CreditCard },
 ];
@@ -165,16 +167,27 @@ function NavLink({
   href,
   label,
   icon: Icon,
+  external,
   pathname,
   onNavigate,
 }: {
   href: string;
   label: string;
   icon: typeof Inbox;
+  external?: boolean;
   pathname: string;
   onNavigate?: () => void;
 }) {
   const active = href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
+  const className = `flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium ${active ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"}`;
+  if (external) {
+    return (
+      <a href={href} onClick={onNavigate} className={className}>
+        <Icon className="size-4" strokeWidth={1.75} />
+        {label}
+      </a>
+    );
+  }
   return (
     <Link
       href={href}
