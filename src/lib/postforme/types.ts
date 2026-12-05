@@ -6,6 +6,28 @@ export interface RemoteAccount {
   avatarUrl?: string | null;
   externalId?: string | null;
   status?: string | null;
+  /** The network's own id for the account (e.g. a YouTube channel id), when Post for Me sends it. */
+  platformUserId?: string | null;
+}
+
+/** One post from an account's feed, with lifetime numbers as the network reported them. */
+export interface FeedPost {
+  id: string;
+  url: string | null;
+  caption: string;
+  postedAt: string | null;
+  metrics: {
+    views: number | null;
+    likes: number | null;
+    comments: number | null;
+    shares: number | null;
+  };
+}
+
+export interface AccountFeed {
+  posts: FeedPost[];
+  /** False when more pages existed than were read. */
+  complete: boolean;
 }
 
 export interface RemoteResult {
@@ -63,6 +85,8 @@ export interface PostForMeAdapter {
   disconnectAccount(id: string): Promise<void>;
   createPost(input: CreateRemotePostInput): Promise<CreatedRemotePost>;
   getFeedMetrics(accountId: string): Promise<RemoteResult[]>;
+  /** Every post on the account (including ones made outside Sozal), paged, with lifetime metrics. */
+  getAccountFeed(accountId: string, options?: { maxPages?: number }): Promise<AccountFeed>;
   /** Per-account outcome of a post already handed to Post for Me. Empty while still processing. */
   getPostResults(remotePostId: string): Promise<RemoteResult[]>;
 }

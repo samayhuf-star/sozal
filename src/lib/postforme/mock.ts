@@ -49,6 +49,28 @@ export const mockAdapter: PostForMeAdapter = {
   async getFeedMetrics() {
     return [];
   },
+  // Demo numbers for local development only (no Post for Me key). Lifetime values grow by day.
+  async getAccountFeed(accountId: string) {
+    const day = Math.floor(Date.now() / 86_400_000);
+    const posts = Array.from({ length: 6 }, (_, index) => {
+      const id = `${accountId}-mock-${index}`;
+      const postedAt = new Date(Date.now() - (index * 5 + 1) * 86_400_000).toISOString();
+      const growth = Math.max(1, day % 1000);
+      return {
+        id,
+        url: null,
+        caption: `Demo post ${index + 1}`,
+        postedAt,
+        metrics: {
+          views: 100 + metric(`${id}:v`, 900) + growth,
+          likes: 5 + metric(`${id}:l`, 60),
+          comments: metric(`${id}:c`, 12),
+          shares: metric(`${id}:s`, 8),
+        },
+      };
+    });
+    return { posts, complete: true };
+  },
   async getPostResults() {
     return [];
   },

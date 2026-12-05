@@ -3,7 +3,9 @@ import "server-only";
 import { env } from "@/lib/env";
 import { loadSettings } from "@/lib/settings";
 import type {
+  AccountFeed,
   AccountList,
+  FeedPost,
   CreateRemotePostInput,
   PostForMeAdapter,
   PostForMePlatformData,
@@ -84,6 +86,7 @@ function asAccount(value: unknown): RemoteAccount | null {
     avatarUrl: textOf(record, ["avatar_url", "profile_image_url", "profile_picture_url", "picture", "image_url", "avatar"]),
     externalId: textOf(record, ["external_id", "externalId"]),
     status: textOf(record, ["status", "connection_status", "access_token_status"]),
+    platformUserId: textOf(record, ["user_id", "platform_user_id", "platform_id", "channel_id"]),
   };
 }
 
@@ -190,6 +193,9 @@ export const liveAdapter: PostForMeAdapter = {
     const id = String(body.id ?? "");
     return { id, results: [] };
   },
+  async getAccountFeed(accountId, options) {
+    return readAccountFeed(accountId, Math.max(1, Math.min(options?.maxPages ?? 10, 20)));
+  },
   async getFeedMetrics(accountId) {
     const body = await request<unknown>(`/v1/social-account-feeds/${accountId}?expand=metrics`);
     const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
@@ -242,4 +248,60 @@ export const liveAdapter: PostForMeAdapter = {
 
 function numberOrNull(value: unknown) {
   return typeof value === "number" ? value : null;
+}
+
+/** First key that holds a real number (some networks send numbers as strings). */
+function firstNumber(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && /^\d+$/.test(value.trim())) return Number(value.trim());
+  }
+  return null;
+}
+
+function feedPost(value: unknown, index: number): FeedPost | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const info = record.post_info && typeof record.post_info === "object" ? (record.post_info as Record<string, unknown>) : {};
+  const metrics = record.metrics && typeof record.metrics === "object" ? (record.metrics as Record<string, unknown>) : {};
+  const url = textOf(record, ["platform_url", "url", "permalink"]) ?? textOf(info, ["url", "platform_url", "permalink"]);
+  const id = textOf(record, ["platform_post_id", "id", "post_id"]) ?? textOf(info, ["id", "platform_post_id"]) ?? url ?? `row-${index}`;
+  return {
+    id,
+    url,
+    caption: (textOf(record, ["caption", "text", "title", "description"]) ?? "").slice(0, 140),
+    postedAt: textOf(record, ["posted_at", "published_at", "created_at", "timestamp"]) ?? textOf(info, ["posted_at", "published_at", "created_at"]),
+    metrics: {
+      views: firstNumber(metrics, ["views", "video_views", "impressions", "media_views", "plays", "impression_count", "view_count"]),
+      likes: firstNumber(metrics, ["likes", "like_count", "reactions_like", "favorite_count", "reactions"]),
+      comments: firstNumber(metrics, ["comments", "comment_count", "replies", "reply_count"]),
+      shares: firstNumber(metrics, ["shares", "share_count", "reposts", "repost_count", "retweets", "retweet_count", "quotes"]),
+    },
+  };
+}
+
+async function readAccountFeed(accountId: string, maxPages: number): Promise<AccountFeed> {
+  const posts: FeedPost[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    const query = new URLSearchParams({ expand: "metrics", limit: "50" });
+    if (cursor) query.set("cursor", cursor);
+    const body = await request<unknown>(`/v1/social-account-feeds/${encodeURIComponent(accountId)}?${query.toString()}`);
+    const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+    const rows = Array.isArray(body) ? body : Array.isArray(root.data) ? root.data : Array.isArray(root.posts) ? root.posts : [];
+    let added = 0;
+    rows.forEach((row, index) => {
+      const post = feedPost(row, posts.length + index);
+      if (!post || seen.has(post.id)) return;
+      seen.add(post.id);
+      posts.push(post);
+      added += 1;
+    });
+    cursor = nextCursor(body);
+    // Stop when there is no next page, or a page brought nothing new (a cursor we can't follow).
+    if (!cursor || added === 0) return { posts, complete: true };
+  }
+  return { posts, complete: false };
 }
