@@ -149,7 +149,7 @@ export function ActivityFeed({ cards, canEdit, network }: { cards: FeedCard[]; c
         <div className="mb-5 rounded-[18px] bg-secondary px-5 py-4">
           <p className="text-[15px] font-medium">Approve all posts in this queue?</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            This approves every pending post for this brand{network ? ` on ${network}` : ""}, including any not shown on this page. It uses the same action as Approve on each card.
+            This approves every pending post for this brand{network ? ` on ${network}` : ""}, including any not shown on this page. Scheduled posts keep their date and time. Failed posts whose time has passed are retried now.
           </p>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             <button type="button" className="h-8 rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)]" onClick={() => setConfirmAll(false)}>
