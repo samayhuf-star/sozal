@@ -80,6 +80,10 @@ export async function writePost(input: {
   if (existing && (existing.status === "PUBLISHED" || existing.status === "PUBLISHING")) {
     return { ok: false as const, error: "This post has already been sent.", status: 409 };
   }
+  if (existing && existing.status === "PARTIAL") {
+    // Some accounts already have this post live. Re-saving would recreate every target and post it again there.
+    return { ok: false as const, error: "Part of this post is already live. Retry it to resend only the failed accounts.", status: 409 };
+  }
 
   if (input.intent !== "draft" && !existing?.countedAt) {
     await rollUsagePeriod(workspace.id, workspace.timezone);
@@ -96,6 +100,9 @@ export async function writePost(input: {
           scheduledAt,
           status,
           failureReason: null,
+          // A failed post keeps its old Post for Me id; publishPost only claims posts without one,
+          // so leaving it set made "publish again" a silent no-op.
+          postformePostId: null,
           authorId: input.authorId ?? existing.authorId,
         },
       })
@@ -135,8 +142,16 @@ export async function writePost(input: {
   }
 
   if (status === "SCHEDULED" && scheduledAt) {
-    if (input.intent === "now") await publishPost(post.id);
-    else await schedulePostJob(post.id, scheduledAt);
+    if (input.intent === "now") {
+      const handed = await publishPost(post.id);
+      if (!handed) {
+        const after = await prisma.post.findUnique({ where: { id: post.id }, select: { status: true } });
+        if (after?.status !== "PUBLISHING" && after?.status !== "PUBLISHED") {
+          console.error("[sozal] publish now did nothing", post.id, after?.status);
+          return { ok: false as const, error: "The post was saved but could not be sent. Open it and try Publish again.", status: 500 };
+        }
+      }
+    } else await schedulePostJob(post.id, scheduledAt);
   }
 
   const fresh = await prisma.post.findUnique({

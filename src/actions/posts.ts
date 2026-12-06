@@ -133,6 +133,10 @@ async function savePostInner(input: {
   if (existing && (existing.status === "PUBLISHED" || existing.status === "PUBLISHING")) {
     return { ok: false as const, error: "This post has already been sent." };
   }
+  if (existing && existing.status === "PARTIAL") {
+    // Some accounts already have this post live; saving would recreate every target and post it there again.
+    return { ok: false as const, error: "Part of this post is already live. Use Retry to resend only the failed accounts." };
+  }
 
   if (input.intent !== "draft" && !existing?.countedAt) {
     await rollUsagePeriod(workspace.id, workspace.timezone);
@@ -149,6 +153,8 @@ async function savePostInner(input: {
           scheduledAt,
           status,
           failureReason: null,
+          // Clear a failed post's old Post for Me id, or publishPost would skip it without a word.
+          postformePostId: null,
           authorId: user.id,
         },
       })
@@ -191,7 +197,14 @@ async function savePostInner(input: {
   if (status === "SCHEDULED" && scheduledAt) {
     if (input.intent === "now") {
       // Do not also enqueue a due job: the worker and the 8s sweep would publish again.
-      await publishPost(post.id);
+      const handed = await publishPost(post.id);
+      if (!handed) {
+        const after = await prisma.post.findUnique({ where: { id: post.id }, select: { status: true } });
+        if (after?.status !== "PUBLISHING" && after?.status !== "PUBLISHED") {
+          console.error("[sozal] publish now did nothing", post.id, after?.status);
+          return { ok: false as const, error: "The post was saved but could not be sent. Open it and press Publish again." };
+        }
+      }
     } else {
       await schedulePostJob(post.id, scheduledAt);
     }
@@ -217,7 +230,13 @@ async function reschedulePostInner(postId: string, day: string) {
   const nextStatus = post.status === "FAILED" ? "SCHEDULED" : post.status;
   await prisma.post.update({
     where: { id: post.id },
-    data: { scheduledAt, status: nextStatus, failureReason: nextStatus === "SCHEDULED" ? null : post.failureReason },
+    data: {
+      scheduledAt,
+      status: nextStatus,
+      failureReason: nextStatus === "SCHEDULED" ? null : post.failureReason,
+      // A failed post moved to a new day must be sendable again: publishPost skips posts that still carry a Post for Me id.
+      ...(post.status === "FAILED" ? { postformePostId: null } : {}),
+    },
   });
   if (nextStatus === "SCHEDULED") await schedulePostJob(post.id, scheduledAt);
   revalidatePath("/dashboard/calendar");
@@ -271,7 +290,7 @@ export async function approveQueuePost(postId: string) {
       // A failed post whose date is still ahead goes back on its date; one whose date has passed is retried now.
       await prisma.post.update({
         where: { id: post.id },
-        data: { status: "SCHEDULED", scheduledAt: futureDate ?? new Date(), failureReason: null },
+        data: { status: "SCHEDULED", scheduledAt: futureDate ?? new Date(), failureReason: null, postformePostId: null, jobId: null },
       });
       if (futureDate) {
         await schedulePostJob(post.id, futureDate);
