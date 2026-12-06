@@ -17,15 +17,35 @@ export async function schedulePostJob(postId: string, when: Date) {
   await prisma.post.update({ where: { id: postId }, data: { jobId } });
 }
 
+/** A post may go out this long before its scheduled time (clock drift, job polling). */
+export const EARLY_PUBLISH_TOLERANCE_MS = 2 * 60_000;
+
 export async function publishPost(postId: string) {
   // Claim only posts that have not already been handed to Post for Me. Returning
   // status to SCHEDULED after createPost used to let the 8s due-post sweep and
   // the immediate job both create more remote posts from one Publish click.
+  //
+  // Never hand a post over before its scheduled time. Post for Me publishes the
+  // moment it receives a post (we send no scheduled_at), so a caller that reached
+  // this early would put the post live days ahead of its date. Posts meant to go
+  // out now (Publish now, Retry) set scheduledAt to the current time first. A post
+  // skipped here is still picked up by its job or the due-post sweep on time.
   const claimed = await prisma.post.updateMany({
-    where: { id: postId, postformePostId: null, status: { in: ["SCHEDULED", "FAILED", "PARTIAL"] } },
+    where: {
+      id: postId,
+      postformePostId: null,
+      status: { in: ["SCHEDULED", "FAILED", "PARTIAL"] },
+      OR: [{ scheduledAt: null }, { scheduledAt: { lte: new Date(Date.now() + EARLY_PUBLISH_TOLERANCE_MS) } }],
+    },
     data: { status: "PUBLISHING", failureReason: null },
   });
-  if (claimed.count === 0) return false;
+  if (claimed.count === 0) {
+    const waiting = await prisma.post.findUnique({ where: { id: postId }, select: { status: true, scheduledAt: true, postformePostId: true } });
+    if (waiting && !waiting.postformePostId && waiting.scheduledAt && waiting.scheduledAt.getTime() > Date.now() + EARLY_PUBLISH_TOLERANCE_MS) {
+      console.warn("[sozal] publish held: post is not due yet", postId, waiting.scheduledAt.toISOString());
+    }
+    return false;
+  }
 
   const post = await prisma.post.findUnique({
     where: { id: postId },
