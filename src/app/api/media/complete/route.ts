@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentUser, resolveWorkspace } from "@/lib/auth";
+import { getCurrentUser, isSameOriginRequest, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { objectExists } from "@/lib/storage";
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-site request blocked." }, { status: 403 });
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in to upload." }, { status: 401 });
   const { current } = await resolveWorkspace(user.id);

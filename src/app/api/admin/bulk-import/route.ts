@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { audit } from "@/lib/audit";
-import { getCurrentUser, userIsAdmin } from "@/lib/auth";
+import { getCurrentUser, isSameOriginRequest, userIsAdmin } from "@/lib/auth";
 import { runBulkImport } from "@/lib/bulk-import";
 
 export const runtime = "nodejs";
@@ -11,6 +11,7 @@ export const maxDuration = 300;
 const ZIP_MAX = 60 * 1024 * 1024;
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-site request blocked." }, { status: 403 });
   const user = await getCurrentUser();
   if (!user || !userIsAdmin(user)) return NextResponse.json({ error: "Admins only." }, { status: 403 });
 
