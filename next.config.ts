@@ -1,6 +1,20 @@
 import type { NextConfig } from "next";
 
+const embedOrigins = (process.env.EMBED_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter((origin) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin));
+
 const nextConfig: NextConfig = {
+  async headers() {
+    // Only Sozal itself, plus any dashboard listed in EMBED_ORIGINS, may show Sozal in a frame.
+    return [
+      {
+        source: "/:path*",
+        headers: [{ key: "Content-Security-Policy", value: `frame-ancestors ${["'self'", ...embedOrigins].join(" ")}` }],
+      },
+    ];
+  },
   async redirects() {
     return [
       {
