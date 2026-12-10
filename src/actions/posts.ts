@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { actionError, safeAction } from "@/lib/api-error";
+import { audit } from "@/lib/audit";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rollUsagePeriod } from "@/lib/limits";
@@ -250,16 +251,37 @@ async function retryPostInner(postId: string) {
 }
 
 export async function approveQueuePost(postId: string) {
-  const { post } = await postContext(postId);
+  const { user, post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "That post is gone." };
+  const now = Date.now();
+  const futureDate = post.scheduledAt && post.scheduledAt.getTime() > now + 60_000 ? post.scheduledAt : null;
+
+  // Approving keeps a scheduled post on its date. It used to publish straight away,
+  // which put a whole month of scheduled posts live at once.
+  if (post.status === "SCHEDULED" && futureDate) {
+    await schedulePostJob(post.id, futureDate);
+    await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "kept_schedule", scheduledAt: futureDate.toISOString() } });
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/calendar");
+    return { ok: true as const };
+  }
 
   if (post.status === "FAILED" || post.status === "PARTIAL" || post.status === "SCHEDULED") {
     if (post.status !== "SCHEDULED") {
+      // A failed post whose date is still ahead goes back on its date; one whose date has passed is retried now.
       await prisma.post.update({
         where: { id: post.id },
-        data: { status: "SCHEDULED", scheduledAt: new Date(), failureReason: null },
+        data: { status: "SCHEDULED", scheduledAt: futureDate ?? new Date(), failureReason: null },
       });
+      if (futureDate) {
+        await schedulePostJob(post.id, futureDate);
+        await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "rescheduled", from: post.status, scheduledAt: futureDate.toISOString() } });
+        revalidatePath("/dashboard");
+        revalidatePath("/dashboard/calendar");
+        return { ok: true as const };
+      }
     }
+    await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "published_now", from: post.status } });
     await publishPost(post.id);
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/calendar");
@@ -267,11 +289,10 @@ export async function approveQueuePost(postId: string) {
   }
 
   if (post.status === "DRAFT") {
-    const when = post.scheduledAt && post.scheduledAt.getTime() > Date.now() + 60_000
-      ? post.scheduledAt
-      : new Date(Date.now() + 60 * 60 * 1000);
+    const when = futureDate ?? new Date(now + 60 * 60 * 1000);
     await prisma.post.update({ where: { id: post.id }, data: { status: "SCHEDULED", scheduledAt: when, failureReason: null } });
     await schedulePostJob(post.id, when);
+    await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "scheduled_draft", scheduledAt: when.toISOString() } });
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/calendar");
     return { ok: true as const };
@@ -281,7 +302,7 @@ export async function approveQueuePost(postId: string) {
 }
 
 export async function skipQueuePost(postId: string) {
-  const { post } = await postContext(postId);
+  const { user, post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "That post is gone." };
   if (post.status === "PUBLISHED" || post.status === "PUBLISHING") {
     return { ok: false as const, error: "That post has already gone out." };
@@ -291,6 +312,7 @@ export async function skipQueuePost(postId: string) {
     where: { id: post.id },
     data: { status: "DRAFT", scheduledAt: null, jobId: null, failureReason: null },
   });
+  await audit({ actorId: user.id, action: "post.skip", entityType: "post", entityId: post.id, metadata: { from: post.status, scheduledAt: post.scheduledAt?.toISOString() ?? null } });
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/calendar");
   return { ok: true as const };
