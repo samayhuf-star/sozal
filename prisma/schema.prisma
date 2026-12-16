@@ -82,6 +82,7 @@ enum MediaKind {
 
 model User {
   id           String       @id @default(cuid())
+  dismissedAlerts DismissedAlert[]
   email        String       @unique
   name         String?
   platformRole PlatformRole @default(USER)
@@ -520,6 +521,17 @@ model Notification {
   @@index([userId, readAt, createdAt])
   @@index([userId, dedupeKey, createdAt])
   @@index([workspaceId, createdAt])
+}
+
+/// A dashboard alert banner a user has dismissed. alertId is the banner id (e.g. "failed:4"), so a changed count shows it again.
+model DismissedAlert {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alertId   String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, alertId])
 }
 
 enum JobRunStatus {

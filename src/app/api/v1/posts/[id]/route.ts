@@ -44,7 +44,7 @@ export const GET = withApi(async (request: Request, ctx: { params: Promise<{ id:
   });
 });
 
-/** Edit a post's title/caption (not published ones). Use POST /posts/{id}/schedule to change timing. */
+/** Edit a post's title, caption or media (mediaIds replaces its video/pictures); not published ones. Use POST /posts/{id}/schedule to change timing. */
 export const PATCH = withApi(async (request: Request, ctx: { params: Promise<{ id: string }> }) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
@@ -64,6 +64,7 @@ export const PATCH = withApi(async (request: Request, ctx: { params: Promise<{ i
     postId: id,
     title: body.title === null ? null : typeof body.title === "string" ? body.title : undefined,
     caption: typeof body.caption === "string" ? body.caption : undefined,
+    mediaIds: Array.isArray(body.mediaIds) && body.mediaIds.every((id) => typeof id === "string") ? (body.mediaIds as string[]) : undefined,
     actorId: null,
   });
   if (!result.ok) return jsonError(result.error, result.status);

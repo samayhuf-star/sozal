@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
 import { LayoutGrid, List, SlidersHorizontal, Star } from "lucide-react";
 
-import { approveAllQueuePosts, approveQueuePosts, skipQueuePosts } from "@/actions/posts";
+import { approveAllQueuePosts, approveQueuePosts, deletePost, replacePostMedia, skipQueuePosts } from "@/actions/posts";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
 import { errorMessage, runAction } from "@/lib/action-toast";
 
@@ -53,6 +54,72 @@ export interface FeedCard {
   day: string;
   kind: FeedKind;
   media: PostMediaItem[];
+  workspaceId?: string;
+}
+
+const MANAGEABLE: FeedKind[] = ["pending", "scheduled", "draft", "failed"];
+
+/** Edit, replace the video or pictures, and delete controls for a post that has not been sent yet. */
+function PostControls({ card }: { card: FeedCard }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function replaceFile(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    setBusy("replace");
+    try {
+      const presign = await fetch("/api/media/presign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, contentType: file.type, size: file.size, workspaceId: card.workspaceId }),
+      });
+      const created = (await presign.json().catch(() => ({}))) as { assetId?: string; uploadUrl?: string; error?: unknown };
+      if (!presign.ok || !created.assetId || !created.uploadUrl) throw new Error(errorMessage(created.error as never, "Upload failed."));
+      const put = await fetch(created.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+      if (!put.ok) throw new Error("The file did not upload.");
+      const complete = await fetch("/api/media/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assetId: created.assetId }),
+      });
+      if (!complete.ok) throw new Error("Could not finish the upload.");
+      const result = (await runAction<{ ok: boolean }>(() => replacePostMedia(card.id, [created.assetId as string]) as Promise<{ ok: boolean }>, {
+        loading: "Replacing the video…",
+        success: "Video replaced",
+        error: "Could not replace the video",
+      })) as { ok: boolean } | undefined;
+      if (result?.ok) router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Upload failed.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm("Delete this post? It has not been sent yet and this can't be undone.")) return;
+    setBusy("delete");
+    const result = (await runAction<{ ok: boolean }>(() => deletePost(card.id) as Promise<{ ok: boolean }>, {
+      loading: "Deleting…",
+      success: "Post deleted",
+      error: "Could not delete the post",
+    })) as { ok: boolean } | undefined;
+    setBusy(null);
+    if (result?.ok) router.refresh();
+  }
+
+  const chip = "inline-flex h-8 items-center rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)] disabled:opacity-50";
+  return (
+    <div className="mt-3 flex flex-wrap justify-end gap-2">
+      <Link href={`/dashboard/compose/${card.id}`} className={chip}>Edit</Link>
+      <label className={`${chip} cursor-pointer`}>
+        {busy === "replace" ? "Uploading…" : "Replace video"}
+        <input type="file" className="sr-only" disabled={busy !== null} accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" onChange={(event) => { void replaceFile(event.target.files); event.target.value = ""; }} />
+      </label>
+      <button type="button" disabled={busy !== null} onClick={remove} className={`${chip} text-[#c0392b]`}>Delete</button>
+    </div>
+  );
 }
 
 export function ActivityFeed({ cards, canEdit, network, empty }: { cards: FeedCard[]; canEdit: boolean; network?: string; empty?: React.ReactNode }) {
@@ -296,6 +363,7 @@ export function ActivityFeed({ cards, canEdit, network, empty }: { cards: FeedCa
                             {card.brand ? <span className="rounded-full border border-border px-2.5 py-1 text-[13px] whitespace-nowrap">{card.brand}</span> : null}
                             <span className="whitespace-nowrap">{card.time}</span>
                           </div>
+                          {canEdit && MANAGEABLE.includes(card.kind) ? <PostControls card={card} /> : null}
                           {canEdit && card.kind === "draft" ? (
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
                               <button

@@ -8,12 +8,12 @@ import { withApi } from "@/lib/api-error";
 export const POST = withApi(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in to upload." }, { status: 401 });
-  const { current } = await resolveWorkspace(user.id);
+  const { current, memberships } = await resolveWorkspace(user.id);
   if (!current) return NextResponse.json({ error: "Create a brand first." }, { status: 400 });
 
   const body = (await request.json()) as { assetId?: string };
   const asset = await prisma.mediaAsset.findFirst({
-    where: { id: body.assetId, workspaceId: current.workspaceId },
+    where: { id: body.assetId, workspaceId: { in: memberships.map((row) => row.workspaceId) } },
   });
   if (!asset) return NextResponse.json({ error: "File not found." }, { status: 404 });
   if (asset.status === "ready") {

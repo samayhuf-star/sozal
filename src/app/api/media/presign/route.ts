@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentUser, resolveWorkspace } from "@/lib/auth";
+import { getCurrentUser, hasRole, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { createUploadTarget } from "@/lib/storage";
 import { withApi } from "@/lib/api-error";
@@ -11,10 +11,17 @@ const VIDEO = new Set(["video/mp4", "video/quicktime", "video/webm"]);
 export const POST = withApi(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in to upload." }, { status: 401 });
-  const { current } = await resolveWorkspace(user.id);
+  const { current, memberships } = await resolveWorkspace(user.id);
   if (!current) return NextResponse.json({ error: "Create a brand first." }, { status: 400 });
 
-  const body = (await request.json()) as { filename?: string; contentType?: string; size?: number };
+  const body = (await request.json()) as { filename?: string; contentType?: string; size?: number; workspaceId?: string };
+  // Replacing media from the All tab uploads into the post's own brand.
+  let workspaceId = current.workspaceId;
+  if (body.workspaceId && body.workspaceId !== workspaceId) {
+    const member = memberships.find((row) => row.workspaceId === body.workspaceId);
+    if (!member || !hasRole(member.role, "EDITOR")) return NextResponse.json({ error: "You can't upload to that brand." }, { status: 403 });
+    workspaceId = member.workspaceId;
+  }
   const filename = (body.filename ?? "upload").slice(0, 180);
   const contentType = body.contentType ?? "";
   const size = Number(body.size ?? 0);
@@ -26,7 +33,7 @@ export const POST = withApi(async (request: Request) => {
 
   const asset = await prisma.mediaAsset.create({
     data: {
-      workspaceId: current.workspaceId,
+      workspaceId,
       uploadedById: user.id,
       kind,
       filename,
@@ -36,7 +43,7 @@ export const POST = withApi(async (request: Request) => {
       status: "pending",
     },
   });
-  const storageKey = `${current.workspaceId}/${asset.id}`;
+  const storageKey = `${workspaceId}/${asset.id}`;
   await prisma.mediaAsset.update({ where: { id: asset.id }, data: { storageKey } });
   const target = await createUploadTarget({ assetId: asset.id, contentType, storageKey });
   if (target.publicUrl) {

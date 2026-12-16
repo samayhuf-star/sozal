@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { rollUsagePeriod } from "@/lib/limits";
 import { cancelPublish } from "@/lib/jobs/queue";
 import { isReminderPlatform, normalizeQuoraLink, platformById } from "@/lib/platforms";
+import { swapPostMedia } from "@/lib/post-media";
 import { publishPost, schedulePostJob } from "@/lib/publishing";
 import { replaceDateKeepTime, zonedInputToUtc } from "@/lib/time";
 
@@ -431,4 +432,19 @@ export async function deletePost(postId: string) {
 /** Kept for older callers: drafts only. */
 export async function deleteDraft(postId: string) {
   return deletePost(postId);
+}
+
+/** Replace the video or pictures on an unsent post, keeping its caption, accounts and schedule. */
+export async function replacePostMedia(postId: string, mediaIds: string[]) {
+  return safeAction("replacePostMedia", async () => {
+    const { user, post } = await postContext(postId);
+    if (!post) return actionError("NOT_FOUND", "That post is no longer here.", "Refresh the page.");
+    const result = await swapPostMedia({ postId: post.id, mediaIds, allowedWorkspaceIds: [post.workspaceId], actorId: user.id });
+    if (!result.ok) return actionError("VALIDATION", result.error);
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/calendar");
+    revalidatePath("/dashboard/upcoming");
+    revalidatePath(`/dashboard/posts/${post.id}`);
+    return { ok: true as const };
+  });
 }

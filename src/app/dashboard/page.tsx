@@ -94,6 +94,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
     return {
       id: post.id,
+      workspaceId: post.workspaceId,
       title,
       subline,
       network,

@@ -270,7 +270,7 @@ export async function adminRemoveMember(input: Actor & { brandId: string; userId
 }
 
 /** Edit a post's title/caption on any brand. Scheduling changes go through writePost. */
-export async function adminUpdatePost(input: Actor & { postId: string; title?: string | null; caption?: string }) {
+export async function adminUpdatePost(input: Actor & { postId: string; title?: string | null; caption?: string; mediaIds?: string[] }) {
   const post = await prisma.post.findUnique({ where: { id: input.postId } });
   if (!post) return fail("Post not found.", 404);
   if (post.status === "PUBLISHED" || post.status === "PUBLISHING") return fail("Published or publishing posts cannot be edited.");
@@ -279,6 +279,11 @@ export async function adminUpdatePost(input: Actor & { postId: string; title?: s
   if (input.caption !== undefined) {
     if (input.caption.length > 10000) return fail("Caption is too long.");
     data.caption = input.caption;
+  }
+  if (input.mediaIds !== undefined) {
+    const { swapPostMedia } = await import("@/lib/post-media");
+    const swapped = await swapPostMedia({ postId: post.id, mediaIds: input.mediaIds, actorId: input.actorId ?? null });
+    if (!swapped.ok) return fail(swapped.error, swapped.status);
   }
   await prisma.post.update({ where: { id: post.id }, data });
   await audit({ actorId: input.actorId ?? null, action: "admin.post.update", entityType: "post", entityId: post.id, metadata: { fields: Object.keys(data) } });

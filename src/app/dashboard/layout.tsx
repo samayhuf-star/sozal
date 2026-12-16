@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 
 import { AppShell } from "@/components/app-shell";
 import { CreateWorkspace } from "@/components/create-workspace";
+import { prisma } from "@/lib/db";
 import { dashboardAlerts, type DashboardAlert } from "@/lib/alerts";
 import { requireUser, resolveWorkspace, userIsAdmin } from "@/lib/auth";
 import { brandLimitMessage } from "@/lib/entitlements";
+import { alertNotifications } from "@/lib/alert-notifications";
 import { latestNotifications, toNotificationView, unreadCount, type NotificationView } from "@/lib/notifications";
 import { postForMeMode } from "@/lib/postforme";
 
@@ -43,8 +45,22 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (notes.status === "fulfilled") notifications = notes.value.map(toNotificationView);
   else console.error("[sozal] notifications for header", notes.reason);
   if (count.status === "fulfilled") unread = count.value;
-  if (computed.status === "fulfilled") alerts = computed.value;
-  else console.error("[sozal] dashboard alerts", computed.reason);
+  if (computed.status === "fulfilled") {
+    alerts = computed.value;
+    try {
+      const dismissed = new Set((await prisma.dismissedAlert.findMany({ where: { userId: user.id }, select: { alertId: true } })).map((row) => row.alertId));
+      alerts = alerts.filter((alert) => !dismissed.has(alert.id));
+      // Mirror active red/amber alerts into the bell so they are not lost once seen.
+      const mirrored = await alertNotifications(user.id, alerts);
+      if (mirrored > 0) {
+        const [freshNotes, freshCount] = await Promise.all([latestNotifications(user.id, { take: 20 }), unreadCount(user.id)]);
+        notifications = freshNotes.map(toNotificationView);
+        unread = freshCount;
+      }
+    } catch (error) {
+      console.error("[sozal] alert dismiss/mirror", error);
+    }
+  } else console.error("[sozal] dashboard alerts", computed.reason);
 
   return (
     <AppShell

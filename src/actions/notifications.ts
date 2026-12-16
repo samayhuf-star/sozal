@@ -51,3 +51,15 @@ export async function fetchNotifications() {
     return { ok: true as const, notifications: rows.map(toNotificationView), unread };
   });
 }
+
+/** Dismiss a dashboard alert banner for this user (it stays gone until the alert changes, e.g. a new failure count). */
+export async function dismissAlert(alertId: string) {
+  return safeAction("dismissAlert", async () => {
+    const user = await requireUser();
+    const id = String(alertId).slice(0, 200);
+    await prisma.dismissedAlert.upsert({ where: { userId_alertId: { userId: user.id, alertId: id } }, create: { userId: user.id, alertId: id }, update: {} });
+    await prisma.notification.updateMany({ where: { userId: user.id, dedupeKey: `alert:${id}`, dismissedAt: null }, data: { dismissedAt: new Date(), readAt: new Date() } });
+    refresh();
+    return { ok: true as const };
+  });
+}
