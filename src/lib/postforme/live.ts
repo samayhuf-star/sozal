@@ -10,6 +10,7 @@ import type {
   PostForMeAdapter,
   PostForMePlatformData,
   RemoteAccount,
+  RemoteAccountStats,
   RemoteResult,
 } from "@/lib/postforme/types";
 
@@ -244,6 +245,29 @@ export const liveAdapter: PostForMeAdapter = {
       });
     }
     return out;
+  },
+  async getAccountStats(accountId) {
+    const body = await request<unknown>(`/v1/social-account-feeds/${accountId}?expand=metrics`);
+    const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+    const nested = [root.account, root.profile, root.metrics, root.stats].filter(
+      (value): value is Record<string, unknown> => Boolean(value) && typeof value === "object",
+    );
+    const sources = [root, ...nested];
+    const pick = (keys: string[]) => {
+      for (const source of sources) {
+        for (const key of keys) {
+          const value = source[key];
+          if (typeof value === "number" && Number.isFinite(value)) return value;
+        }
+      }
+      return null;
+    };
+    const stats: RemoteAccountStats = {
+      followers: pick(["followers", "follower_count", "followers_count"]),
+      following: pick(["following", "following_count", "friends_count"]),
+      postsCount: pick(["posts_count", "post_count", "media_count", "statuses_count"]),
+    };
+    return stats.followers === null && stats.following === null && stats.postsCount === null ? null : stats;
   },
 };
 

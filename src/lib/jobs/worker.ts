@@ -5,6 +5,7 @@ import { runTracked, sweepJobRuns } from "@/lib/jobs/orchestrator";
 import { AUTOPILOT_QUEUE, PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
 import { publishPost, refreshMetrics, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
 import { startStatsSchedule } from "@/lib/jobs/stats";
+import { syncAnalytics } from "@/lib/analytics-sync";
 
 const globalForWorker = globalThis as unknown as { postlyWorker?: boolean };
 
@@ -93,4 +94,12 @@ export async function startWorker() {
     }, 60_000);
   }
   void sweepPosts();
+  // Every 6 hours (and once a minute after boot): store follower counts for the admin analytics.
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+  setInterval(() => {
+    void syncAnalytics().catch((error) => console.error("[sozal] analytics sync", error));
+  }, SIX_HOURS);
+  setTimeout(() => {
+    void syncAnalytics().catch((error) => console.error("[sozal] analytics sync", error));
+  }, 60_000);
 }

@@ -234,6 +234,7 @@ model SocialAccount {
   updatedAt          DateTime              @updatedAt
   targets            PostTarget[]
   statSnapshots      AccountStatSnapshot[]
+  snapshots          AccountMetricSnapshot[]
 
   @@index([workspaceId])
   @@index([postformeAccountId])
@@ -589,4 +590,19 @@ model ClipJob {
   updatedAt    DateTime  @updatedAt
 
   @@index([workspaceId, createdAt])
+}
+
+/// One row per connected account per day: follower counts as the network reported them.
+model AccountMetricSnapshot {
+  id              String        @id @default(cuid())
+  socialAccountId String
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  day             DateTime      @db.Date
+  followers       Int?
+  following       Int?
+  postsCount      Int?
+  createdAt       DateTime      @default(now())
+
+  @@unique([socialAccountId, day])
+  @@index([day])
 }
