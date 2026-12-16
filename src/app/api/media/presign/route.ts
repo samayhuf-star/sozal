@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentUser, hasRole, resolveWorkspace } from "@/lib/auth";
+import { getCurrentUser, hasRole, isSameOriginRequest, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { createUploadTarget } from "@/lib/storage";
 import { withApi } from "@/lib/api-error";
@@ -9,6 +9,7 @@ const IMAGE = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const VIDEO = new Set(["video/mp4", "video/quicktime", "video/webm"]);
 
 export const POST = withApi(async (request: Request) => {
+  if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Cross-site request blocked." }, { status: 403 });
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in to upload." }, { status: 401 });
   const { current, memberships } = await resolveWorkspace(user.id);

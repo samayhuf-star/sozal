@@ -33,3 +33,15 @@ export function adminEmails() {
 export function isAdminEmail(email: string) {
   return adminEmails().includes(email.trim().toLowerCase());
 }
+
+/**
+ * Sites allowed to show Sozal inside a frame (for example the Samay HQ dashboard),
+ * as a comma-separated list of https origins in EMBED_ORIGINS. Unset means no
+ * embedding and no change to how login cookies work.
+ */
+export function embedOrigins() {
+  return (process.env.EMBED_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/$/, ""))
+    .filter((origin) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin));
+}
