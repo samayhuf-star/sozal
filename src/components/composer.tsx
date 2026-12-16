@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { toast } from "sonner";
@@ -13,6 +13,62 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/action-toast";
 import { isReminderPlatform, platformById } from "@/lib/platforms";
 import { TIMEZONES } from "@/lib/time";
+
+/**
+ * New posts are kept in localStorage until the server confirms them. When sozal is
+ * redeployed while the composer is open, Next.js reloads the page on the next action,
+ * which used to wipe the composer with no error and no post (5 Dec Klenzer X post).
+ */
+const DRAFT_KEY = "sozal:composer-unsent:v1";
+const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+interface UnsentDraft {
+  title: string;
+  caption: string;
+  selected: string[];
+  overrides: Record<string, string>;
+  links: Record<string, string>;
+  media: ComposerMedia[];
+  when: string;
+  zone: string;
+  sending: boolean;
+  savedAt: number;
+}
+
+function readUnsent(): UnsentDraft | null {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw) as UnsentDraft;
+    if (!draft || typeof draft.caption !== "string" || Date.now() - (draft.savedAt ?? 0) > DRAFT_MAX_AGE_MS) {
+      window.localStorage.removeItem(DRAFT_KEY);
+      return null;
+    }
+    return draft;
+  } catch {
+    return null;
+  }
+}
+
+function writeUnsent(draft: Omit<UnsentDraft, "savedAt">) {
+  try {
+    if (!draft.caption.trim() && !draft.title.trim() && draft.media.length === 0) {
+      window.localStorage.removeItem(DRAFT_KEY);
+      return;
+    }
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, savedAt: Date.now() }));
+  } catch {
+    // Storage full or blocked: the composer still works, it just cannot restore after a reload.
+  }
+}
+
+function clearUnsent() {
+  try {
+    window.localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export interface ComposerAccount {
   id: string;
@@ -65,6 +121,34 @@ export function Composer({
   const [pending, startTransition] = useTransition();
   const [pendingIntent, setPendingIntent] = useState<"draft" | "schedule" | "now" | null>(null);
   const submitting = useRef(false);
+  const [restored, setRestored] = useState<null | "unsent" | "maybe-sent">(null);
+  const restoreChecked = useRef(false);
+
+  // Restore an unsent new post after a reload (only for new posts; editing loads from the server).
+  useEffect(() => {
+    if (post || restoreChecked.current) return;
+    restoreChecked.current = true;
+    const draft = readUnsent();
+    if (!draft) return;
+    const known = new Set(accounts.map((account) => account.id));
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time restore from localStorage on mount */
+    setTitle(draft.title ?? "");
+    setCaption(draft.caption ?? "");
+    setSelected((draft.selected ?? []).filter((id) => known.has(id)));
+    setOverrides(draft.overrides ?? {});
+    setLinks(draft.links ?? {});
+    setMedia(draft.media ?? []);
+    setWhen(draft.when ?? "");
+    if (draft.zone) setZone(draft.zone);
+    setRestored(draft.sending ? "maybe-sent" : "unsent");
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [post, accounts]);
+
+  // Keep new, unsent posts in localStorage while typing.
+  useEffect(() => {
+    if (post || !restoreChecked.current) return;
+    writeUnsent({ title, caption, selected, overrides, links, media, when, zone, sending: false });
+  }, [post, title, caption, selected, overrides, links, media, when, zone]);
 
   const limits = useMemo(() => {
     return selected
@@ -124,6 +208,9 @@ export function Composer({
     setPendingIntent(intent);
     setError(null);
     const toastId = toast.loading(intent === "draft" ? "Saving draft…" : intent === "schedule" ? "Scheduling…" : "Publishing…");
+    if (!post && intent !== "draft") {
+      writeUnsent({ title, caption, selected, overrides, links, media, when, zone, sending: true });
+    }
     startTransition(async () => {
       try {
         const result = await savePost({
@@ -140,18 +227,25 @@ export function Composer({
           links: reminders.map((account) => ({ accountId: account.id, url: links[account.id] ?? "" })),
           mediaIds: media.map((item) => item.id),
         });
+        if (!result || typeof result !== "object") {
+          throw new Error("No response from the server.");
+        }
         if (!result.ok) {
+          if (!post) writeUnsent({ title, caption, selected, overrides, links, media, when, zone, sending: false });
           const message = errorMessage(result.error, "Could not save the post.");
           setError(message);
           toast.error(message, { id: toastId, description: typeof result.error === "object" ? (result.error.hint ?? undefined) : undefined });
           return;
         }
+        clearUnsent();
+        setRestored(null);
         toast.success(intent === "draft" ? "Draft saved" : intent === "schedule" ? "Post scheduled" : "Sent to the networks. It shows as Publishing until each one confirms.", { id: toastId });
         router.push(`/dashboard/posts/${result.postId}`);
         router.refresh();
       } catch {
-        setError("Could not save the post. Check your connection and try again.");
-        toast.error("Could not save the post", { id: toastId, description: "Check your connection and try again." });
+        if (!post) writeUnsent({ title, caption, selected, overrides, links, media, when, zone, sending: true });
+        setError("Could not confirm the post was saved. sozal may have just been updated: check Post history before sending again, or reload and retry.");
+        toast.error("Could not confirm the post was saved", { id: toastId, description: "Check Post history before sending again." });
       } finally {
         submitting.current = false;
         setPendingIntent(null);
@@ -273,6 +367,35 @@ export function Composer({
             </select>
           </div>
         </div>
+        {restored ? (
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+            {restored === "maybe-sent" ? (
+              <>
+                We restored a post that was being sent when the page reloaded. Check{" "}
+                <a className="underline" href="/dashboard/history">Post history</a> first so it is not sent twice.
+              </>
+            ) : (
+              <>We restored your unsent post. It has not been published yet.</>
+            )}{" "}
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                clearUnsent();
+                setRestored(null);
+                setTitle("");
+                setCaption("");
+                setSelected([]);
+                setOverrides({});
+                setLinks({});
+                setMedia([]);
+                setWhen("");
+              }}
+            >
+              Discard
+            </button>
+          </div>
+        ) : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="secondary" disabled={pending || uploading} onClick={() => submit("draft")}>{pendingIntent === "draft" ? "Saving…" : "Save draft"}</Button>

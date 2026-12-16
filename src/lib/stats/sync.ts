@@ -56,7 +56,7 @@ export async function syncStats(workspaceId?: string) {
       const posts: StoredPost[] = feed.posts.slice(0, MAX_STORED_POSTS).map((post) => ({
         id: post.id,
         url: post.url,
-        caption: post.caption.slice(0, 100),
+        caption: post.caption.slice(0, 100).replace(/\u0000/g, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, ""),
         postedAt: post.postedAt,
         ...post.metrics,
       }));
