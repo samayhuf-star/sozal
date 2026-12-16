@@ -1,0 +1,14 @@
+# Clip engine for Sozal's "Clips" menu: OpenShorts (MIT), https://github.com/mutonby/openshorts
+# Run next to Sozal on the same VM. Sozal reaches it at CLIPPER_URL (default http://127.0.0.1:8000).
+services:
+  clipper:
+    build:
+      context: ./openshorts
+    container_name: sozal-clipper
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    volumes:
+      - ./output:/app/output
+    restart: unless-stopped

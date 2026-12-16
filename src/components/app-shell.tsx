@@ -4,7 +4,7 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Activity, AtSign, BarChart3, Bell, Bookmark, Building2, CalendarDays, CreditCard, History, Inbox, Layers, Menu, Sparkles, Users, Video, X } from "lucide-react";
+import { Activity, AtSign, BarChart3, Bell, Bookmark, Building2, CalendarDays, CreditCard, History, Inbox, Layers, Menu, Scissors, Sparkles, Users, Video, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { AlertBanners } from "@/components/alert-banners";
@@ -20,6 +20,7 @@ import { BrandMark } from "@/components/brand-mark";
 const top = [
   { href: "/dashboard/settings", label: "Business Profile", icon: Building2 },
   { href: "/dashboard/compose", label: "Library", icon: Bookmark },
+  { href: "/dashboard/clips", label: "Clips", icon: Scissors },
 ];
 
 const publish = [
