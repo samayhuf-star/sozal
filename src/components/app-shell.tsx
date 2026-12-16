@@ -4,7 +4,7 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Activity, AtSign, BarChart3, Bell, Bookmark, Building2, CalendarDays, CreditCard, History, Inbox, Layers, Menu, Sparkles, Users, X } from "lucide-react";
+import { Activity, AtSign, BarChart3, Bell, Bookmark, Building2, CalendarDays, CreditCard, History, Inbox, Layers, Menu, Sparkles, Users, Video, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { AlertBanners } from "@/components/alert-banners";
@@ -31,6 +31,8 @@ const publish = [
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
   { href: "/dashboard/stats", label: "Stats", icon: TrendingUp },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
+  // Separate app served under the same domain: full page load, not client routing.
+  { href: "/youtube", label: "YouTube", icon: Video, external: true },
   { href: "/dashboard/team", label: "Team", icon: Users },
   { href: "/dashboard/billing", label: "Billing", icon: CreditCard },
 ];
@@ -205,17 +207,28 @@ function NavLink({
   href,
   label,
   icon: Icon,
+  external,
   pathname,
   onNavigate,
 }: {
   href: string;
   label: string;
   icon: typeof Inbox;
+  external?: boolean;
   pathname: string;
   onNavigate?: () => void;
 }) {
   // Business Profile (/dashboard/settings) must not light up on /dashboard/settings/jobs.
   const active = href === "/dashboard" || href === "/dashboard/settings" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  const className = `flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium ${active ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"}`;
+  if (external) {
+    return (
+      <a href={href} onClick={onNavigate} className={className}>
+        <Icon className="size-4" strokeWidth={1.75} />
+        {label}
+      </a>
+    );
+  }
   return (
     <Link
       href={href}
