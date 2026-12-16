@@ -113,6 +113,14 @@ export async function saveIntegrationAction(formData: FormData) {
   return result;
 }
 
+export async function registerPostForMeWebhookAction() {
+  const admin = await requireAdmin();
+  const { registerPostForMeWebhook } = await import("@/lib/postforme/webhook-setup");
+  const result = await registerPostForMeWebhook(admin.id);
+  refreshAdmin();
+  return result;
+}
+
 export async function clearIntegrationAction(key: string) {
   const admin = await requireAdmin();
   const result = await clearIntegrationSecret({ key, actorId: admin.id });
@@ -249,7 +257,7 @@ export async function adminDisconnectAccountAction(accountId: string) {
   return { ok: true as const };
 }
 
-export async function adminUpdateUserExtrasAction(input: { userId: string; email?: string; billingStatus?: string; trialEndsAt?: string | null }) {
+export async function adminUpdateUserExtrasAction(input: { userId: string; email?: string; billingStatus?: string; trialEndsAt?: string | null; internal?: boolean }) {
   const admin = await requireAdmin();
   if (input.email && input.userId === admin.id && input.email.trim().toLowerCase() !== admin.email) {
     return { ok: false as const, error: "Change your own email from your profile, not the admin panel." };
