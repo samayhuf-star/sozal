@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
+import { notifyWorkspace } from "@/lib/notifications";
 import { isReminderPlatform } from "@/lib/platforms";
 import { postForMe } from "@/lib/postforme";
 import { sendDueReminders } from "@/lib/reminders";
@@ -16,15 +17,35 @@ export async function schedulePostJob(postId: string, when: Date) {
   await prisma.post.update({ where: { id: postId }, data: { jobId } });
 }
 
+/** A post may go out this long before its scheduled time (clock drift, job polling). */
+export const EARLY_PUBLISH_TOLERANCE_MS = 2 * 60_000;
+
 export async function publishPost(postId: string) {
   // Claim only posts that have not already been handed to Post for Me. Returning
   // status to SCHEDULED after createPost used to let the 8s due-post sweep and
   // the immediate job both create more remote posts from one Publish click.
+  //
+  // Never hand a post over before its scheduled time. Post for Me publishes the
+  // moment it receives a post (we send no scheduled_at), so a caller that reached
+  // this early would put the post live days ahead of its date. Posts meant to go
+  // out now (Publish now, Retry) set scheduledAt to the current time first. A post
+  // skipped here is still picked up by its job or the due-post sweep on time.
   const claimed = await prisma.post.updateMany({
-    where: { id: postId, postformePostId: null, status: { in: ["SCHEDULED", "FAILED", "PARTIAL"] } },
+    where: {
+      id: postId,
+      postformePostId: null,
+      status: { in: ["SCHEDULED", "FAILED", "PARTIAL"] },
+      OR: [{ scheduledAt: null }, { scheduledAt: { lte: new Date(Date.now() + EARLY_PUBLISH_TOLERANCE_MS) } }],
+    },
     data: { status: "PUBLISHING", failureReason: null },
   });
-  if (claimed.count === 0) return;
+  if (claimed.count === 0) {
+    const waiting = await prisma.post.findUnique({ where: { id: postId }, select: { status: true, scheduledAt: true, postformePostId: true } });
+    if (waiting && !waiting.postformePostId && waiting.scheduledAt && waiting.scheduledAt.getTime() > Date.now() + EARLY_PUBLISH_TOLERANCE_MS) {
+      console.warn("[sozal] publish held: post is not due yet", postId, waiting.scheduledAt.toISOString());
+    }
+    return false;
+  }
 
   const post = await prisma.post.findUnique({
     where: { id: postId },
@@ -33,8 +54,8 @@ export async function publishPost(postId: string) {
       targets: { include: { socialAccount: true } },
     },
   });
-  if (!post) return;
-  if (post.postformePostId) return;
+  if (!post) return false;
+  if (post.postformePostId) return false;
 
   // Networks with no posting API (Quora) never go to Post for Me: their author gets an
   // email with the text instead, and the target waits as REMINDED until marked posted.
@@ -45,7 +66,7 @@ export async function publishPost(postId: string) {
   );
   if (apiTargets.length === 0) {
     await finalizePostStatus(postId, null);
-    return;
+    return true;
   }
 
   const usable = apiTargets.filter(
@@ -59,7 +80,7 @@ export async function publishPost(postId: string) {
       data: { status: "FAILED", failureReason: "No connected accounts are left on this post." },
     });
     await finalizePostStatus(postId, null);
-    return;
+    return true;
   }
 
   try {
@@ -103,6 +124,7 @@ export async function publishPost(postId: string) {
     });
     await finalizePostStatus(postId, null);
   }
+  return true;
 }
 
 export async function applyResults(
@@ -169,7 +191,10 @@ async function finalizePostStatus(postId: string, remoteId: string | null, optio
   const failed = targets.filter((target) => target.status === "FAILED");
   const done = targets.filter((target) => target.status === "PUBLISHED" || target.status === "REMINDED");
   const status = failed.length === 0 ? "PUBLISHED" : done.length === 0 ? "FAILED" : "PARTIAL";
-  const current = await prisma.post.findUnique({ where: { id: postId }, select: { postformePostId: true } });
+  const current = await prisma.post.findUnique({
+    where: { id: postId },
+    select: { postformePostId: true, status: true, workspaceId: true, title: true, caption: true },
+  });
   await prisma.post.update({
     where: { id: postId },
     data: {
@@ -178,6 +203,42 @@ async function finalizePostStatus(postId: string, remoteId: string | null, optio
       publishedAt: status === "PUBLISHED" || status === "PARTIAL" ? new Date() : null,
       failureReason: failed[0]?.failureReason ?? null,
     },
+  });
+  if (current && current.status !== status) {
+    await notifyPostOutcome(postId, current.workspaceId, current.title || current.caption, status, failed.length, targets.length, failed[0]?.failureReason ?? null);
+  }
+}
+
+async function notifyPostOutcome(
+  postId: string,
+  workspaceId: string,
+  text: string,
+  status: "PUBLISHED" | "FAILED" | "PARTIAL",
+  failedCount: number,
+  total: number,
+  reason: string | null,
+) {
+  const snippet = (text || "Untitled post").replace(/\s+/g, " ").slice(0, 60);
+  if (status === "PUBLISHED") {
+    await notifyWorkspace(workspaceId, {
+      kind: "POST_PUBLISHED",
+      severity: "success",
+      title: "Post published",
+      body: snippet,
+      actionUrl: `/dashboard/posts/${postId}`,
+      actionLabel: "View post",
+      dedupeKey: `post:${postId}:published`,
+    });
+    return;
+  }
+  await notifyWorkspace(workspaceId, {
+    kind: "POST_FAILED",
+    severity: "error",
+    title: status === "PARTIAL" ? `Post failed on ${failedCount} of ${total} accounts` : "Post failed to publish",
+    body: `${snippet}${reason ? ` · ${reason.slice(0, 200)}` : ""}`,
+    actionUrl: `/dashboard/posts/${postId}`,
+    actionLabel: "Review",
+    dedupeKey: `post:${postId}:${status}`,
   });
 }
 
@@ -190,6 +251,7 @@ export async function sweepDuePosts() {
   for (const post of due) {
     await publishPost(post.id);
   }
+  return due.length;
 }
 
 /**
@@ -200,29 +262,42 @@ export async function sweepDuePosts() {
 export async function syncPublishingPosts() {
   const pending = await prisma.post.findMany({
     where: { status: "PUBLISHING", postformePostId: { not: null }, updatedAt: { lte: new Date(Date.now() - 15_000) } },
-    select: { id: true, postformePostId: true, updatedAt: true },
-    take: 20,
+    select: { id: true, postformePostId: true, updatedAt: true, scheduledAt: true },
+    orderBy: { updatedAt: "asc" },
+    take: 10,
   });
   const adapter = postForMe();
+  let settledCount = 0;
   for (const post of pending) {
+    let pollFailed = false;
     try {
       const results = await adapter.getPostResults(post.postformePostId!);
       const settled = results.filter((result) => result.status !== "pending");
       if (settled.length > 0) {
         await applyResults(post.id, post.postformePostId, settled);
+        settledCount += 1;
         continue;
       }
     } catch (error) {
-      console.error("[sozal] result sync", post.id, error instanceof Error ? error.message : error);
+      pollFailed = true;
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("[sozal] result sync", post.id, message);
+      // Rate limited: stop now and let the next run continue, instead of judging posts we could not check.
+      if (/\b429\b|rate.?limit/i.test(message)) break;
     }
-    if (Date.now() - post.updatedAt.getTime() > 30 * 60_000) {
+    // Give up only when Post for Me answered "still pending" (never after an error or a rate limit) and
+    // the post has been due for 30 minutes. Posts scheduled for later are still legitimately waiting.
+    const dueSince = Math.max(post.updatedAt.getTime(), post.scheduledAt?.getTime() ?? 0);
+    if (!pollFailed && Date.now() - dueSince > 30 * 60_000) {
       await prisma.postTarget.updateMany({
         where: { postId: post.id, status: "PUBLISHING" },
         data: { status: "FAILED", failureReason: "No confirmation came back from the network within 30 minutes. Retry the post." },
       });
       await finalizePostStatus(post.id, post.postformePostId);
+      settledCount += 1;
     }
   }
+  return settledCount;
 }
 
 function sameUrl(a?: string | null, b?: string | null) {

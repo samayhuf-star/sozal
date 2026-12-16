@@ -6,6 +6,7 @@ import {
   clearIntegrationAction,
   createWebhookAction,
   deleteWebhookAction,
+  registerPostForMeWebhookAction,
   saveIntegrationAction,
   toggleWebhookAction,
 } from "@/actions/admin";
@@ -16,13 +17,21 @@ type Integration = { name: string; configured: boolean; source: "override" | "en
 type Hook = { id: string; url: string; events: string[]; enabled: boolean; workspaceId: string; workspaceName: string; maskedSecret: string };
 type Brand = { id: string; name: string };
 
+const HELP: Record<string, string> = {
+  YOUTUBE_API_KEY:
+    "Free: in Google Cloud Console create (or pick) a project, open APIs & Services > Library, enable \"YouTube Data API v3\", then Credentials > Create credentials > API key. Restrict the key to YouTube Data API v3. The default free quota (10,000 units/day) is far more than the Stats sync uses.",
+};
+
 const LABELS: Record<string, string> = {
   POSTFORME_API_KEY: "Post for Me API key",
   POSTFORME_WEBHOOK_SECRET: "Post for Me webhook secret",
+  YOUTUBE_API_KEY: "YouTube Data API key (subscriber counts on Stats, free)",
   STRIPE_SECRET_KEY: "Stripe secret key",
   STRIPE_WEBHOOK_SECRET: "Stripe webhook secret",
   RESEND_API_KEY: "Resend API key",
   EMAIL_FROM: "Email sender",
+  GEMINI_API_KEY: "Gemini API key (Content Autopilot writing and pictures)",
+  FAL_KEY: "fal.ai key (Content Autopilot video clips)",
 };
 
 export function AdminIntegrationsPanel({
@@ -51,6 +60,7 @@ export function AdminIntegrationsPanel({
                   <p className="mt-1 text-muted-foreground">
                     {item.configured ? `${item.masked} · ${item.source}` : "Not configured"}
                   </p>
+                  {HELP[item.name] ? <p className="mt-1 max-w-xl text-xs leading-5 text-muted-foreground">{HELP[item.name]}</p> : null}
                 </div>
                 {item.source === "override" ? (
                   <form
@@ -74,6 +84,17 @@ export function AdminIntegrationsPanel({
                 <Input name="value" type="password" autoComplete="off" placeholder={item.configured ? "Enter a new value to replace it" : "Paste secret"} className="max-w-md" />
                 <Button type="submit" size="sm" variant="outline">Save</Button>
               </form>
+              {item.name === "POSTFORME_WEBHOOK_SECRET" ? (
+                <form
+                  action={async () => {
+                    const result = await registerPostForMeWebhookAction();
+                    setMessage(result.ok ? `Post for Me now sends publish status to ${result.url}. The secret is saved.` : result.error);
+                  }}
+                >
+                  <Button type="submit" size="sm">Register webhook with Post for Me</Button>
+                  <span className="ml-2 text-xs text-muted-foreground">Creates the webhook in Post for Me and saves its secret here.</span>
+                </form>
+              ) : null}
             </li>
           ))}
         </ul>

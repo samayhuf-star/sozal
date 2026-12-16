@@ -7,6 +7,7 @@ import Link from "next/link";
 import { createWorkspace } from "@/actions/workspace";
 import { fileToLogoDataUrl } from "@/lib/brand-logo";
 import { TIMEZONES } from "@/lib/time";
+import { runAction } from "@/lib/action-toast";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -50,8 +51,13 @@ export function NewBrandDialog({
         return;
       }
     }
-    const result = await createWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""), logo);
+    const result = await runAction(createWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""), logo), {
+      loading: "Creating brand…",
+      success: "Brand created and selected",
+      error: "Couldn't create brand",
+    });
     setPending(false);
+    if (!result) return;
     if (!result.ok) {
       setError(result.error);
       if ("upgrade" in result && result.upgrade) setUpgrade(true);

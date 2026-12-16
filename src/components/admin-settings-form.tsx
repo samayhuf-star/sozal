@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
-
 import { saveSettingsAction } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { runAction } from "@/lib/action-toast";
 
 export function AdminSettingsForm({
   appName,
@@ -24,14 +23,11 @@ export function AdminSettingsForm({
   defaultTrialDays: number;
   signups: boolean;
 }) {
-  const [message, setMessage] = useState<string | null>(null);
-
   return (
     <form
       className="max-w-lg space-y-5 rounded-2xl p-5 ring-1 ring-foreground/10"
       action={async (formData) => {
-        const result = await saveSettingsAction(formData);
-        setMessage(result.ok ? "Settings saved." : result.error);
+        await runAction(saveSettingsAction(formData), { success: "Settings saved", error: "Couldn't save settings" });
       }}
     >
       <div className="space-y-2">
@@ -57,7 +53,6 @@ export function AdminSettingsForm({
         Allow new signups
       </label>
       <Button type="submit">Save settings</Button>
-      {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
     </form>
   );
 }

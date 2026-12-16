@@ -1,10 +1,11 @@
 import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
 import { presentBilling } from "@/lib/entitlements";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request, { superadmin: true });
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
@@ -34,9 +35,9 @@ export async function GET(request: Request) {
       createdAt: user.createdAt,
     })),
   });
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request, { superadmin: true });
   if ("error" in auth) return auth.error;
   // Use the shared op directly: the server action version requires a browser admin session.
@@ -55,4 +56,4 @@ export async function POST(request: Request) {
   });
   if (!result.ok) return jsonError(result.error, 400);
   return jsonOk({ user: result.user }, 201);
-}
+});

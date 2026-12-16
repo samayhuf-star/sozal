@@ -3,9 +3,12 @@ import { createHash, timingSafeEqual } from "crypto";
 
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
+import { notifyWorkspace } from "@/lib/notifications";
+import { platformById } from "@/lib/platforms";
 import { applyResults } from "@/lib/publishing";
+import { withApi } from "@/lib/api-error";
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const secret = env("POSTFORME_WEBHOOK_SECRET");
   const header = request.headers.get("post-for-me-webhook-secret") ?? "";
   if (!secret || !safeEqual(header, secret)) {
@@ -34,10 +37,28 @@ export async function POST(request: Request) {
   if (event.includes("account")) {
     if (accountId) {
       const health = statusText.includes("disconnect") || statusText.includes("reconnect") ? "RECONNECT" : "HEALTHY";
+      const before = await prisma.socialAccount.findMany({
+        where: { postformeAccountId: accountId },
+        select: { workspaceId: true, platform: true, username: true, health: true },
+      });
       await prisma.socialAccount.updateMany({
         where: { postformeAccountId: accountId },
-        data: { health, healthDetail: statusText || event },
+        data: { health, healthDetail: statusText || event, healthCheckedAt: new Date() },
       });
+      if (health !== "HEALTHY") {
+        for (const row of before.filter((account) => account.health !== health)) {
+          const network = platformById(row.platform)?.label ?? row.platform;
+          await notifyWorkspace(row.workspaceId, {
+            kind: "ACCOUNT_DISCONNECTED",
+            severity: "error",
+            title: `${network} @${row.username.replace(/^@/, "")} needs reconnecting`,
+            body: "Post for Me reported the connection as broken. Scheduled posts to it will fail until you reconnect.",
+            actionUrl: "/dashboard/accounts",
+            actionLabel: "Reconnect",
+            dedupeKey: `health:${row.workspaceId}:${row.platform}:${row.username}:${health}`,
+          });
+        }
+      }
     }
     return NextResponse.json({ ok: true });
   }
@@ -59,7 +80,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true });
-}
+});
 
 function stringValue(value: unknown) {
   return typeof value === "string" && value.trim() ? value : null;

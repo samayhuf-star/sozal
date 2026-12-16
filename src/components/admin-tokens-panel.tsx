@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createApiTokenAction, revokeApiTokenAction } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { runAction } from "@/lib/action-toast";
 
 type TokenRow = {
   id: string;
@@ -20,7 +21,6 @@ type TokenRow = {
 type Brand = { id: string; name: string };
 
 export function AdminTokensPanel({ tokens, brands }: { tokens: TokenRow[]; brands: Brand[] }) {
-  const [message, setMessage] = useState<string | null>(null);
   const [plaintext, setPlaintext] = useState<string | null>(null);
   const [scope, setScope] = useState("SUPERADMIN");
 
@@ -29,14 +29,11 @@ export function AdminTokensPanel({ tokens, brands }: { tokens: TokenRow[]; brand
       <form
         className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-4"
         action={async (formData) => {
-          const result = await createApiTokenAction(formData);
-          if (!result.ok) {
-            setPlaintext(null);
-            setMessage(result.error);
-            return;
-          }
-          setPlaintext(result.token.plaintext);
-          setMessage("Copy this token now. It will not be shown again.");
+          const result = await runAction(createApiTokenAction(formData), {
+            success: "Token created. Copy it now; it won't be shown again.",
+            error: "Couldn't create token",
+          });
+          setPlaintext(result?.ok ? result.token.plaintext : null);
         }}
       >
         <Input name="name" required placeholder="Token name" />
@@ -59,7 +56,6 @@ export function AdminTokensPanel({ tokens, brands }: { tokens: TokenRow[]; brand
         ) : <span />}
         <Button type="submit">Create token</Button>
       </form>
-      {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
       {plaintext ? (
         <p className="break-all rounded-2xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
           Token (shown once): <code>{plaintext}</code>
@@ -83,8 +79,7 @@ export function AdminTokensPanel({ tokens, brands }: { tokens: TokenRow[]; brand
                 <form
                   action={async () => {
                     if (!window.confirm(`Revoke “${token.name}”?`)) return;
-                    const result = await revokeApiTokenAction(token.id);
-                    setMessage(result.ok ? "Token revoked." : result.error);
+                    await runAction(revokeApiTokenAction(token.id), { success: "Token revoked", error: "Couldn't revoke token" });
                   }}
                 >
                   <Button type="submit" size="sm" variant="outline">Revoke</Button>

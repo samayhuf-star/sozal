@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { connectAccount, disconnectAccount, keepPickedAccounts, reconnectAccount, refreshAccounts, removeAccount } from "@/actions/accounts";
+import { EmptyState } from "@/components/empty-state";
 import { NetworkMark } from "@/components/network-mark";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -88,7 +89,7 @@ export function AccountManager({
         return;
       }
       const noun = pickLinkedIn ? "LinkedIn account" : "Facebook page";
-      toast(keep.length === 1 ? `Kept 1 ${noun}.` : `Kept ${keep.length} ${noun}s.`);
+      toast.success(keep.length === 1 ? `Kept 1 ${noun}.` : `Kept ${keep.length} ${noun}s.`);
       closePicker();
       router.refresh();
     } catch {
@@ -105,7 +106,7 @@ export function AccountManager({
     if (!failed) return;
     const network = failedNetwork ? failedNetwork.replace(/_/g, " ") : "That network";
     const reason = failedReason?.trim();
-    toast(reason ? `${network} did not connect: ${reason}` : `${network} did not connect. Try the card again.`);
+    toast.error(reason ? `${network} did not connect: ${reason}` : `${network} did not connect. Try the card again.`);
   }, [failed, failedNetwork, failedReason]);
 
   function openBluesky(error?: string) {
@@ -128,7 +129,7 @@ export function AccountManager({
       if (!result.ok) {
         if ("soon" in result && result.soon) {
           setBlueskyOpen(false);
-          toast("Connecting opens soon");
+          toast.info("Connecting opens soon");
           return;
         }
         setBlueskyError(result.error ?? "Bluesky did not connect. Try again.");
@@ -139,6 +140,7 @@ export function AccountManager({
         return;
       }
       setBlueskyOpen(false);
+      toast.success("Bluesky connected");
       router.refresh();
     } catch {
       setBlueskyError("Bluesky did not connect. Try again.");
@@ -163,7 +165,7 @@ export function AccountManager({
     const timer = window.setTimeout(() => {
       timedOut = true;
       setPending(null);
-      toast("That network did not open in time. Try the card again.");
+      toast.error("That network did not open in time. Try the card again.");
     }, 20_000);
     try {
       const result = await connectAccount({ platform });
@@ -171,10 +173,10 @@ export function AccountManager({
       window.clearTimeout(timer);
       if (!result.ok) {
         if ("soon" in result && result.soon) {
-          toast("Connecting opens soon");
+          toast.info("Connecting opens soon");
           return;
         }
-        toast(result.error ?? "That network did not open. Try the card again.");
+        toast.error(result.error ?? "That network did not open. Try the card again.");
         return;
       }
       if ("url" in result && result.url) {
@@ -182,15 +184,15 @@ export function AccountManager({
         return;
       }
       if ("message" in result && result.message) {
-        toast(result.message);
+        toast.success(result.message);
         router.refresh();
         return;
       }
-      toast("That network did not return a connect link. Try the card again.");
+      toast.error("That network did not return a connect link. Try the card again.");
     } catch {
       if (timedOut) return;
       window.clearTimeout(timer);
-      toast("That network did not open. Try the card again.");
+      toast.error("That network did not open. Try the card again.");
     } finally {
       if (!timedOut) setPending(null);
     }
@@ -202,17 +204,19 @@ export function AccountManager({
     setRefreshing(false);
     if (!result.ok) {
       if ("soon" in result && result.soon) {
-        toast("Connecting opens soon");
+        toast.info("Connecting opens soon");
         return;
       }
-      toast(result.error ?? "Status could not be refreshed.");
+      toast.error(result.error ?? "Status could not be refreshed.");
       return;
     }
+    toast.success("Account status refreshed");
     router.refresh();
   }
 
   async function run(
     action: () => Promise<{ ok: boolean; error?: string; url?: string; soon?: boolean; message?: string; needsBluesky?: boolean }>,
+    success?: string,
   ) {
     if (pending) return;
     setPending("action");
@@ -220,7 +224,7 @@ export function AccountManager({
     const timer = window.setTimeout(() => {
       timedOut = true;
       setPending(null);
-      toast("That network did not open in time. Try the card again.");
+      toast.error("That network did not open in time. Try the card again.");
     }, 20_000);
     try {
       const result = await action();
@@ -228,26 +232,26 @@ export function AccountManager({
       window.clearTimeout(timer);
       if (!result.ok) {
         if (result.soon) {
-          toast("Connecting opens soon");
+          toast.info("Connecting opens soon");
           return;
         }
         if (result.needsBluesky) {
           openBluesky();
           return;
         }
-        toast(result.error ?? "That did not work.");
+        toast.error(result.error ?? "That did not work.");
         return;
       }
       if (result.url) {
         window.open(result.url, "_self");
         return;
       }
-      if (result.message) toast(result.message);
+      if (result.message || success) toast.success(result.message || success);
       router.refresh();
     } catch {
       if (timedOut) return;
       window.clearTimeout(timer);
-      toast("That did not work. Try again.");
+      toast.error("That did not work. Try again.");
     } finally {
       if (!timedOut) setPending(null);
     }
@@ -268,6 +272,18 @@ export function AccountManager({
           </button>
         ) : null}
       </div>
+      {accounts.length === 0 ? (
+        <EmptyState
+          compact
+          className="mt-6"
+          title="No accounts connected yet"
+          description={
+            canManage
+              ? "Tap a network below to connect it. Posts, Stats and Analytics fill in once an account is connected."
+              : "An admin of this brand connects accounts. On All brands, pick a brand tab to connect one."
+          }
+        />
+      ) : null}
       <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {PLATFORMS.map((platform) => {
           const rows = accounts.filter((account) => account.platform === platform.id);
@@ -315,10 +331,10 @@ export function AccountManager({
                                 <DropdownMenuItem onSelect={() => run(() => reconnectAccount(account.id))}>Reconnect</DropdownMenuItem>
                               )}
                               {account.health === "DISCONNECTED" && !isReminderPlatform(account.platform) ? (
-                                <DropdownMenuItem variant="destructive" onSelect={() => run(() => removeAccount(account.id))}>Remove</DropdownMenuItem>
+                                <DropdownMenuItem variant="destructive" onSelect={() => run(() => removeAccount(account.id), "Account removed")}>Remove</DropdownMenuItem>
                               ) : null}
                               {account.health !== "DISCONNECTED" ? (
-                                <DropdownMenuItem variant="destructive" onSelect={() => run(() => disconnectAccount(account.id))}>Disconnect</DropdownMenuItem>
+                                <DropdownMenuItem variant="destructive" onSelect={() => run(() => disconnectAccount(account.id), "Account disconnected")}>Disconnect</DropdownMenuItem>
                               ) : null}
                             </DropdownMenuContent>
                           </DropdownMenu>

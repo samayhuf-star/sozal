@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { tokenOk } from "@/lib/provision";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ function unauthorized() {
   return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
 }
 
-export async function GET(request: Request) {
+export const GET = withApi(async (request: Request) => {
   if (!(await tokenOk(request.headers.get("authorization")))) return unauthorized();
 
   const [workspaces, accounts, byBrandStatus, byStatus, posts] = await Promise.all([
@@ -89,4 +90,4 @@ export async function GET(request: Request) {
       captionPreview: (post.caption || "").slice(0, 80),
     })),
   });
-}
+});

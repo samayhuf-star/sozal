@@ -5,8 +5,9 @@ import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { planFromStripePrice, type CurrencyCode, type IntervalId, type PlanId } from "@/lib/pricing";
 import { mapStripeStatus, stripe, stripeConfigured } from "@/lib/stripe";
+import { withApi } from "@/lib/api-error";
 
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   if (!stripeConfigured() || !env("STRIPE_WEBHOOK_SECRET")) {
     return NextResponse.json({ error: "Stripe webhooks are not configured." }, { status: 501 });
   }
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ received: true });
-}
+});
 
 async function syncSubscription(billingAccountId: string, subscription: Stripe.Subscription) {
   const price = subscription.items.data[0]?.price;

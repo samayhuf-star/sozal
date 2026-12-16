@@ -1,11 +1,16 @@
 import Link from "next/link";
+import { History } from "lucide-react";
 
 import { retryPost } from "@/actions/posts";
+import { EmptyState } from "@/components/empty-state";
+import { InlineError } from "@/components/inline-error";
+import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
 import { StatusPill } from "@/components/status-pill";
 import { SyncButton } from "@/components/sync-button";
 import { Button } from "@/components/ui/button";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { load } from "@/lib/load";
 import { PLATFORMS, platformById } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
 
@@ -16,11 +21,18 @@ const PAGE = 50;
 
 type Search = { brand?: string; status?: string; network?: string; page?: string };
 
-const num = (value: number | null | undefined) => (value == null ? "–" : value.toLocaleString());
+const num = (value: number | null | undefined) => (value == null ? "0" : value.toLocaleString());
+
+/** A target's metric: explains a missing number instead of showing a dash. */
+function metric(value: number | null | undefined, status: string) {
+  if (value != null) return value.toLocaleString();
+  if (status === "PUBLISHED") return <span className="text-muted-foreground" title="The network didn't share this number through Post for Me yet.">Not shared</span>;
+  return <span className="text-muted-foreground" title="Numbers arrive after the post goes out.">After posting</span>;
+}
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<Search> }) {
   const user = await requireUser();
-  const { memberships, all, scope } = await resolveWorkspace(user.id);
+  const { memberships, all, scope, current } = await resolveWorkspace(user.id);
   const params = await searchParams;
   const brands = new Map(memberships.map((member) => [member.workspaceId, member.workspace]));
   const roles = new Map(memberships.map((member) => [member.workspaceId, member.role]));
@@ -38,7 +50,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     ...(network ? { targets: { some: { socialAccount: { platform: network } } } } : {}),
   };
 
-  const [posts, total, accounts, targetRows] = await Promise.all([
+  const loaded = await load("post history", () => Promise.all([
     prisma.post.findMany({
       where,
       include: { targets: { include: { socialAccount: true } } },
@@ -52,7 +64,25 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       where: { post: { workspaceId: { in: brandIds } } },
       select: { socialAccountId: true, status: true, views: true, likes: true, comments: true, shares: true, post: { select: { publishedAt: true } } },
     }),
-  ]);
+  ]));
+
+  const query = (overrides: Partial<Search>) => {
+    const merged = { brand: params.brand, status: params.status, network: params.network, ...overrides };
+    const qs = new URLSearchParams(Object.entries(merged).filter(([, v]) => v) as [string, string][]);
+    return `/dashboard/history${qs.size ? `?${qs}` : ""}`;
+  };
+
+  if (!loaded.ok) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Post history</h1>
+        <InlineError title="Couldn't load post history" message={loaded.message} hint={loaded.hint ?? "Try again in a moment."} reference={loaded.reference} retryHref={query({})} />
+      </div>
+    );
+  }
+  const [posts, total, accounts, targetRows] = loaded.data;
+  const filtered = Boolean(params.status || params.network || params.brand);
+  const otherCount = total === 0 && !filtered && !all ? await upcomingOnOtherBrands(memberships.map((member) => member.workspaceId), scopeIds) : 0;
 
   const perAccount = new Map<string, { published: number; failed: number; pending: number; views: number; likes: number; comments: number; shares: number; last: Date | null }>();
   for (const row of targetRows) {
@@ -68,11 +98,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     perAccount.set(row.socialAccountId, entry);
   }
 
-  const query = (overrides: Partial<Search>) => {
-    const merged = { brand: params.brand, status: params.status, network: params.network, ...overrides };
-    const qs = new URLSearchParams(Object.entries(merged).filter(([, v]) => v) as [string, string][]);
-    return `/dashboard/history${qs.size ? `?${qs}` : ""}`;
-  };
   const pages = Math.max(1, Math.ceil(total / PAGE));
 
   return (
@@ -100,7 +125,11 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
             </thead>
             <tbody className="divide-y divide-border">
               {accounts.length === 0 ? (
-                <tr><td colSpan={12} className="p-6 text-muted-foreground">No connected accounts yet.</td></tr>
+                <tr>
+                  <td colSpan={12} className="p-6 text-muted-foreground">
+                    No connected accounts yet. <Link className="underline" href="/dashboard/accounts">Connect an account</Link> to start posting.
+                  </td>
+                </tr>
               ) : null}
               {accounts.map((account) => {
                 const stat = perAccount.get(account.id);
@@ -109,7 +138,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <td className="whitespace-nowrap px-3 py-2">{platformById(account.platform)?.label ?? account.platform}</td>
                     <td className="whitespace-nowrap px-3 py-2 font-medium">@{account.username}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{brands.get(account.workspaceId)?.name}</td>
-                    <td className="px-3 py-2"><StatusPill status={account.health} /></td>
+                    <td className="px-3 py-2"><StatusPill status={account.health} label={account.health === "HEALTHY" ? "Connected" : undefined} /></td>
                     <td className="px-3 py-2">{stat?.published ?? 0}</td>
                     <td className="px-3 py-2">{stat?.failed ? <span className="font-medium text-destructive">{stat.failed}</span> : 0}</td>
                     <td className="px-3 py-2">{stat?.pending ?? 0}</td>
@@ -117,7 +146,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <td className="px-3 py-2">{num(stat?.likes)}</td>
                     <td className="px-3 py-2">{num(stat?.comments)}</td>
                     <td className="px-3 py-2">{num(stat?.shares)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{stat?.last ? stat.last.toISOString().slice(0, 10) : "–"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{stat?.last ? stat.last.toISOString().slice(0, 10) : "No posts yet"}</td>
                   </tr>
                 );
               })}
@@ -154,7 +183,24 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <p className="text-sm text-muted-foreground">{total} post{total === 1 ? "" : "s"}</p>
 
         {posts.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">No posts match these filters.</p>
+          filtered ? (
+            <EmptyState
+              compact
+              icon={History}
+              title="No posts match these filters"
+              description={params.status === "FAILED" ? "No failed posts. Everything that was attempted went out." : "Try another status or network, or clear the filters."}
+              action={{ label: "Clear filters", href: "/dashboard/history", variant: "secondary" }}
+            />
+          ) : (
+            <ScopedEmptyState
+              icon={History}
+              brandName={current?.workspace.name ?? "this brand"}
+              all={all}
+              otherCount={otherCount}
+              title={all ? "Nothing has gone out yet" : `Nothing has gone out for ${current?.workspace.name ?? "this brand"} yet`}
+              description="Posts appear here once they're published or attempted. Scheduled posts wait in the Queue and Calendar."
+            />
+          )
         ) : null}
 
         <ul className="space-y-3">
@@ -172,9 +218,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <StatusPill status={post.status} />
+                      <StatusPill status={post.status} scheduledAt={post.scheduledAt} />
                       <span className="text-xs text-muted-foreground">
-                        {brands.get(post.workspaceId)?.name} · {when ? formatInZone(when, zone) : "no date"} · {ok}/{post.targets.length} networks
+                        {brands.get(post.workspaceId)?.name} · {when ? formatInZone(when, zone) : "No date yet"} · {ok}/{post.targets.length} networks
                       </span>
                     </div>
                     <Link href={`/dashboard/posts/${post.id}`} className="mt-2 block truncate text-sm font-medium hover:underline">
@@ -215,13 +261,15 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                           <td className="px-3 py-2">
                             {target.platformUrl ? (
                               <a href={target.platformUrl} target="_blank" rel="noreferrer" className="underline">Open post</a>
-                            ) : "–"}
+                            ) : (
+                              <span className="text-muted-foreground">{target.status === "PUBLISHED" ? "No link shared" : "Not posted yet"}</span>
+                            )}
                           </td>
-                          <td className="px-3 py-2">{num(target.views)}</td>
-                          <td className="px-3 py-2">{num(target.likes)}</td>
-                          <td className="px-3 py-2">{num(target.comments)}</td>
-                          <td className="px-3 py-2">{num(target.shares)}</td>
-                          <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{target.metricsSyncedAt ? formatInZone(target.metricsSyncedAt, zone) : "–"}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{metric(target.views, target.status)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{metric(target.likes, target.status)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{metric(target.comments, target.status)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{metric(target.shares, target.status)}</td>
+                          <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{target.metricsSyncedAt ? formatInZone(target.metricsSyncedAt, zone) : "Not synced yet"}</td>
                         </tr>
                       ))}
                     </tbody>

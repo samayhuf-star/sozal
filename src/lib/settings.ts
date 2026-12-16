@@ -17,10 +17,13 @@ export const SETTING_KEYS = {
 const INTEGRATION_KEYS = [
   "POSTFORME_API_KEY",
   "POSTFORME_WEBHOOK_SECRET",
+  "YOUTUBE_API_KEY",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "RESEND_API_KEY",
   "EMAIL_FROM",
+  "GEMINI_API_KEY",
+  "FAL_KEY",
 ] as const;
 
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];

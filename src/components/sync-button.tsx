@@ -2,10 +2,10 @@
 
 import { useTransition } from "react";
 import { RefreshCw } from "lucide-react";
-import { toast } from "sonner";
 
 import { syncHistory } from "@/actions/history";
 import { Button } from "@/components/ui/button";
+import { runAction } from "@/lib/action-toast";
 
 export function SyncButton() {
   const [pending, start] = useTransition();
@@ -16,8 +16,11 @@ export function SyncButton() {
       disabled={pending}
       onClick={() =>
         start(async () => {
-          const result = await syncHistory();
-          toast.success(result.updated ? `Updated stats for ${result.updated} post${result.updated === 1 ? "" : "s"}.` : "Checked the networks. Nothing new to update.");
+          await runAction(syncHistory(), {
+            loading: "Checking the networks…",
+            success: (result) => (result?.updated ? `Updated stats for ${result.updated} post${result.updated === 1 ? "" : "s"}.` : "Checked the networks. Nothing new to update."),
+            error: "Sync failed",
+          });
         })
       }
     >

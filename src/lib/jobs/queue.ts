@@ -5,6 +5,7 @@ import { PgBoss } from "pg-boss";
 import { env } from "@/lib/env";
 
 export const PUBLISH_QUEUE = "publish-post";
+export const AUTOPILOT_QUEUE = "autopilot-batch";
 
 const globalForBoss = globalThis as unknown as { postlyBoss?: PgBoss };
 
@@ -18,6 +19,7 @@ export async function getBoss() {
   });
   await boss.start();
   await boss.createQueue(PUBLISH_QUEUE);
+  await boss.createQueue(AUTOPILOT_QUEUE);
   globalForBoss.postlyBoss = boss;
   return boss;
 }
@@ -45,4 +47,10 @@ export async function cancelPublish(jobId: string | null | undefined) {
   } catch (error) {
     console.error("[sozal] cancel job", error);
   }
+}
+
+/** Content Autopilot batches can take a long time: AI pictures, clips and video renders. */
+export async function enqueueAutopilot(batchId: string) {
+  const boss = await getBoss();
+  return boss.send(AUTOPILOT_QUEUE, { batchId }, { singletonKey: batchId, retryLimit: 0, expireInSeconds: 4 * 60 * 60 });
 }

@@ -1,0 +1,220 @@
+import "server-only";
+
+import { request as httpRequest } from "node:http";
+import { env } from "@/lib/env";
+import { loadSettings } from "@/lib/settings";
+import type { CaptionProvider } from "@/lib/autopilot/types";
+
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
+const OLLAMA_TIMEOUT_MS = 1_200_000;
+
+/** POST JSON with a real socket timeout. Node fetch (undici) caps header/body wait at 5 minutes, which is too short for CPU Ollama. */
+function postJson(url: string, body: unknown, timeoutMs: number): Promise<{ ok: boolean; status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const req = httpRequest(
+      {
+        hostname: target.hostname,
+        port: target.port || "80",
+        path: `${target.pathname}${target.search}`,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+        res.on("end", () => {
+          const status = res.statusCode ?? 0;
+          resolve({ ok: status >= 200 && status < 300, status, text: Buffer.concat(chunks).toString("utf8") });
+        });
+      },
+    );
+    req.on("timeout", () => {
+      req.destroy();
+      const error = new Error("timeout");
+      error.name = "TimeoutError";
+      reject(error);
+    });
+    req.on("error", reject);
+    req.write(JSON.stringify(body));
+    req.end();
+  });
+}
+
+export class AutopilotSetupError extends Error {}
+
+function redact(text: string) {
+  return text.replace(/key=[^&\s"]+/gi, "key=[redacted]").slice(0, 300);
+}
+
+async function geminiKey() {
+  await loadSettings();
+  const key = env("GEMINI_API_KEY");
+  if (!key) throw new AutopilotSetupError("Add a Gemini API key in Admin > Integrations to write posts.");
+  return key;
+}
+
+/** True when this server is set to write sample posts without calling any AI service. */
+export function autopilotMock() {
+  return process.env.AUTOPILOT_MOCK === "1";
+}
+
+export function defaultCaptionProvider(): CaptionProvider {
+  const raw = (env("AUTOPILOT_CAPTION_PROVIDER") ?? "OLLAMA").trim().toUpperCase();
+  return raw === "GEMINI" ? "GEMINI" : "OLLAMA";
+}
+
+export function ollamaBaseUrl() {
+  return (env("AUTOPILOT_OLLAMA_URL") ?? "http://127.0.0.1:11434").replace(/\/$/, "");
+}
+
+export function ollamaModel() {
+  return env("AUTOPILOT_OLLAMA_MODEL") ?? "qwen2.5:14b";
+}
+
+/** Quick check that the local Ollama server answers. */
+export async function ollamaReady() {
+  try {
+    const response = await fetch(`${ollamaBaseUrl()}/api/tags`, { signal: AbortSignal.timeout(4_000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+type GeminiPart = { text?: string; inlineData?: { mimeType: string; data: string } };
+
+function geminiHttpError(status: number, body: string) {
+  const text = redact(body);
+  if (/free tier is not available|set up billing|billing/i.test(text)) {
+    return "Gemini key rejected by Google because this project has no billing set up. The Gemini API free tier is not available for this project.";
+  }
+  if (status === 403 || /PERMISSION_DENIED|ACCESS_DENIED/i.test(text)) {
+    return "Gemini key rejected by Google. Use a key from a Google Cloud project with the Generative Language API enabled.";
+  }
+  if (status === 400 && /API_KEY_INVALID|API key not valid|INVALID_ARGUMENT/i.test(text)) {
+    return "Gemini key rejected by Google. The key is invalid.";
+  }
+  if (status === 429) {
+    return "Gemini rate-limited this request. Try again in a few minutes.";
+  }
+  return `Gemini ${status}: ${text}`;
+}
+
+async function gemini(model: string, body: Record<string, unknown>) {
+  const key = await geminiKey();
+  const response = await fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(geminiHttpError(response.status, text));
+  const json = JSON.parse(text) as { candidates?: { content?: { parts?: GeminiPart[] } }[] };
+  return json.candidates?.[0]?.content?.parts ?? [];
+}
+
+function parsePlanJson<T>(raw: string): T {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    const match = raw.match(/[[{][\s\S]*[\]}]/);
+    if (match) return JSON.parse(match[0]) as T;
+    throw new Error("The writer did not return a plan Sozal could read.");
+  }
+}
+
+async function writeJsonGemini<T>(prompt: string): Promise<T> {
+  const model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash";
+  const parts = await gemini(model, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0.9 },
+  });
+  return parsePlanJson<T>(parts.map((part) => part.text ?? "").join("").trim());
+}
+
+async function writeJsonOllama<T>(prompt: string): Promise<T> {
+  const model = ollamaModel();
+  const base = ollamaBaseUrl();
+  let response: { ok: boolean; status: number; text: string };
+  try {
+    response = await postJson(
+      `${base}/api/chat`,
+      {
+        model,
+        stream: false,
+        format: "json",
+        messages: [{ role: "user", content: prompt }],
+        options: { temperature: 0.8 },
+      },
+      OLLAMA_TIMEOUT_MS,
+    );
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw new AutopilotSetupError(
+      timedOut
+        ? `The local Ollama model ${model} timed out after 20 minutes. Try a smaller batch, or check that the model is running on the AWS VM.`
+        : `Cannot reach the local Ollama server at ${base}. Start qwen2.5:14b on the AWS VM (port 11434).`,
+    );
+  }
+  const text = response.text;
+  if (!response.ok) {
+    throw new AutopilotSetupError(`The local Ollama model did not answer (${response.status}). ${redact(text)}`);
+  }
+  const json = JSON.parse(text) as { message?: { content?: string }; error?: string };
+  if (json.error) throw new AutopilotSetupError(`Ollama: ${json.error}`);
+  return parsePlanJson<T>((json.message?.content ?? "").trim());
+}
+
+/** Ask the caption model for JSON and parse it. Defaults to local Ollama. */
+export async function writeJson<T>(prompt: string, provider?: CaptionProvider): Promise<T> {
+  const chosen = provider ?? defaultCaptionProvider();
+  if (chosen === "GEMINI") return writeJsonGemini(prompt);
+  return writeJsonOllama(prompt);
+}
+
+/** One AI picture, returned as image bytes. */
+export async function generateImage(prompt: string, aspectRatio: "4:5" | "9:16" | "1:1") {
+  const model = env("AUTOPILOT_IMAGE_MODEL") ?? "gemini-2.5-flash-image";
+  const parts = await gemini(model, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio } },
+  });
+  const image = parts.find((part) => part.inlineData?.data);
+  if (!image?.inlineData) throw new Error("The picture service returned no image.");
+  return { body: Buffer.from(image.inlineData.data, "base64"), contentType: image.inlineData.mimeType || "image/png" };
+}
+
+/** One short AI video clip (fal.ai queue), returned as MP4 bytes. */
+export async function generateVideoClip(prompt: string, seconds: 5 | 10) {
+  await loadSettings();
+  const key = env("FAL_KEY");
+  if (!key) throw new AutopilotSetupError("Add a fal.ai key in Admin > Integrations to make AI video clips.");
+  const model = env("AUTOPILOT_VIDEO_MODEL") ?? "fal-ai/kling-video/v2.6/pro/text-to-video";
+  const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
+  const submit = await fetch(`https://queue.fal.run/${model}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ prompt, duration: String(seconds), aspect_ratio: "9:16", generate_audio: false }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  const submitted = (await submit.json().catch(() => ({}))) as { status_url?: string; response_url?: string; detail?: unknown };
+  if (!submit.ok || !submitted.status_url || !submitted.response_url) {
+    throw new Error(`fal.ai ${submit.status}: ${redact(JSON.stringify(submitted.detail ?? submitted))}`);
+  }
+  const deadline = Date.now() + 12 * 60_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 8000));
+    const status = (await (await fetch(submitted.status_url, { headers })).json().catch(() => ({}))) as { status?: string };
+    if (status.status === "COMPLETED") break;
+    if (status.status && !["IN_QUEUE", "IN_PROGRESS"].includes(status.status)) throw new Error(`fal.ai clip ${status.status.toLowerCase()}.`);
+  }
+  const result = (await (await fetch(submitted.response_url, { headers })).json().catch(() => ({}))) as { video?: { url?: string } };
+  const url = result.video?.url;
+  if (!url) throw new Error("fal.ai finished without a video.");
+  const file = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  if (!file.ok) throw new Error(`Could not download the clip (${file.status}).`);
+  return Buffer.from(await file.arrayBuffer());
+}

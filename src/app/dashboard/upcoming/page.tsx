@@ -1,9 +1,14 @@
 import Link from "next/link";
+import { CalendarClock } from "lucide-react";
 
+import { InlineError } from "@/components/inline-error";
 import { PostMediaPreview } from "@/components/post-media-preview";
+import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
 import { StatusPill } from "@/components/status-pill";
 import { requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { load } from "@/lib/load";
+import { platformById } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -12,13 +17,13 @@ const DAYS = 30;
 
 export default async function UpcomingPage() {
   const user = await requireUser();
-  const { scope, all } = await resolveWorkspace(user.id);
+  const { scope, all, memberships, current } = await resolveWorkspace(user.id);
   const brands = new Map(scope.map((member) => [member.workspaceId, member.workspace]));
 
   const now = new Date();
   const end = new Date(now.getTime() + DAYS * 24 * 60 * 60 * 1000);
 
-  const posts = await prisma.post.findMany({
+  const loaded = await load("upcoming posts", () => prisma.post.findMany({
     where: {
       workspaceId: { in: Array.from(brands.keys()) },
       scheduledAt: { gte: now, lt: end },
@@ -29,7 +34,17 @@ export default async function UpcomingPage() {
       media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
     },
     orderBy: { scheduledAt: "asc" },
-  });
+  }));
+  if (!loaded.ok) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Next {DAYS} days</h1>
+        <InlineError title="Couldn't load upcoming posts" message={loaded.message} hint={loaded.hint ?? "Try again in a moment."} reference={loaded.reference} retryHref="/dashboard/upcoming" />
+      </div>
+    );
+  }
+  const posts = loaded.data;
+  const otherCount = posts.length === 0 && !all ? await upcomingOnOtherBrands(memberships.map((member) => member.workspaceId), Array.from(brands.keys())) : 0;
 
   const perBrand = new Map<string, number>();
   for (const post of posts) perBrand.set(post.workspaceId, (perBrand.get(post.workspaceId) ?? 0) + 1);
@@ -43,6 +58,17 @@ export default async function UpcomingPage() {
           <Link className="underline" href="/dashboard/calendar">Back to calendar</Link>
         </p>
       </div>
+
+      {posts.length === 0 ? (
+        <ScopedEmptyState
+          icon={CalendarClock}
+          brandName={current?.workspace.name ?? "this brand"}
+          all={all}
+          otherCount={otherCount}
+          title={all ? `Nothing scheduled in the next ${DAYS} days` : `Nothing scheduled for ${current?.workspace.name ?? "this brand"} in the next ${DAYS} days`}
+          description="Schedule a post or approve drafts in the Queue to fill the next month."
+        />
+      ) : null}
 
       <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
         <table className="w-full text-left text-sm">
@@ -63,6 +89,7 @@ export default async function UpcomingPage() {
         </table>
       </div>
 
+      {posts.length === 0 ? null : (
       <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
         <table className="w-full text-left text-sm">
           <thead className="bg-secondary/50 text-xs text-muted-foreground">
@@ -76,19 +103,14 @@ export default async function UpcomingPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {posts.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="p-8 text-muted-foreground">Nothing scheduled in the next {DAYS} days for any brand.</td>
-              </tr>
-            ) : null}
             {posts.map((post) => {
               const brand = brands.get(post.workspaceId);
               const zone = brand?.timezone ?? "Asia/Kolkata";
               return (
                 <tr key={post.id} className="hover:bg-muted/50">
-                  <td className="whitespace-nowrap px-4 py-2">{post.scheduledAt ? formatInZone(post.scheduledAt, zone, { weekday: "short" }) : "—"}</td>
+                  <td className="whitespace-nowrap px-4 py-2">{post.scheduledAt ? formatInZone(post.scheduledAt, zone, { weekday: "short" }) : "No date"}</td>
                   <td className="whitespace-nowrap px-4 py-2">{brand?.name}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{post.targets.map((t) => `${t.socialAccount.platform} @${t.socialAccount.username}`).join(", ") || "—"}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{post.targets.map((t) => `${platformById(t.socialAccount.platform)?.label ?? t.socialAccount.platform} @${t.socialAccount.username}`).join(", ") || "No accounts picked"}</td>
                   <td className="px-4 py-2">
                     <PostMediaPreview
                       compact
@@ -103,13 +125,14 @@ export default async function UpcomingPage() {
                   <td className="max-w-md truncate px-4 py-2">
                     <Link className="font-medium hover:underline" href={`/dashboard/posts/${post.id}`}>{post.caption.slice(0, 80) || "Untitled"}</Link>
                   </td>
-                  <td className="px-4 py-2"><StatusPill status={post.status} /></td>
+                  <td className="px-4 py-2"><StatusPill status={post.status} scheduledAt={post.scheduledAt} /></td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }

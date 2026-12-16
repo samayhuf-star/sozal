@@ -1,9 +1,10 @@
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
@@ -42,4 +43,4 @@ export async function GET(request: Request) {
       disconnected: Boolean(account.disconnectedAt),
     })),
   });
-}
+});

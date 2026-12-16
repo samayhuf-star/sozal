@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
-
 import { updateProfile, updateWorkspace } from "@/actions/workspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { runAction } from "@/lib/action-toast";
 import { TIMEZONES } from "@/lib/time";
 
 export function SettingsForm({
@@ -21,8 +20,6 @@ export function SettingsForm({
   profileName: string;
   email: string;
 }) {
-  const [message, setMessage] = useState<string | null>(null);
-
   return (
     <div className="max-w-lg space-y-10">
       <div>
@@ -32,8 +29,7 @@ export function SettingsForm({
       <form
         className="space-y-3"
         action={async (formData) => {
-          const result = await updateProfile(String(formData.get("profile") ?? ""));
-          setMessage(result.ok ? "Profile saved." : result.error);
+          await runAction(updateProfile(String(formData.get("profile") ?? "")), { success: "Profile saved", error: "Couldn't save profile" });
         }}
       >
         <Label htmlFor="profile">Your name</Label>
@@ -43,8 +39,10 @@ export function SettingsForm({
       <form
         className="space-y-3"
         action={async (formData) => {
-          const result = await updateWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""));
-          setMessage(result.ok ? "Brand saved." : result.error);
+          await runAction(updateWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? "")), {
+            success: "Brand saved",
+            error: "Couldn't save brand",
+          });
         }}
       >
         <Label htmlFor="name">Brand name</Label>
@@ -57,7 +55,6 @@ export function SettingsForm({
         </select>
         {canEdit ? <Button type="submit">Save brand</Button> : <p className="text-sm text-muted-foreground">Only an admin can rename the brand.</p>}
       </form>
-      {message ? <p className="text-sm">{message}</p> : null}
     </div>
   );
 }

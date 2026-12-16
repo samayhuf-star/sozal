@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db";
 import { readLocalObject, r2Configured } from "@/lib/storage";
+import { withApi } from "@/lib/api-error";
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+export const GET = withApi(async (_request: Request, context: { params: Promise<{ id: string }> }) => {
   const { id } = await context.params;
   const asset = await prisma.mediaAsset.findUnique({ where: { id } });
   if (!asset || asset.status !== "ready") return new NextResponse("Not found", { status: 404 });
@@ -21,4 +22,4 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   } catch {
     return new NextResponse("Not found", { status: 404 });
   }
-}
+});

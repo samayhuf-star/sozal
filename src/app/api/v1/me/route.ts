@@ -1,8 +1,9 @@
 import { jsonOk, requireApiAuth } from "@/lib/api-auth";
+import { withApi } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const { principal } = auth;
@@ -16,4 +17,4 @@ export async function GET(request: Request) {
       prefix: principal.prefix,
     },
   });
-}
+});

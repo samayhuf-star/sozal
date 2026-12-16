@@ -6,6 +6,7 @@ import { createWorkspace } from "@/actions/workspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { runAction } from "@/lib/action-toast";
 import { fileToLogoDataUrl } from "@/lib/brand-logo";
 import { TIMEZONES } from "@/lib/time";
 
@@ -27,9 +28,13 @@ export function CreateWorkspace() {
         return;
       }
     }
-    const result = await createWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""), logo);
+    const result = await runAction(createWorkspace(String(formData.get("name") ?? ""), String(formData.get("timezone") ?? ""), logo), {
+      loading: "Creating brand…",
+      success: "Brand created",
+      error: "Couldn't create brand",
+    });
     setPending(false);
-    if (!result.ok) setError(result.error);
+    if (result && !result.ok) setError(result.error);
   }
 
   return (
