@@ -257,7 +257,7 @@ export async function adminDisconnectAccountAction(accountId: string) {
   return { ok: true as const };
 }
 
-export async function adminUpdateUserExtrasAction(input: { userId: string; email?: string; billingStatus?: string; trialEndsAt?: string | null; internal?: boolean }) {
+export async function adminUpdateUserExtrasAction(input: { userId: string; email?: string; billingStatus?: string; trialEndsAt?: string | null }) {
   const admin = await requireAdmin();
   if (input.email && input.userId === admin.id && input.email.trim().toLowerCase() !== admin.email) {
     return { ok: false as const, error: "Change your own email from your profile, not the admin panel." };
