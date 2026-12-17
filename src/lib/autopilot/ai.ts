@@ -3,6 +3,7 @@ import "server-only";
 import { request as httpRequest } from "node:http";
 import { env } from "@/lib/env";
 import { loadSettings } from "@/lib/settings";
+import { isModelMissing, ollamaModelCandidates, ollamaNumCtx, DEFAULT_OLLAMA_MODEL } from "@/lib/autopilot/ollama-config";
 import type { CaptionProvider } from "@/lib/autopilot/types";
 
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -70,7 +71,7 @@ export function ollamaBaseUrl() {
 }
 
 export function ollamaModel() {
-  return env("AUTOPILOT_OLLAMA_MODEL") ?? "qwen2.5:14b";
+  return env("AUTOPILOT_OLLAMA_MODEL") ?? DEFAULT_OLLAMA_MODEL;
 }
 
 /** Quick check that the local Ollama server answers. */
@@ -136,36 +137,54 @@ async function writeJsonGemini<T>(prompt: string): Promise<T> {
 }
 
 async function writeJsonOllama<T>(prompt: string): Promise<T> {
-  const model = ollamaModel();
   const base = ollamaBaseUrl();
-  let response: { ok: boolean; status: number; text: string };
-  try {
-    response = await postJson(
-      `${base}/api/chat`,
-      {
-        model,
-        stream: false,
-        format: "json",
-        messages: [{ role: "user", content: prompt }],
-        options: { temperature: 0.8 },
-      },
-      OLLAMA_TIMEOUT_MS,
-    );
-  } catch (error) {
-    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-    throw new AutopilotSetupError(
-      timedOut
-        ? `The local Ollama model ${model} timed out after 20 minutes. Try a smaller batch, or check that the model is running on the AWS VM.`
-        : `Cannot reach the local Ollama server at ${base}. Start qwen2.5:14b on the AWS VM (port 11434).`,
-    );
+  const models = ollamaModelCandidates(env("AUTOPILOT_OLLAMA_MODEL"), env("AUTOPILOT_OLLAMA_FALLBACK_MODELS"));
+  const numCtx = ollamaNumCtx(env("AUTOPILOT_OLLAMA_NUM_CTX"));
+  let lastError = "";
+  for (const model of models) {
+    let response: { ok: boolean; status: number; text: string };
+    try {
+      response = await postJson(
+        `${base}/api/chat`,
+        { model, stream: false, format: "json", messages: [{ role: "user", content: prompt }], options: { temperature: 0.8, num_ctx: numCtx } },
+        OLLAMA_TIMEOUT_MS,
+      );
+    } catch (error) {
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError" || /timed? ?out/i.test(error.message));
+      // Server unreachable or too slow: another model on the same server will not help.
+      lastError = timedOut
+        ? `The local Ollama model ${model} timed out after 20 minutes. Try a smaller batch, or check the Ollama server.`
+        : `Cannot reach the local Ollama server at ${base}. Check that Ollama is running and the tunnel to it is up (port 11434).`;
+      break;
+    }
+    if (!response.ok) {
+      if (isModelMissing(response.status, response.text)) {
+        lastError = `Ollama model ${model} is not installed on the server.`;
+        continue; // try the next configured model
+      }
+      lastError = `The local Ollama model did not answer (${response.status}). ${redact(response.text)}`;
+      break;
+    }
+    try {
+      const json = JSON.parse(response.text) as { message?: { content?: string }; error?: string };
+      if (json.error) {
+        lastError = `Ollama: ${redact(json.error)}`;
+        if (isModelMissing(200, json.error)) continue;
+        break;
+      }
+      return parsePlanJson<T>((json.message?.content ?? "").trim());
+    } catch (error) {
+      lastError = `Ollama (${model}) returned something Sozal could not read: ${error instanceof Error ? error.message : "bad reply"}`;
+      break;
+    }
   }
-  const text = response.text;
-  if (!response.ok) {
-    throw new AutopilotSetupError(`The local Ollama model did not answer (${response.status}). ${redact(text)}`);
+  // Optional graceful fallback to Gemini when a key is configured; otherwise a clear, handled setup error (never a crash).
+  await loadSettings();
+  if (env("GEMINI_API_KEY") && env("AUTOPILOT_OLLAMA_FALLBACK_TO_GEMINI") !== "0") {
+    console.warn("[sozal] Ollama failed, falling back to Gemini:", lastError);
+    return writeJsonGemini<T>(prompt);
   }
-  const json = JSON.parse(text) as { message?: { content?: string }; error?: string };
-  if (json.error) throw new AutopilotSetupError(`Ollama: ${json.error}`);
-  return parsePlanJson<T>((json.message?.content ?? "").trim());
+  throw new AutopilotSetupError(lastError || "The local Ollama server is not available.");
 }
 
 /** Ask the caption model for JSON and parse it. Defaults to local Ollama. */

@@ -117,7 +117,7 @@ export function AutopilotPanel({
     : captionProvider === "GEMINI" && !keys.gemini
       ? "Add a Gemini API key in Admin > Integrations to use Gemini for captions."
       : captionProvider === "OLLAMA" && !keys.ollama
-        ? "The local Ollama model is not reachable right now. Captions stay on this server at no cost once qwen2.5:14b is running."
+        ? "The local Ollama model is not reachable right now. Captions stay on this server at no cost once the Ollama model is running."
         : look === "AI_IMAGES" && !keys.gemini
           ? "AI pictures need a Gemini API key in Admin > Integrations. Use free templates to create posts at $0."
           : look === "AI_VIDEO" && !keys.fal
@@ -219,7 +219,7 @@ export function AutopilotPanel({
             </div>
             <p className="text-xs text-muted-foreground">
               {captionProvider === "OLLAMA"
-                ? "Captions are written by the free local Ollama model (qwen2.5:14b) on the AWS VM. Cost is $0."
+                ? "Captions are written by the free local Ollama model on the AWS VM. Cost is $0."
                 : "Captions are written by Gemini. This is optional and may need a billed Google project."}
             </p>
           </div>
