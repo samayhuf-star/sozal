@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
 import { notifyWorkspace } from "@/lib/notifications";
 import { isReminderPlatform } from "@/lib/platforms";
+import { sameStoredPost } from "@/lib/post-match";
 import { postForMe } from "@/lib/postforme";
 import { GENERIC_FAILURE } from "@/lib/postforme/error-text";
 import { judgeStuckTarget, STUCK_GRACE_MS, type RemoteResultLike } from "@/lib/stuck-targets";
@@ -364,12 +365,6 @@ export async function reconcileStuckTargets(limit = 25) {
   return fixed;
 }
 
-function sameUrl(a?: string | null, b?: string | null) {
-  if (!a || !b) return false;
-  const clean = (value: string) => value.replace(/^https?:\/\/(www\.)?/i, "").replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
-  return clean(a) === clean(b);
-}
-
 /** Pull fresh likes/comments/views/shares for published targets from each account's feed. */
 export async function refreshMetrics(where: Prisma.PostTargetWhereInput) {
   const targets = await prisma.postTarget.findMany({
@@ -388,7 +383,7 @@ export async function refreshMetrics(where: Prisma.PostTargetWhereInput) {
     try {
       const feed = await adapter.getFeedMetrics(accountId);
       for (const target of list) {
-        const hit = feed.find((item) => sameUrl(item.platformUrl, target.platformUrl));
+        const hit = feed.find((item) => sameStoredPost(item.platformUrl, target.platformUrl));
         if (!hit?.metrics) continue;
         await prisma.postTarget.update({
           where: { id: target.id },

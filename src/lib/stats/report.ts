@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import type { DateRange } from "@/lib/date-range";
 import { platformById } from "@/lib/platforms";
 import { FOLLOWER_GAPS } from "@/lib/stats/followers";
+import { viewsLabelKind, VIEWS_LABEL_TEXT, type ViewsLabelKind } from "@/lib/views-label";
 import { METRIC_GAP_REASON, METRICS, type Metric, type StoredPost } from "@/lib/stats/notes";
 
 const DAY = 86_400_000;
@@ -47,6 +48,8 @@ export type AccountStatsRow = {
   mergedStatus: CellStatus | null;
   postsInWindow: number;
   postsRead: number;
+  /** Why views are missing, when they are: distinct from "the platform doesn't share them". */
+  viewsLabel: { kind: ViewsLabelKind; text: string } | null;
   trend: (number | null)[];
 };
 
@@ -119,6 +122,7 @@ export async function statsReport(input: { workspaceIds: string[]; brands: Map<s
       mergedStatus: null,
       postsInWindow: mine.length,
       postsRead: reading?.postsRead ?? 0,
+      viewsLabel: null,
       trend: light.filter((item) => item.socialAccountId === account.id).slice(-12).map((item) => item.views),
     };
 
@@ -149,6 +153,7 @@ export async function statsReport(input: { workspaceIds: string[]; brands: Map<s
       }
     }
 
+    row.viewsLabel = row.connected ? viewsLabelFor(row, Boolean(reading)) : null;
     fillCells(row, { hasReading: Boolean(reading), followerNote: reading?.note ?? null, youtubeKey: input.youtubeKey, posts: mine });
     rows.push(row);
   }
@@ -162,6 +167,7 @@ export async function statsReport(input: { workspaceIds: string[]; brands: Map<s
   return {
     rows,
     totals,
+    totalsLabelKinds: rows.filter((row) => row.connected && row.viewsLabel).map((row) => row.viewsLabel!.kind),
     followers,
     lastReading,
     topPosts: top.slice(0, 5),
@@ -169,6 +175,17 @@ export async function statsReport(input: { workspaceIds: string[]; brands: Map<s
     postsInWindow: windowPosts.length,
     disconnected: rows.filter((row) => !row.connected).length,
   };
+}
+
+function viewsLabelFor(row: AccountStatsRow, hasReading: boolean) {
+  const kind = viewsLabelKind({
+    views: row.numbers.views,
+    hasReading,
+    readFailed: row.readError !== null,
+    postsInWindow: row.postsInWindow,
+    gainedBasis: row.basis === "gained",
+  });
+  return kind === "value" ? null : { kind, text: VIEWS_LABEL_TEXT[kind] };
 }
 
 function asTop(post: StoredPost, account: { id: string; workspaceId: string; platform: string; username: string }): AnalyticsPost {
@@ -216,14 +233,16 @@ function fillCells(row: AccountStatsRow, context: { hasReading: boolean; followe
 
   // Post numbers
   if (!context.hasReading && context.posts.length === 0) {
-    row.mergedStatus = { text: "Not read yet — press Refresh now", tone: "muted" };
+    row.mergedStatus = row.readError
+      ? { text: VIEWS_LABEL_TEXT.sync_failed, tone: "error", note: row.readError }
+      : { text: VIEWS_LABEL_TEXT.not_synced, tone: "muted", note: "Press Refresh now to read this account." };
     return;
   }
   if (row.basis !== "gained" && row.postsInWindow === 0) {
     row.mergedStatus =
       row.platform === "PINTEREST" && row.postsRead === 0
-        ? { text: "Connected, no posts yet in this window", tone: "muted", note: METRIC_GAP_REASON.PINTEREST }
-        : { text: "No posts in this period", tone: "muted" };
+        ? { text: VIEWS_LABEL_TEXT.no_posts, tone: "muted", note: METRIC_GAP_REASON.PINTEREST }
+        : { text: VIEWS_LABEL_TEXT.no_posts, tone: "muted" };
     return;
   }
   for (const key of METRICS) {
@@ -232,8 +251,8 @@ function fillCells(row: AccountStatsRow, context: { hasReading: boolean; followe
     if (value === null) {
       cell.status =
         row.platform === "X"
-          ? { text: "X shares no per-post numbers through Post for Me", tone: "muted", note: METRIC_GAP_REASON.X }
-          : { text: `Connected · ${network} doesn't share this`, tone: "muted", note: METRIC_GAP_REASON[row.platform] };
+          ? { text: VIEWS_LABEL_TEXT.not_shared, tone: "muted", note: METRIC_GAP_REASON.X }
+          : { text: VIEWS_LABEL_TEXT.not_shared, tone: "muted", note: `${network}: ${METRIC_GAP_REASON[row.platform] ?? "no numbers came back for these posts."}` };
     } else if (key === "views" && value === 0 && row.platform === "THREADS") {
       const reported = context.posts.filter((post) => post.views === 0).length;
       cell.note = `Threads reported 0 views for ${reported || row.postsInWindow} post${(reported || row.postsInWindow) === 1 ? "" : "s"}`;

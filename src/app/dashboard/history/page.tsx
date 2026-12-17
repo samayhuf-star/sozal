@@ -24,9 +24,15 @@ type Search = { brand?: string; status?: string; network?: string; page?: string
 const num = (value: number | null | undefined) => (value == null ? "0" : value.toLocaleString());
 
 /** A target's metric: explains a missing number instead of showing a dash. */
-function metric(value: number | null | undefined, status: string) {
+function metric(value: number | null | undefined, status: string, syncedAt?: Date | null) {
   if (value != null) return value.toLocaleString();
-  if (status === "PUBLISHED") return <span className="text-muted-foreground" title="The network didn't share this number through Post for Me yet.">Not shared</span>;
+  if (status === "PUBLISHED") {
+    return syncedAt ? (
+      <span className="text-muted-foreground" title="Stats were read for this post, but the network didn't share this number through Post for Me.">Platform doesn't share</span>
+    ) : (
+      <span className="text-muted-foreground" title="Stats haven't been read for this post yet.">Not synced yet</span>
+    );
+  }
   return <span className="text-muted-foreground" title="Numbers arrive after the post goes out.">After posting</span>;
 }
 
@@ -265,10 +271,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <span className="text-muted-foreground">{target.status === "PUBLISHED" ? "No link shared" : "Not posted yet"}</span>
                             )}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2">{metric(target.views, target.status)}</td>
-                          <td className="whitespace-nowrap px-3 py-2">{metric(target.likes, target.status)}</td>
-                          <td className="whitespace-nowrap px-3 py-2">{metric(target.comments, target.status)}</td>
-                          <td className="whitespace-nowrap px-3 py-2">{metric(target.shares, target.status)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{metric(target.views, target.status, target.metricsSyncedAt)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{metric(target.likes, target.status, target.metricsSyncedAt)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{metric(target.comments, target.status, target.metricsSyncedAt)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{metric(target.shares, target.status, target.metricsSyncedAt)}</td>
                           <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{target.metricsSyncedAt ? formatInZone(target.metricsSyncedAt, zone) : "Not synced yet"}</td>
                         </tr>
                       ))}

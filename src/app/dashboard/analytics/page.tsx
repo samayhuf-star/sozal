@@ -13,6 +13,7 @@ import { load } from "@/lib/load";
 import { platformById } from "@/lib/platforms";
 import { METRICS } from "@/lib/stats/notes";
 import { formatInZone } from "@/lib/time";
+import { aggregateViewsLabel, viewsLabelKind, VIEWS_LABEL_TEXT } from "@/lib/views-label";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     const latest = await latestReadings(accounts.map((account) => account.id));
     const posts = postsInRange(await collectPosts(accounts, latest.ok), range);
     const lastSynced = [...latest.any.values()].reduce<Date | null>((last, row) => (!last || row.capturedAt > last ? row.capturedAt : last), null);
-    return { accounts, posts, lastSynced };
+    return { accounts, posts, lastSynced, latestOk: new Set(latest.ok.keys()), latestAny: new Map(latest.any) };
   });
 
   const header = (
@@ -68,7 +69,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     );
   }
 
-  const { accounts, posts, lastSynced } = loaded.data;
+  const { accounts, posts, lastSynced, latestOk, latestAny } = loaded.data;
   const syncedText = lastSynced ? `Stats last synced ${formatInZone(lastSynced, zone)}.` : "Stats haven't been synced yet.";
 
   if (accounts.length === 0 || posts.length === 0) {
@@ -77,7 +78,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         {header}
         <EmptyState
           icon={BarChart3}
-          title={accounts.length === 0 ? "No connected accounts" : "No posts in this period"}
+          title={accounts.length === 0 ? "No connected accounts" : "No posts in this window"}
           description={accounts.length === 0 ? "Connect an account to see numbers for its posts." : `${syncedText} Try a longer range, or sync to read the latest posts.`}
           action={accounts.length === 0 ? { label: "Connect an account", href: "/dashboard/accounts" } : canSync ? <StatsRefreshButton label="Sync now" variant="default" /> : undefined}
           secondaryAction={accounts.length > 0 && range.key !== "90d" ? { label: "Show last 90 days", href: `/dashboard/analytics?${rangeQuery({ key: "90d" }, { sort })}` } : undefined}
@@ -88,10 +89,21 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   const totals = emptyNumbers();
   for (const post of posts) for (const key of METRICS) addNumber(totals, key, post[key]);
+  // Why views are empty: every post is on an account whose latest reading failed / never ran / doesn't carry views.
+  const readFailedFor = new Set([...latestAny.entries()].filter(([, row]) => row.status === "error").map(([id]) => id));
+  const viewsMissing = aggregateViewsLabel(
+    [...new Set(posts.map((post) => post.accountId))].map((accountId) =>
+      viewsLabelKind({ views: null, hasReading: latestOk.has(accountId), readFailed: readFailedFor.has(accountId), postsInWindow: 1 }),
+    ),
+  ) ?? "not_shared";
   const viewsBy = new Map(accounts.map((account) => [account.id, 0]));
   for (const post of posts) viewsBy.set(post.accountId, (viewsBy.get(post.accountId) ?? 0) + (post.views ?? 0));
   const bars = accounts
-    .map((account) => ({ account, views: viewsBy.get(account.id) ?? 0, count: posts.filter((post) => post.accountId === account.id).length }))
+    .map((account) => {
+      const mine = posts.filter((post) => post.accountId === account.id);
+      const kind = viewsLabelKind({ views: mine.some((post) => post.views !== null) ? 1 : null, hasReading: latestOk.has(account.id), readFailed: readFailedFor.has(account.id), postsInWindow: mine.length });
+      return { account, views: viewsBy.get(account.id) ?? 0, count: mine.length, missing: kind === "value" ? null : VIEWS_LABEL_TEXT[kind] };
+    })
     .sort((a, b) => b.views - a.views);
   const max = Math.max(1, ...bars.map((bar) => bar.views));
 
@@ -109,7 +121,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         {METRICS.map((key) => (
           <div key={key} className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10 sm:p-5">
             <p className="text-sm text-muted-foreground">{LABELS[key]}</p>
-            <p className="mt-2 text-xl font-semibold tabular-nums sm:text-2xl">{totals[key] === null ? "Not shared" : totals[key]!.toLocaleString("en-US")}</p>
+            <p className="mt-2 text-xl font-semibold tabular-nums sm:text-2xl">{totals[key] === null ? (key === "views" ? VIEWS_LABEL_TEXT[viewsMissing] : "Not shared") : totals[key]!.toLocaleString("en-US")}</p>
           </div>
         ))}
       </div>
@@ -120,7 +132,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
         <h2 className="text-sm font-medium">Views by account</h2>
         <ul className="mt-4 space-y-2.5">
-          {bars.map(({ account, views, count }) => (
+          {bars.map(({ account, views, count, missing }) => (
             <li key={account.id} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-[13px]">
               <span className="flex min-w-0 items-center gap-2">
                 <NetworkMark platform={account.platform} size="sm" />
@@ -132,7 +144,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               <span className="h-2.5 rounded-full bg-secondary">
                 <span className="block h-full rounded-full bg-primary/80" style={{ width: `${Math.round((views / max) * 100)}%` }} />
               </span>
-              <span className="w-24 text-right text-muted-foreground tabular-nums">{count === 0 ? "No posts" : views.toLocaleString("en-US")}</span>
+              <span className="w-44 text-right text-[12px] text-muted-foreground tabular-nums">{missing ?? views.toLocaleString("en-US")}</span>
             </li>
           ))}
         </ul>

@@ -3,6 +3,8 @@ import "server-only";
 import { REMOVED_BY_YOU } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
 import { inRange, type DateRange } from "@/lib/date-range";
+import { effectiveDate } from "@/lib/post-dates";
+import { postKeys } from "@/lib/post-match";
 import { METRICS, type Metric, type StoredPost } from "@/lib/stats/notes";
 
 /**
@@ -99,7 +101,7 @@ export async function collectPosts(accounts: ScopeAccount[], latest: Awaited<Ret
           socialAccountId: { in: accountIds },
           OR: [{ platformUrl: { not: null } }, { views: { not: null } }, { likes: { not: null } }, { comments: { not: null } }, { shares: { not: null } }],
         },
-        include: { post: { select: { id: true, title: true, caption: true, publishedAt: true, scheduledAt: true } } },
+        include: { post: { select: { id: true, title: true, caption: true, status: true, publishedAt: true, scheduledAt: true, createdAt: true, updatedAt: true } } },
         take: 5000,
       })
     : [];
@@ -119,15 +121,15 @@ export async function collectPosts(accounts: ScopeAccount[], latest: Awaited<Ret
       username: account.username,
       caption: (target.post.title || target.captionOverride || target.post.caption || "").replace(/\s+/g, " ").slice(0, 140),
       url: target.platformUrl,
-      postedAt: target.post.publishedAt ?? target.post.scheduledAt,
+      // Published posts are dated by when they went out, never by a (possibly future) scheduledAt.
+      postedAt: effectiveDate(target.post),
       views: target.views,
       likes: target.likes,
       comments: target.comments,
       shares: target.shares,
     };
     posts.push(row);
-    const url = normalizeUrl(target.platformUrl);
-    if (url) byUrl.set(`${account.id}|${url}`, row);
+    for (const key of postKeys(target.platformUrl)) byUrl.set(`${account.id}|${key}`, row);
   }
 
   for (const account of accounts) {
@@ -137,8 +139,8 @@ export async function collectPosts(accounts: ScopeAccount[], latest: Awaited<Ret
     for (const stored of postsOf(reading.posts)) {
       if (seen.has(stored.id)) continue;
       seen.add(stored.id);
-      const url = normalizeUrl(stored.url);
-      const match = url ? byUrl.get(`${account.id}|${url}`) : undefined;
+      // Match by URL or numeric post id (Facebook feeds return /reel/<id> where /videos/<id> was stored).
+      const match = postKeys(stored.url).map((key) => byUrl.get(`${account.id}|${key}`)).find(Boolean);
       if (match) {
         // Same post: keep the Sozal row, prefer the feed's (usually fresher) numbers where present.
         for (const key of METRICS) if (typeof stored[key] === "number") match[key] = stored[key];

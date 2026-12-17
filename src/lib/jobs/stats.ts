@@ -7,9 +7,11 @@ import { JOBS } from "@/lib/jobs/handlers";
 import { runTracked, sweepJobRuns } from "@/lib/jobs/orchestrator";
 import { syncStatsTracked } from "@/lib/stats/sync";
 
-export const STATS_QUEUE = "social-stats-weekly";
-/** Every Monday 02:30 UTC (8:00 AM India time). */
-export const STATS_CRON = "30 2 * * 1";
+export const STATS_QUEUE = "social-stats-daily";
+/** Every day 02:30 UTC (8:00 AM India time). Was weekly (Mondays only), which left Stats up to 7 days stale. */
+export const STATS_CRON = "30 2 * * *";
+/** The old weekly schedule. Unscheduled on every boot so only the daily one fires. */
+export const LEGACY_STATS_QUEUE = "social-stats-weekly";
 
 export const HEALTH_QUEUE = "account-health-daily";
 /** Every day 03:00 UTC: one Post for Me call covers every network's connection/token status. */
@@ -18,13 +20,15 @@ export const HEALTH_CRON = "0 3 * * *";
 export const JOB_SWEEP_QUEUE = "job-orchestrator-sweep";
 export const JOB_SWEEP_CRON = "* * * * *";
 
-/** Weekly stats reading, daily connection check and the per-minute JobRun sweeper, run by pg-boss. */
+/** Daily stats reading, daily connection check and the per-minute JobRun sweeper, run by pg-boss. */
 export async function startStatsSchedule(boss: PgBoss) {
+  // Remove the old weekly schedule (idempotent: a no-op once it is gone). Never fails boot.
+  await boss.unschedule(LEGACY_STATS_QUEUE).catch((error) => console.warn("[sozal] legacy weekly stats schedule not removed", error instanceof Error ? error.message : error));
   await boss.createQueue(STATS_QUEUE);
   await boss.schedule(STATS_QUEUE, STATS_CRON, {}, { tz: "UTC", missed: "once" });
   await boss.work(STATS_QUEUE, async () => {
     const result = await runTracked({ name: JOBS.statsSync, kind: "stats", handler: () => syncStatsTracked() });
-    console.info("[sozal] weekly stats", result);
+    console.info("[sozal] daily stats", result);
   });
 
   await boss.createQueue(HEALTH_QUEUE);

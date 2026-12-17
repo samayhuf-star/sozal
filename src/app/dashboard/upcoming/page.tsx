@@ -8,6 +8,7 @@ import { StatusPill } from "@/components/status-pill";
 import { requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
+import { UPCOMING_STATUSES } from "@/lib/post-dates";
 import { platformById } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
 
@@ -27,7 +28,9 @@ export default async function UpcomingPage() {
     where: {
       workspaceId: { in: Array.from(brands.keys()) },
       scheduledAt: { gte: now, lt: end },
-      status: { in: ["SCHEDULED", "PUBLISHING", "DRAFT", "FAILED", "PARTIAL"] },
+      // Only items still waiting to go out. Posts that already went out (even early, with a future scheduledAt) are excluded.
+      status: { in: [...UPCOMING_STATUSES] },
+      publishedAt: null,
     },
     include: {
       targets: { include: { socialAccount: true } },

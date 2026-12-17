@@ -8,6 +8,7 @@ import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empt
 import { requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
+import { effectiveDate, effectiveDateWhere, isLiveStatus } from "@/lib/post-dates";
 import { platformById } from "@/lib/platforms";
 import { dayKey, formatInZone, monthGrid, monthKey, mondayIndex, shiftDayKey, timeInZone, zonedInputToUtc } from "@/lib/time";
 
@@ -39,16 +40,14 @@ export default async function CalendarPage({
       prisma.post.findMany({
         where: {
           workspaceId: { in: scopeIds },
-          OR: [
-            { scheduledAt: { gte: rangeStart, lt: rangeEnd } },
-            { scheduledAt: null, createdAt: { gte: rangeStart, lt: rangeEnd } },
-          ],
+          // Published posts sit on the day they went out (publishedAt), everything else on its scheduled day.
+          ...effectiveDateWhere(rangeStart, rangeEnd),
         },
         include: {
           targets: { include: { socialAccount: true } },
           media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
         },
-        orderBy: { scheduledAt: "asc" },
+        orderBy: [{ scheduledAt: "asc" }, { createdAt: "asc" }],
       }),
       prisma.socialAccount.findMany({ where: { workspaceId: { in: scopeIds } }, orderBy: { username: "asc" } }),
       prisma.post.count({ where: { workspaceId: { in: scopeIds } } }),
@@ -78,7 +77,7 @@ export default async function CalendarPage({
     byDay.set(key, { key, label: labelFor(key, zone, view), inMonth, posts: [] });
   }
   for (const post of filtered) {
-    const instant = post.scheduledAt ?? post.createdAt;
+    const instant = effectiveDate(post) ?? post.createdAt;
     const key = dayKey(instant, zone);
     const bucket = byDay.get(key);
     if (!bucket) continue;
@@ -97,7 +96,7 @@ export default async function CalendarPage({
     bucket.posts.push({
       id: post.id,
       title: (post.title || post.caption).slice(0, 42) || "Untitled",
-      time: post.scheduledAt ? timeInZone(post.scheduledAt, zone) : "no date",
+      time: isLiveStatus(post.status) ? timeInZone(instant, zone) : post.scheduledAt ? timeInZone(post.scheduledAt, zone) : "no date",
       status: post.status,
       tone,
       undated: !post.scheduledAt,

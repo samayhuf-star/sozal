@@ -14,6 +14,7 @@ import { youtubeKeyConfigured } from "@/lib/stats/followers";
 import { METRICS, X_PAID_OPTIONS } from "@/lib/stats/notes";
 import { statsReport, type AccountStatsRow, type Cell, type CellStatus } from "@/lib/stats/report";
 import { formatInZone } from "@/lib/time";
+import { aggregateViewsLabel, VIEWS_LABEL_TEXT } from "@/lib/views-label";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         <div>
           <h1 className="text-2xl font-normal tracking-[-0.03em]">Stats</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Followers and post numbers for every account on {all ? `all ${scope.length} brands` : current.workspace.name}, read each Monday morning and on Refresh now. Includes posts made outside Sozal.
+            Followers and post numbers for every account on {all ? `all ${scope.length} brands` : current.workspace.name}, read every morning and on Refresh now. Includes posts made outside Sozal.
             {loaded.ok ? (loaded.data.lastReading ? ` Last read ${formatInZone(loaded.data.lastReading, zone)}.` : " Not read yet.") : null}
           </p>
         </div>
@@ -77,7 +78,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const { rows, totals, followers, topPosts, basis, postsInWindow, disconnected } = loaded.data;
+  const { rows, totals, totalsLabelKinds, followers, topPosts, basis, postsInWindow, disconnected } = loaded.data;
+  const totalsLabelKind = aggregateViewsLabel(totalsLabelKinds);
+  const totalsMissing = totalsLabelKind ? VIEWS_LABEL_TEXT[totalsLabelKind] : postsInWindow === 0 ? VIEWS_LABEL_TEXT.no_posts : VIEWS_LABEL_TEXT.not_shared;
   const maxViews = Math.max(1, ...rows.map((row) => row.numbers.views ?? 0));
   const basisText =
     basis === "gained"
@@ -118,7 +121,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
               <Tile
                 key={key}
                 label={LABELS[key]}
-                value={totals[key] !== null ? fmt(totals[key]) : basis !== "gained" && postsInWindow === 0 ? "No posts" : "Not shared"}
+                value={totals[key] !== null ? fmt(totals[key]) : key === "views" ? totalsMissing : postsInWindow === 0 ? VIEWS_LABEL_TEXT.no_posts : "Not shared"}
                 hint={basisText}
               />
             ))}
@@ -144,8 +147,8 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                   <span className="h-2.5 rounded-full bg-secondary">
                     <span className="block h-full rounded-full bg-primary/80" style={{ width: `${Math.round(((row.numbers.views ?? 0) / maxViews) * 100)}%` }} />
                   </span>
-                  <span className="w-20 text-right text-muted-foreground tabular-nums">
-                    {!row.connected ? <span className="text-destructive">Not connected</span> : row.numbers.views === null ? "Not shared" : fmt(row.numbers.views)}
+                  <span className="w-44 text-right text-[12px] text-muted-foreground tabular-nums">
+                    {!row.connected ? <span className="text-destructive">Not connected</span> : row.numbers.views === null ? (row.viewsLabel?.text ?? VIEWS_LABEL_TEXT.not_shared) : fmt(row.numbers.views)}
                   </span>
                 </li>
               ))}

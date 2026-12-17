@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { checkAccountHealth } from "@/lib/account-health-check";
 import { prisma } from "@/lib/db";
 import { notifyWorkspace } from "@/lib/notifications";
+import { sameStoredPost } from "@/lib/post-match";
 import { postForMe } from "@/lib/postforme";
 import { readFollowers } from "@/lib/stats/followers";
 import { METRICS, POST_METRIC_GAPS, type StoredPost } from "@/lib/stats/notes";
@@ -85,10 +86,17 @@ export async function syncStats(workspaceId?: string) {
       });
 
       // Fill the numbers on posts Sozal published, so the Analytics page has them too.
+      // Match by URL or numeric post id: Facebook's feed returns /reel/<id> where /videos/<id> was stored.
+      const mine = await prisma.postTarget.findMany({
+        where: { socialAccountId: account.id, platformUrl: { not: null } },
+        select: { id: true, platformUrl: true },
+      });
       for (const post of posts) {
         if (!post.url) continue;
+        const ids = mine.filter((target) => sameStoredPost(target.platformUrl, post.url)).map((target) => target.id);
+        if (ids.length === 0) continue;
         await prisma.postTarget.updateMany({
-          where: { socialAccountId: account.id, platformUrl: post.url },
+          where: { id: { in: ids } },
           data: { views: post.views, likes: post.likes, comments: post.comments, shares: post.shares, metricsSyncedAt: new Date() },
         });
       }
