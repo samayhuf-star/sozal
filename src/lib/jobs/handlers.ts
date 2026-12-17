@@ -2,7 +2,7 @@ import "server-only";
 
 import { checkAccountHealth } from "@/lib/account-health-check";
 import { registerJob } from "@/lib/jobs/orchestrator";
-import { publishPost, refreshMetrics, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
+import { publishPost, refreshMetrics, reconcileStuckTargets, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
 import { syncStatsTracked } from "@/lib/stats/sync";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
@@ -11,6 +11,7 @@ export const JOBS = {
   publishSweep: "publish-sweep",
   publishPost: "publish-post",
   publishResults: "publish-results-sync",
+  reconcileTargets: "reconcile-stuck-targets",
   metricsRefresh: "metrics-refresh",
   statsSync: "stats-sync",
   healthCheck: "account-health-check",
@@ -39,6 +40,7 @@ export function registerAllJobs() {
     { label: "Publish post", kind: "post", maxAttempts: 1 },
   );
   registerJob(JOBS.publishResults, async () => syncPublishingPosts(), { label: "Publish results check" });
+  registerJob(JOBS.reconcileTargets, async () => ({ fixed: await reconcileStuckTargets() }), { label: "Stuck target reconcile" });
   registerJob(
     JOBS.metricsRefresh,
     async () => ({ updated: await refreshMetrics({ post: { publishedAt: { gte: new Date(Date.now() - 14 * 86_400_000) } } }) }),

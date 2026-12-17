@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { notifyWorkspace } from "@/lib/notifications";
 import { platformById } from "@/lib/platforms";
+import { failureText } from "@/lib/postforme/error-text";
 import { applyResults } from "@/lib/publishing";
 import { withApi } from "@/lib/api-error";
 
@@ -72,7 +73,7 @@ export const POST = withApi(async (request: Request) => {
         {
           accountId,
           status: failed ? "failed" : success ? "success" : "pending",
-          error: stringValue(data.error ?? data.message),
+          error: failed ? failureText(data.error, data.error_message, data.details, data.message) : null,
           platformUrl: stringValue(data.platform_url ?? data.url),
         },
       ]);

@@ -327,12 +327,21 @@ export async function skipQueuePost(postId: string) {
   if (post.status === "PUBLISHED" || post.status === "PUBLISHING") {
     return { ok: false as const, error: "That post has already gone out." };
   }
+  if (post.status === "PARTIAL") {
+    return { ok: false as const, error: "Part of this post is already live. Retry it instead of skipping." };
+  }
+  // Skip means one thing for every status: take the post out of the queue and unschedule it,
+  // leaving an undated DRAFT. A draft that is already undated has nothing to skip, so it is
+  // reported as unchanged and no misleading "post.skip" event is written.
+  if (post.status === "DRAFT" && !post.scheduledAt && !post.jobId) {
+    return { ok: true as const, unchanged: true as const };
+  }
   await cancelPublish(post.jobId);
   await prisma.post.update({
     where: { id: post.id },
-    data: { status: "DRAFT", scheduledAt: null, jobId: null, failureReason: null },
+    data: { status: "DRAFT", scheduledAt: null, jobId: null, failureReason: null, ...(post.status === "FAILED" ? { postformePostId: null } : {}) },
   });
-  await audit({ actorId: user.id, action: "post.skip", entityType: "post", entityId: post.id, metadata: { from: post.status, scheduledAt: post.scheduledAt?.toISOString() ?? null } });
+  await audit({ actorId: user.id, action: "post.skip", entityType: "post", entityId: post.id, metadata: { from: post.status, to: "DRAFT", scheduledAt: post.scheduledAt?.toISOString() ?? null } });
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/calendar");
   return { ok: true as const };

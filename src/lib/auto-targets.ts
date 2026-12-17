@@ -1,30 +1,22 @@
 import "server-only";
 
-import type { MediaKind, SocialPlatform } from "@prisma/client";
+import type { MediaKind } from "@prisma/client";
 
+import { AUTO_TARGET_HEALTH, selectAutoTargets } from "@/lib/auto-target-rules";
 import { prisma } from "@/lib/db";
-import { isReminderPlatform } from "@/lib/platforms";
 
-const IMAGE_PLATFORMS = new Set<SocialPlatform>(["INSTAGRAM", "FACEBOOK", "X", "LINKEDIN", "THREADS", "PINTEREST"]);
-const VIDEO_PLATFORMS = new Set<SocialPlatform>([...IMAGE_PLATFORMS, "YOUTUBE"]);
+export { acceptsMedia } from "@/lib/auto-target-rules";
 
-/** Automatic video posts support every network in the brief; image posts exclude YouTube. */
-export function acceptsMedia(platform: SocialPlatform, kind: MediaKind) {
-  if (isReminderPlatform(platform)) return false;
-  return kind === "VIDEO" ? VIDEO_PLATFORMS.has(platform) : IMAGE_PLATFORMS.has(platform);
-}
-
-/** Automatic jobs get every connected healthy account, not a stale caller-supplied subset. */
+/** Automatic jobs get every connected publishable account of the brand, not a stale caller-supplied subset. */
 export async function automaticTargetAccounts(workspaceId: string, mediaKinds: MediaKind[]) {
   const accounts = await prisma.socialAccount.findMany({
     where: {
       workspaceId,
-      health: "HEALTHY",
+      health: { in: AUTO_TARGET_HEALTH },
       disconnectedAt: null,
       postformeAccountId: { not: null },
     },
-    select: { id: true, platform: true, username: true },
-    orderBy: [{ platform: "asc" }, { username: "asc" }],
+    select: { id: true, platform: true, username: true, health: true, disconnectedAt: true, postformeAccountId: true },
   });
-  return accounts.filter((account) => mediaKinds.length === 0 || mediaKinds.every((kind) => acceptsMedia(account.platform, kind)));
+  return selectAutoTargets(accounts, mediaKinds).map(({ id, platform, username }) => ({ id, platform, username }));
 }

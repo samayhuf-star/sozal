@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { JOBS } from "@/lib/jobs/handlers";
 import { runTracked, sweepJobRuns } from "@/lib/jobs/orchestrator";
 import { AUTOPILOT_QUEUE, PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
-import { publishPost, refreshMetrics, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
+import { publishPost, refreshMetrics, reconcileStuckTargets, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
 import { startStatsSchedule } from "@/lib/jobs/stats";
 import { syncAnalytics } from "@/lib/analytics-sync";
 
@@ -20,6 +20,10 @@ function sweepPosts() {
 
 function syncResults() {
   return runTracked({ name: JOBS.publishResults, handler: syncPublishingPosts, isNoop: (count) => count === 0 });
+}
+
+function reconcileTargets() {
+  return runTracked({ name: JOBS.reconcileTargets, handler: reconcileStuckTargets, isNoop: (count) => count === 0 });
 }
 
 export async function startWorker() {
@@ -94,6 +98,13 @@ export async function startWorker() {
     }, 60_000);
   }
   void sweepPosts();
+  // Every 10 minutes (and once shortly after boot): settle targets stuck SCHEDULED after their post was due.
+  setInterval(() => {
+    void reconcileTargets();
+  }, 10 * 60_000);
+  setTimeout(() => {
+    void reconcileTargets();
+  }, 45_000);
   // Every 6 hours (and once a minute after boot): store follower counts for the admin analytics.
   const SIX_HOURS = 6 * 60 * 60 * 1000;
   setInterval(() => {

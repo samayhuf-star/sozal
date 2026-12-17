@@ -7,6 +7,8 @@ import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
 import { notifyWorkspace } from "@/lib/notifications";
 import { isReminderPlatform } from "@/lib/platforms";
 import { postForMe } from "@/lib/postforme";
+import { GENERIC_FAILURE } from "@/lib/postforme/error-text";
+import { judgeStuckTarget, STUCK_GRACE_MS, type RemoteResultLike } from "@/lib/stuck-targets";
 import { sendDueReminders } from "@/lib/reminders";
 
 export async function schedulePostJob(postId: string, when: Date) {
@@ -156,7 +158,7 @@ export async function applyResults(
       where: { id: target.id },
       data: {
         status: match.status === "success" ? "PUBLISHED" : match.status === "failed" ? "FAILED" : "PUBLISHING",
-        failureReason: match.error ?? null,
+        failureReason: match.status === "failed" ? (match.error?.trim() || GENERIC_FAILURE) : null,
         ...(match.platformUrl ? { platformUrl: match.platformUrl } : {}),
         ...(match.metrics
           ? {
@@ -190,17 +192,17 @@ async function finalizePostStatus(postId: string, remoteId: string | null, optio
   }
   const failed = targets.filter((target) => target.status === "FAILED");
   const done = targets.filter((target) => target.status === "PUBLISHED" || target.status === "REMINDED");
-  const status = failed.length === 0 ? "PUBLISHED" : done.length === 0 ? "FAILED" : "PARTIAL";
+  const status: "PUBLISHED" | "FAILED" | "PARTIAL" = failed.length === 0 ? "PUBLISHED" : done.length === 0 ? "FAILED" : "PARTIAL";
   const current = await prisma.post.findUnique({
     where: { id: postId },
-    select: { postformePostId: true, status: true, workspaceId: true, title: true, caption: true },
+    select: { postformePostId: true, status: true, workspaceId: true, title: true, caption: true, publishedAt: true },
   });
   await prisma.post.update({
     where: { id: postId },
     data: {
       postformePostId: remoteId ?? current?.postformePostId ?? null,
       status,
-      publishedAt: status === "PUBLISHED" || status === "PARTIAL" ? new Date() : null,
+      publishedAt: status === "PUBLISHED" || status === "PARTIAL" ? (current?.publishedAt ?? new Date()) : null,
       failureReason: failed[0]?.failureReason ?? null,
     },
   });
@@ -298,6 +300,68 @@ export async function syncPublishingPosts() {
     }
   }
   return settledCount;
+}
+
+/**
+ * Targets left SCHEDULED long after their post was due (a webhook that never matched, or an
+ * account that was dropped from the result list). Ask Post for Me what happened and record the
+ * outcome with its error text, instead of leaving them SCHEDULED forever.
+ */
+export async function reconcileStuckTargets(limit = 25) {
+  const cutoff = new Date(Date.now() - STUCK_GRACE_MS);
+  const stuck = await prisma.postTarget.findMany({
+    where: { status: "SCHEDULED", post: { scheduledAt: { lte: cutoff }, status: { not: "DRAFT" } }, socialAccount: { platform: { not: "QUORA" } } },
+    include: { socialAccount: true, post: { select: { id: true, status: true, scheduledAt: true, postformePostId: true } } },
+    orderBy: { post: { scheduledAt: "asc" } },
+    take: 200,
+  });
+  const byPost = new Map<string, typeof stuck>();
+  for (const target of stuck) byPost.set(target.postId, [...(byPost.get(target.postId) ?? []), target]);
+
+  const adapter = postForMe();
+  let fixed = 0;
+  let posts = 0;
+  for (const [postId, targets] of byPost) {
+    if (posts >= limit) break;
+    const post = targets[0].post;
+    if (post.status === "SCHEDULED" && !post.postformePostId) continue; // sweepDuePosts owns this one
+    posts += 1;
+    let results: RemoteResultLike[] | null = null;
+    if (post.postformePostId) {
+      try {
+        results = await adapter.getPostResults(post.postformePostId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error("[sozal] stuck target reconcile", postId, message);
+        if (/\b429\b|rate.?limit/i.test(message)) break;
+      }
+    }
+    const dueForMs = Date.now() - (post.scheduledAt?.getTime() ?? Date.now());
+    const settled: RemoteResultLike[] = [];
+    let changed = 0;
+    for (const target of targets) {
+      if (isReminderPlatform(target.socialAccount.platform)) continue;
+      const verdict = judgeStuckTarget({ id: target.id, accountId: target.socialAccount.postformeAccountId }, results, {
+        dueForMs,
+        hasRemoteId: Boolean(post.postformePostId),
+        postStatus: post.status,
+      });
+      if (verdict.kind === "fail") {
+        await prisma.postTarget.update({ where: { id: target.id }, data: { status: "FAILED", failureReason: verdict.reason } });
+        fixed += 1;
+        changed += 1;
+      } else if (verdict.kind === "result") {
+        settled.push(verdict.result);
+        fixed += 1;
+        changed += 1;
+      }
+    }
+    // applyResults writes PUBLISHED/FAILED (with the network's error text) and rolls the post status up.
+    if (changed > 0) {
+      await applyResults(postId, post.postformePostId, settled);
+    }
+  }
+  return fixed;
 }
 
 function sameUrl(a?: string | null, b?: string | null) {

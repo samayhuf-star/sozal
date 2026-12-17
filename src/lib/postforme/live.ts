@@ -1,6 +1,7 @@
 import "server-only";
 
 import { env } from "@/lib/env";
+import { failureText, GENERIC_FAILURE, redactUpstream } from "@/lib/postforme/error-text";
 import { loadSettings } from "@/lib/settings";
 import type {
   AccountFeed,
@@ -28,12 +29,7 @@ export class PostForMeError extends Error {
   }
 }
 
-export function redactUpstream(text: string) {
-  return text
-    .replace(/bearer\s+[^\s"'\\]+/gi, "bearer [redacted]")
-    .replace(/(["']?(?:api[_-]?key|access_token|refresh_token|client_secret|secret|authorization|password|token)["']?\s*[:=]\s*["']?)[^"'\s,}\]]+/gi, "$1[redacted]")
-    .slice(0, 400);
-}
+export { redactUpstream };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // The admin-saved key lives in the database. Load it before every call so a
@@ -243,17 +239,11 @@ export const liveAdapter: PostForMeAdapter = {
       const record = row as Record<string, unknown>;
       const info = (record.platform_data ?? record.post_info ?? {}) as Record<string, unknown>;
       const success = record.success;
-      const errorValue = record.error ?? record.details;
-      const error =
-        typeof errorValue === "string"
-          ? errorValue
-          : errorValue && typeof errorValue === "object"
-            ? redactUpstream(JSON.stringify(errorValue))
-            : null;
+      const error = failureText(record.error, record.error_message, record.details, record.message);
       out.push({
         accountId: typeof record.social_account_id === "string" ? record.social_account_id : null,
         status: success === true ? "success" : success === false ? "failed" : "pending",
-        error: success === false ? (error ?? "The network rejected this post.") : null,
+        error: success === false ? (error ?? GENERIC_FAILURE) : null,
         platformUrl: typeof info.url === "string" ? info.url : null,
         platformPostId: typeof info.id === "string" ? info.id : null,
       });
