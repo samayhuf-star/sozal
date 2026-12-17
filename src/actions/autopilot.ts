@@ -67,7 +67,7 @@ export async function createAutopilotBatch(input: {
   if (![colors.background, colors.accent, colors.text].every((value) => HEX.test(value))) return { ok: false as const, error: "Colours must look like #1A2B3C." };
 
   const accounts = await prisma.socialAccount.findMany({
-    where: { id: { in: input.accountIds }, workspaceId: current.workspaceId, health: { not: "DISCONNECTED" } },
+    where: { workspaceId: current.workspaceId, health: "HEALTHY", disconnectedAt: null, postformeAccountId: { not: null } },
     select: { id: true, platform: true },
   });
   const usable = accounts.filter((account) => !isReminderPlatform(account.platform));

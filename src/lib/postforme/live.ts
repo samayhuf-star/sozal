@@ -125,6 +125,19 @@ function defaultPlatformData(platform: string): PostForMePlatformData | undefine
   return undefined;
 }
 
+/** Post for Me's force_reauth only re-prompts on Facebook. Google can be told to show its account chooser. */
+function withAccountChooser(platform: string, url: string) {
+  if (platform !== "youtube") return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== "accounts.google.com") return url;
+    parsed.searchParams.set("prompt", "select_account consent");
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 /** Networks where Post for Me's own project redirect must be used. */
 const NO_REDIRECT_OVERRIDE = new Set(["linkedin"]);
 
@@ -139,13 +152,14 @@ export const liveAdapter: PostForMeAdapter = {
     if (forceReauth) body.force_reauth = true;
     const data = platformData ?? defaultPlatformData(platform);
     if (data) body.platform_data = data;
-    if (!redirectUrl || NO_REDIRECT_OVERRIDE.has(platform)) return authUrl(body);
+    const finish = async (result: { url: string }) => (forceReauth ? { url: withAccountChooser(platform, result.url) } : result);
+    if (!redirectUrl || NO_REDIRECT_OVERRIDE.has(platform)) return finish(await authUrl(body));
     try {
-      return await authUrl({ ...body, redirect_url_override: redirectUrl });
+      return await finish(await authUrl({ ...body, redirect_url_override: redirectUrl }));
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (!/redirect/i.test(message)) throw error;
-      return authUrl(body);
+      return finish(await authUrl(body));
     }
   },
   async listAccounts() {

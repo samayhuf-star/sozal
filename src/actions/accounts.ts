@@ -51,6 +51,10 @@ function blueskyData(input?: { handle?: string; appPassword?: string }) {
 export async function connectAccount(input: {
   platform: PlatformId;
   bluesky?: { handle?: string; appPassword?: string };
+  /** "+ Add another account": the brand already has one on this network, so keep it and attach a second login. */
+  addAnother?: boolean;
+  /** Quora only: the profile name for the extra reminder account. */
+  reminderName?: string;
 }) {
   const context = await adminContext();
   if ("error" in context) return { ok: false as const, error: context.error };
@@ -59,7 +63,7 @@ export async function connectAccount(input: {
   if (!platform) return { ok: false as const, error: "Choose a network." };
 
   // Quora has no login to connect: add a reminder account that emails each post when it's due.
-  if (isReminderPlatform(platform.id)) return addReminderAccount(context, platform.id);
+  if (isReminderPlatform(platform.id)) return addReminderAccount(context, platform.id, input.addAnother ? input.reminderName : undefined, Boolean(input.addAnother));
 
   const adapter = postForMe();
   if (adapter.mode !== "live") return { ok: false as const, soon: true as const };
@@ -77,6 +81,9 @@ export async function connectAccount(input: {
       externalId: workspace.id,
       redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
       platformData,
+      // A second account on the same network needs the network's own login screen,
+      // otherwise the browser's signed-in account is silently picked again.
+      forceReauth: input.addAnother ? true : undefined,
     });
     return { ok: true as const, url };
   } catch (error) {
@@ -96,15 +103,16 @@ function brandHandle(name: string) {
 async function addReminderAccount(
   context: Exclude<Awaited<ReturnType<typeof adminContext>>, { error: string }>,
   platformId: PlatformId,
+  name?: string,
+  addAnother = false,
 ) {
   const workspace = context.current.workspace;
-  const existing = await prisma.socialAccount.findFirst({
+  const label = (name ?? "").trim().slice(0, 60);
+  const existingAll = await prisma.socialAccount.findMany({
     where: { workspaceId: workspace.id, platform: platformId, postformeAccountId: null },
     orderBy: { createdAt: "asc" },
   });
-  if (existing && existing.health !== "DISCONNECTED") {
-    return { ok: true as const, message: "Quora is already on. Pick it in a new post and Sozal emails you the text when it's due." };
-  }
+  const active = existingAll.filter((row) => row.health !== "DISCONNECTED");
 
   const data = {
     health: "HEALTHY" as const,
@@ -112,6 +120,30 @@ async function addReminderAccount(
     disconnectedAt: null,
     connectedAt: new Date(),
   };
+
+  if (addAnother) {
+    if (!label) return { ok: false as const, needsReminderName: true as const, error: "Enter a name for this Quora profile." };
+    const username = brandHandle(label);
+    const same = existingAll.find((row) => row.username === username);
+    if (same && same.health !== "DISCONNECTED") {
+      return { ok: false as const, error: `A Quora account named ${username} is already on for this brand.` };
+    }
+    if (same) {
+      await prisma.socialAccount.update({ where: { id: same.id }, data: { ...data, displayName: label } });
+    } else {
+      await prisma.socialAccount.create({
+        data: { workspaceId: workspace.id, platform: platformId, postformeAccountId: null, displayName: label, username, ...data },
+      });
+    }
+    revalidatePath("/dashboard/accounts");
+    revalidatePath("/dashboard/brands");
+    return { ok: true as const, message: `Quora (${label}) added. Pick it in a new post and Sozal emails you the text when it's due.` };
+  }
+
+  if (active.length) {
+    return { ok: true as const, message: "Quora is already on. Pick it in a new post and Sozal emails you the text when it's due." };
+  }
+  const existing = existingAll[0];
   if (existing) {
     await prisma.socialAccount.update({ where: { id: existing.id }, data });
   } else {
@@ -163,7 +195,16 @@ export async function reconnectAccount(accountId: string) {
   if (!account) return { ok: false as const, error: "Account not found." };
   const platform = platformById(account.platform);
   if (!platform) return { ok: false as const, error: "Unknown network." };
-  if (isReminderPlatform(platform.id)) return addReminderAccount(context, platform.id);
+  if (isReminderPlatform(platform.id)) {
+    // Turn back on this specific reminder account, not whichever Quora account came first.
+    await prisma.socialAccount.update({
+      where: { id: account.id },
+      data: { health: "HEALTHY", healthDetail: "Reminders by email", disconnectedAt: null, connectedAt: new Date() },
+    });
+    revalidatePath("/dashboard/accounts");
+    revalidatePath("/dashboard/brands");
+    return { ok: true as const, message: "Quora is back on." };
+  }
   // Bluesky reconnects with a fresh handle and app password, so the page asks for them again.
   if (platform.api === "bluesky") return { ok: false as const, needsBluesky: true as const };
 

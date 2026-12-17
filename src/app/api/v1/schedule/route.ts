@@ -68,6 +68,7 @@ export const POST = withApi(async (request: Request) => {
     scheduledLocal: typeof body.scheduledLocal === "string" ? body.scheduledLocal : undefined,
     scheduledAt: typeof body.scheduledAt === "string" ? body.scheduledAt : undefined,
     intent: body.intent === "now" ? "now" : "schedule",
+    autoTargets: true,
     accountIds: Array.isArray(body.accountIds) ? body.accountIds.map(String) : [],
     mediaIds: Array.isArray(body.mediaIds) ? body.mediaIds.map(String) : [],
   });

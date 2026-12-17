@@ -156,6 +156,7 @@ model Workspace {
   name                String
   slug                String         @unique
   timezone            String         @default("Asia/Kolkata")
+  autopilotAutoApprove Boolean        @default(false)
   billingAccountId    String
   billingAccount      BillingAccount @relation(fields: [billingAccountId], references: [id], onDelete: Cascade)
   postformeExternalId String         @unique

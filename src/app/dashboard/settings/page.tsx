@@ -38,6 +38,7 @@ export default async function SettingsPage() {
         canEdit={hasRole(current.role, "ADMIN")}
         name={current.workspace.name}
         timezone={current.workspace.timezone}
+        autopilotAutoApprove={current.workspace.autopilotAutoApprove}
         profileName={user.name ?? ""}
         email={user.email}
       />

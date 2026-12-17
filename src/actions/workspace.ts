@@ -85,15 +85,15 @@ export async function switchWorkspace(workspaceId: string) {
   return { ok: true as const };
 }
 
-export async function updateWorkspace(nameInput: string, timezoneInput: string, logoInput?: string | null) {
+export async function updateWorkspace(nameInput: string, timezoneInput: string, autopilotAutoApprove?: boolean, logoInput?: string | null) {
   const user = await requireUser();
   const { resolveWorkspace } = await import("@/lib/auth");
   const { current } = await resolveWorkspace(user.id);
   if (!current) return { ok: false as const, error: "Choose a brand first." };
-  return updateBrand(current.workspaceId, nameInput, timezoneInput, logoInput);
+  return updateBrand(current.workspaceId, nameInput, timezoneInput, logoInput, autopilotAutoApprove);
 }
 
-export async function updateBrand(workspaceId: string, nameInput: string, timezoneInput: string, logoInput?: string | null) {
+export async function updateBrand(workspaceId: string, nameInput: string, timezoneInput: string, logoInput?: string | null, autopilotAutoApprove?: boolean) {
   const user = await requireUser();
   const member = await prisma.workspaceMember.findUnique({
     where: { workspaceId_userId: { workspaceId, userId: user.id } },
@@ -113,6 +113,7 @@ export async function updateBrand(workspaceId: string, nameInput: string, timezo
     data: {
       name,
       timezone,
+      ...(autopilotAutoApprove !== undefined ? { autopilotAutoApprove } : {}),
       ...(logo.logoUrl !== undefined ? { logoUrl: logo.logoUrl } : {}),
     },
   });
