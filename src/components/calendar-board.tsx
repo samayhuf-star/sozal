@@ -7,6 +7,7 @@ import { useEffect, useState, useTransition } from "react";
 
 import { reschedulePost } from "@/actions/posts";
 import { BulkActions, StickyBulkBar, type BulkAccount } from "@/components/bulk-actions";
+import { PostChangeButton } from "@/components/post-change-button";
 import { PlatformBadges } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
 import type { BadgeTarget } from "@/lib/platform-badge";
@@ -141,6 +142,7 @@ export function CalendarBoard({ view, days, canEdit = false, accounts = [] }: { 
                 </span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${TONES[post.tone].badge}`}>{chipLabel(post)}</span>
               </Link>
+              {canEdit && (post.status === "DRAFT" || post.status === "SCHEDULED") ? <PostChangeButton postId={post.id} title={post.title} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs shadow-[0_0_0_1px_var(--border)]" /> : null}
             </div>
           ))}
         </div>

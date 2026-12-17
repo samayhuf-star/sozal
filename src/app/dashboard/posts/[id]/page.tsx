@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { MascotCue } from "@/components/mascot-cue";
+import { PostChangeButton } from "@/components/post-change-button";
 import { PlatformBadge, PlatformBadges } from "@/components/platform-badge";
 import { PostActions, ReminderPostedForm } from "@/components/post-actions";
 import { StatusPill } from "@/components/status-pill";
@@ -48,6 +49,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
               <Link href={`/dashboard/compose/${post.id}`}>Edit</Link>
             </Button>
           ) : null}
+          {canEdit && (post.status === "DRAFT" || post.status === "SCHEDULED") ? <PostChangeButton postId={post.id} title={post.title || post.caption.slice(0, 60) || "Untitled"} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)]" /> : null}
           {canEdit ? (
             <PostActions
               postId={post.id}

@@ -8,6 +8,7 @@ import { LayoutGrid, List, SlidersHorizontal, Star } from "lucide-react";
 
 import { approveAllQueuePosts, approveQueuePosts, deletePost, replacePostMedia, skipQueuePosts } from "@/actions/posts";
 import { BulkActions, type BulkAccount } from "@/components/bulk-actions";
+import { PostChangeButton } from "@/components/post-change-button";
 import { PlatformBadge } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
 import { errorMessage, runAction } from "@/lib/action-toast";
@@ -115,6 +116,7 @@ function PostControls({ card }: { card: FeedCard }) {
   return (
     <div className="mt-3 flex flex-wrap justify-end gap-2">
       <Link href={`/dashboard/compose/${card.id}`} className={chip}>Edit</Link>
+      {card.kind === "pending" || card.kind === "scheduled" || card.kind === "draft" ? <PostChangeButton postId={card.id} title={card.title} className={`${chip} gap-1.5`} /> : null}
       <label className={`${chip} cursor-pointer`}>
         {busy === "replace" ? "Uploading…" : "Replace video"}
         <input type="file" className="sr-only" disabled={busy !== null} accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" onChange={(event) => { void replaceFile(event.target.files); event.target.value = ""; }} />

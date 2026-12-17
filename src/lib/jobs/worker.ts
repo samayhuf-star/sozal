@@ -1,8 +1,9 @@
 import { runAutopilotBatch } from "@/lib/autopilot/engine";
 import { prisma } from "@/lib/db";
+import { renderPostCreative } from "@/lib/post-creative";
 import { JOBS } from "@/lib/jobs/handlers";
 import { runTracked, sweepJobRuns } from "@/lib/jobs/orchestrator";
-import { AUTOPILOT_QUEUE, PUBLISH_QUEUE, getBoss } from "@/lib/jobs/queue";
+import { AUTOPILOT_QUEUE, CREATIVE_QUEUE, PUBLISH_QUEUE, getBoss, type CreativeJob } from "@/lib/jobs/queue";
 import { publishPost, refreshMetrics, reconcileStuckTargets, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
 import { startStatsSchedule } from "@/lib/jobs/stats";
 import { syncAnalytics } from "@/lib/analytics-sync";
@@ -65,6 +66,22 @@ export async function startWorker() {
           payload: { batchId },
           maxAttempts: 1,
           handler: () => runAutopilotBatch(batchId),
+        });
+      }
+    });
+    // Creative renders are heavy (Chromium + ffmpeg): one job per poll, never in parallel.
+    await boss.work(CREATIVE_QUEUE, { pollingIntervalSeconds: 5, batchSize: 1 }, async (jobs) => {
+      for (const job of jobs) {
+        const data = job.data as Partial<CreativeJob>;
+        if (!data.postId || !data.mode || !data.actorId) continue;
+        const { postId, mode, actorId } = data as CreativeJob;
+        await runTracked({
+          name: JOBS.creative,
+          kind: "creative",
+          workspaceId: await workspaceOfPost(postId),
+          payload: { postId, mode },
+          maxAttempts: 1,
+          handler: () => renderPostCreative({ postId, mode, actorId }),
         });
       }
     });

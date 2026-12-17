@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 
 export const PUBLISH_QUEUE = "publish-post";
 export const AUTOPILOT_QUEUE = "autopilot-batch";
+export const CREATIVE_QUEUE = "creative-render";
 
 const globalForBoss = globalThis as unknown as { postlyBoss?: PgBoss };
 
@@ -20,6 +21,7 @@ export async function getBoss() {
   await boss.start();
   await boss.createQueue(PUBLISH_QUEUE);
   await boss.createQueue(AUTOPILOT_QUEUE);
+  await boss.createQueue(CREATIVE_QUEUE);
   globalForBoss.postlyBoss = boss;
   return boss;
 }
@@ -53,4 +55,12 @@ export async function cancelPublish(jobId: string | null | undefined) {
 export async function enqueueAutopilot(batchId: string) {
   const boss = await getBoss();
   return boss.send(AUTOPILOT_QUEUE, { batchId }, { singletonKey: batchId, retryLimit: 0, expireInSeconds: 4 * 60 * 60 });
+}
+
+export type CreativeJob = { postId: string; mode: "regenerate" | "GIF" | "REEL"; actorId: string };
+
+/** Re-render a post's creative (HyperFrames/ffmpeg). One at a time: the worker takes one job per poll. */
+export async function enqueueCreative(job: CreativeJob) {
+  const boss = await getBoss();
+  return boss.send(CREATIVE_QUEUE, job, { singletonKey: `${job.postId}:${job.mode}`, retryLimit: 0, expireInSeconds: 20 * 60 });
 }

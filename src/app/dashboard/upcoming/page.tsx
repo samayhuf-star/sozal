@@ -3,6 +3,7 @@ import { CalendarClock } from "lucide-react";
 
 import { PlatformBadges } from "@/components/platform-badge";
 import { InlineError } from "@/components/inline-error";
+import { PostChangeButton } from "@/components/post-change-button";
 import { SelectablePostTable } from "@/components/selectable-posts";
 import { PostMediaPreview } from "@/components/post-media-preview";
 import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
@@ -129,7 +130,10 @@ export default async function UpcomingPage() {
                   }))}
                 />,
                 <Link key="post" className="block max-w-md truncate font-medium hover:underline" href={`/dashboard/posts/${post.id}`}>{title}</Link>,
-                <StatusPill key="status" status={post.status} scheduledAt={post.scheduledAt} />,
+                <span key="status" className="inline-flex items-center gap-2">
+                  <StatusPill status={post.status} scheduledAt={post.scheduledAt} />
+                  {post.status === "SCHEDULED" && editableBrands.has(post.workspaceId) ? <PostChangeButton postId={post.id} title={title} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs shadow-[0_0_0_1px_var(--border)]" /> : null}
+                </span>,
               ],
             };
           })}

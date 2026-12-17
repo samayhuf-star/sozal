@@ -17,6 +17,7 @@ export const JOBS = {
   healthCheck: "account-health-check",
   accountSync: "account-sync",
   autopilot: "autopilot-batch",
+  creative: "creative-render",
 } as const;
 
 function str(value: unknown) {

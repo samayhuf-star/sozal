@@ -139,3 +139,23 @@ export async function writeHighValuePlan(input: { brand: BrandProfile; settings:
   }
   return plan;
 }
+
+/** One fresh caption for an existing post, through the same quality gate (and the same fallback). */
+export async function regenerateCaptionText(input: { brand: BrandProfile; kind: "GIF" | "VIDEO"; avoid: string[]; provider?: AutopilotSettings["captionProvider"]; seed: number }) {
+  const type = inferBrandType(input.brand);
+  const links = selectLinks(input.brand, type);
+  let retry: { index: number; caption: string; problems: string[] }[] = [];
+  if (!autopilotMock()) {
+    for (let round = 0; round < MAX_ROUNDS; round += 1) {
+      const result = await writeJson<Written>(
+        buildHighValuePrompt({ brand: input.brand, type, links, slots: [{ index: 0, kind: input.kind, date: "next" }], recent: input.avoid, retry }),
+        input.provider ?? "OLLAMA",
+      ).catch(() => ({ posts: [] }) as Written);
+      const caption = String(result.posts?.[0]?.caption ?? "").trim();
+      const quality = checkCaptionQuality(caption, { brand: input.brand });
+      if (quality.ok && !input.avoid.includes(caption)) return { caption, topicTags: tags(result.posts?.[0]?.hashtags), fromTemplate: false };
+      retry = [{ index: 0, caption, problems: quality.problems.length ? quality.problems : ["Too similar to an earlier caption."] }];
+    }
+  }
+  return { caption: templateCaption(input.brand, type, links, input.seed), topicTags: [] as string[], fromTemplate: true };
+}

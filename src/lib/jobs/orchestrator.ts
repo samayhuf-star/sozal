@@ -50,7 +50,7 @@ export async function jobLabel(name: string) {
 /** Labels and retryability of every registered job, plus labels for record-only jobs. */
 export async function jobCatalog() {
   await ensureHandlers();
-  const labels: Record<string, string> = { "autopilot-batch": "Content Autopilot batch" };
+  const labels: Record<string, string> = { "autopilot-batch": "Content Autopilot batch", "creative-render": "Post creative render" };
   for (const [name, entry] of registry) labels[name] = entry.label;
   return { labels, retryable: new Set(registry.keys()) };
 }
