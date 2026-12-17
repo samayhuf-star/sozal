@@ -56,6 +56,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       const account = target.socialAccount;
       const handle = account.username ? (account.username.startsWith("@") ? account.username : `@${account.username}`) : "";
       return {
+        platformId: account.platform,
+        status: target.status,
         platform: platformById(account.platform)?.label ?? account.platform,
         account: account.displayName || handle,
         handle: account.displayName && handle ? handle : "",

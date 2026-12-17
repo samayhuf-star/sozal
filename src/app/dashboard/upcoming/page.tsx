@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CalendarClock } from "lucide-react";
 
+import { PlatformBadges } from "@/components/platform-badge";
 import { InlineError } from "@/components/inline-error";
 import { PostMediaPreview } from "@/components/post-media-preview";
 import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
@@ -9,7 +10,6 @@ import { requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
 import { UPCOMING_STATUSES } from "@/lib/post-dates";
-import { platformById } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -113,7 +113,12 @@ export default async function UpcomingPage() {
                 <tr key={post.id} className="hover:bg-muted/50">
                   <td className="whitespace-nowrap px-4 py-2">{post.scheduledAt ? formatInZone(post.scheduledAt, zone, { weekday: "short" }) : "No date"}</td>
                   <td className="whitespace-nowrap px-4 py-2">{brand?.name}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{post.targets.map((t) => `${platformById(t.socialAccount.platform)?.label ?? t.socialAccount.platform} @${t.socialAccount.username}`).join(", ") || "No accounts picked"}</td>
+                  <td className="px-4 py-2 text-muted-foreground">
+                    <PlatformBadges
+                      targets={post.targets.map((t) => ({ platform: t.socialAccount.platform, status: t.status, account: `@${t.socialAccount.username}` }))}
+                      empty="No accounts picked"
+                    />
+                  </td>
                   <td className="px-4 py-2">
                     <PostMediaPreview
                       compact

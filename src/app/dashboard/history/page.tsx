@@ -5,6 +5,7 @@ import { retryPost } from "@/actions/posts";
 import { EmptyState } from "@/components/empty-state";
 import { InlineError } from "@/components/inline-error";
 import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
+import { PlatformBadge, PlatformBadges } from "@/components/platform-badge";
 import { StatusPill } from "@/components/status-pill";
 import { SyncButton } from "@/components/sync-button";
 import { Button } from "@/components/ui/button";
@@ -228,6 +229,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       <span className="text-xs text-muted-foreground">
                         {brands.get(post.workspaceId)?.name} · {when ? formatInZone(when, zone) : "No date yet"} · {ok}/{post.targets.length} networks
                       </span>
+                      <PlatformBadges targets={post.targets.map((t) => ({ platform: t.socialAccount.platform, status: t.status, account: `@${t.socialAccount.username}` }))} />
                     </div>
                     <Link href={`/dashboard/posts/${post.id}`} className="mt-2 block truncate text-sm font-medium hover:underline">
                       {post.title || post.caption.slice(0, 110) || "Untitled"}
@@ -258,7 +260,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <tbody className="divide-y divide-border">
                       {post.targets.map((target) => (
                         <tr key={target.id}>
-                          <td className="whitespace-nowrap px-3 py-2">{platformById(target.socialAccount.platform)?.label ?? target.socialAccount.platform}</td>
+                          <td className="whitespace-nowrap px-3 py-2"><PlatformBadge platform={target.socialAccount.platform} status={target.status} /></td>
                           <td className="whitespace-nowrap px-3 py-2">@{target.socialAccount.username}</td>
                           <td className="px-3 py-2">
                             <StatusPill status={target.status} />

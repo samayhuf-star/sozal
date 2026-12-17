@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { LayoutGrid, List, SlidersHorizontal, Star } from "lucide-react";
 
 import { approveAllQueuePosts, approveQueuePosts, deletePost, replacePostMedia, skipQueuePosts } from "@/actions/posts";
+import { PlatformBadge } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
 import { errorMessage, runAction } from "@/lib/action-toast";
 
@@ -49,7 +50,7 @@ export interface FeedCard {
   subline: string;
   network: string;
   brand?: string;
-  destinations: { platform: string; account: string; handle: string }[];
+  destinations: { platform: string; platformId?: string; status?: string; account: string; handle: string }[];
   time: string;
   day: string;
   kind: FeedKind;
@@ -354,8 +355,8 @@ export function ActivityFeed({ cards, canEdit, network, empty }: { cards: FeedCa
                               <span className="rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}</span>
                             ) : (
                               card.destinations.map((dest, index) => (
-                                <span key={index} className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">
-                                  <span className="font-medium text-foreground">{dest.platform}</span>
+                                <span key={index} className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px]">
+                                  {dest.platformId ? <PlatformBadge platform={dest.platformId} status={dest.status ?? "PENDING"} /> : <span className="font-medium text-foreground">{dest.platform}</span>}
                                   <span>→ {dest.account}{dest.handle ? ` (${dest.handle})` : ""}</span>
                                 </span>
                               ))

@@ -103,6 +103,7 @@ export default async function CalendarPage({
       // Drafts without a date stay put: they have no time to keep when moved.
       draggable: (post.status === "DRAFT" && Boolean(post.scheduledAt)) || post.status === "SCHEDULED" || post.status === "FAILED",
       account: post.targets[0]?.socialAccount.username ?? "",
+      targets: post.targets.map((target) => ({ platform: target.socialAccount.platform, status: target.status, account: `@${target.socialAccount.username}` })),
       brand: all ? brandNames.get(post.workspaceId) : undefined,
       media: post.media.map((item) => ({
         id: item.mediaAsset.id,

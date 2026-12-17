@@ -1,12 +1,13 @@
 import Link from "next/link";
 
 import { MascotCue } from "@/components/mascot-cue";
+import { PlatformBadge, PlatformBadges } from "@/components/platform-badge";
 import { PostActions, ReminderPostedForm } from "@/components/post-actions";
 import { StatusPill } from "@/components/status-pill";
 import { Button } from "@/components/ui/button";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { isReminderPlatform, platformById } from "@/lib/platforms";
+import { isReminderPlatform } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
 import { notFound } from "next/navigation";
 
@@ -32,7 +33,10 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       {post.status === "FAILED" || post.status === "PARTIAL" ? <MascotCue mood="sad" /> : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <StatusPill status={post.status} />
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill status={post.status} />
+            <PlatformBadges targets={post.targets.map((target) => ({ platform: target.socialAccount.platform, status: target.status, account: `@${target.socialAccount.username}` }))} />
+          </div>
           <h1 className="mt-3 text-2xl font-normal tracking-[-0.03em]">{post.title || post.caption.slice(0, 80) || "Untitled"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {post.scheduledAt ? formatInZone(post.scheduledAt, post.timezone) : "No schedule"} · {post.timezone}
@@ -69,7 +73,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         {post.targets.map((target) => (
           <li key={target.id} className="space-y-1 px-4 py-3 text-sm">
             <div className="flex items-center justify-between gap-3">
-              <span>{platformById(target.socialAccount.platform)?.label} @{target.socialAccount.username}</span>
+              <span className="inline-flex items-center gap-2"><PlatformBadge platform={target.socialAccount.platform} status={target.status} /> @{target.socialAccount.username}</span>
               <StatusPill status={target.status} />
             </div>
             {target.captionOverride ? <p className="text-muted-foreground">On this account: {target.captionOverride}</p> : null}

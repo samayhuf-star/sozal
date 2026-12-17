@@ -6,7 +6,9 @@ import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSe
 import { useEffect, useState, useTransition } from "react";
 
 import { reschedulePost } from "@/actions/posts";
+import { PlatformBadges } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
+import type { BadgeTarget } from "@/lib/platform-badge";
 import { runAction } from "@/lib/action-toast";
 
 /** Visual state of a calendar item. "handed": future post already with Post for Me; "publishing": due, awaiting the network. */
@@ -34,6 +36,8 @@ export interface CalendarChip {
   /** Brand name, set on the All brands view. */
   brand?: string;
   media?: PostMediaItem[];
+  /** One entry per destination account, for the platform badges. */
+  targets?: BadgeTarget[];
 }
 
 /** Colour key for the calendar. */
@@ -105,6 +109,7 @@ export function CalendarBoard({ view, days }: { view: "month" | "week" | "list";
                   {post.brand ? ` · ${post.brand}` : ""}
                 </span>
                 <span className="mt-1 block truncate font-medium">{post.title}</span>
+                <PlatformBadges targets={post.targets ?? []} className="mt-1" />
               </span>
             </span>
             <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${TONES[post.tone].badge}`}>{chipLabel(post)}</span>
@@ -178,6 +183,7 @@ function ChipBody({ post }: { post: CalendarChip }) {
         </span>
         <span className="mt-0.5 block truncate font-medium">{post.title}</span>
         <span className={`mt-0.5 hidden max-w-full truncate rounded-full px-1.5 text-[10px] font-medium md:inline-block ${TONES[post.tone].badge}`}>{chipLabel(post)}</span>
+        <PlatformBadges targets={post.targets ?? []} className="mt-0.5" />
         {post.brand ? <span className="mt-0.5 block truncate text-[9px] text-muted-foreground md:text-[11px]">{post.brand}</span> : null}
       </span>
     </span>
