@@ -42,6 +42,7 @@ export function withRenderLock<T>(work: () => Promise<T>): Promise<T> {
 }
 
 export function hyperframesBin() {
+  if (process.env.CREATIVE_ENGINE === "ffmpeg") return null;
   const bin = process.env.HYPERFRAMES_BIN;
   if (!bin || !existsSync(bin)) return null;
   const major = Number(process.versions.node.split(".")[0]);
