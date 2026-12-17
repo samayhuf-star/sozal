@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import type { MemberRole, User } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { isEmailAllowed } from "@/lib/allowlist";
 import { authSecret, embedOrigins, isAdminEmail } from "@/lib/env";
 
 const SESSION_COOKIE = "postly_session";
@@ -94,6 +95,7 @@ export async function getCurrentUser(): Promise<User | null> {
   });
   if (!session || session.expiresAt < new Date()) return null;
   if (session.user.suspendedAt) return null;
+  if (!isEmailAllowed(session.user.email)) return null;
   return session.user;
 }
 

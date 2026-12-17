@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isEmailAllowed, NOT_ALLOWED_MESSAGE } from "@/lib/allowlist";
 import { randomBytes } from "crypto";
 import type { PlanTier, PlatformRole, SubscriptionStatus } from "@prisma/client";
 
@@ -67,6 +68,7 @@ export async function createAdminUser(input: {
 }) {
   const email = cleanEmail(input.email);
   if (!EMAIL.test(email)) return { ok: false as const, error: "Enter a valid email." };
+  if (!isEmailAllowed(email)) return { ok: false as const, error: NOT_ALLOWED_MESSAGE };
   const role = parseRole(input.role ?? "USER") ?? null;
   if (!role) return { ok: false as const, error: "Role must be USER or ADMIN." };
   const plan = parsePlan(input.plan ?? "ENTERPRISE") ?? null;

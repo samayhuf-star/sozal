@@ -1,5 +1,6 @@
 import "server-only";
 
+import { signupsFlag } from "@/lib/allowlist";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
@@ -80,8 +81,8 @@ export async function getTrialDays() {
 
 export async function signupsEnabled() {
   const raw = await getSetting(SETTING_KEYS.signupsEnabled);
-  if (raw == null) return true;
-  return raw !== "false" && raw !== "0";
+  // Closed by default: a missing row must never mean "open signups".
+  return signupsFlag(raw);
 }
 
 export async function getAppName() {

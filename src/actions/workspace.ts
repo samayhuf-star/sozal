@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { ALL_BRANDS, hasRole, requireUser, setWorkspaceCookie } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { isEmailAllowed } from "@/lib/allowlist";
 import { INTERNAL_BILLING } from "@/lib/entitlements";
 import { TIMEZONES } from "@/lib/time";
 
@@ -29,11 +30,15 @@ function parseLogo(logoInput: string | null | undefined): { ok: true; logoUrl?: 
   return { ok: true, logoUrl: value };
 }
 
-async function billingForUser(userId: string) {
+/** Only allowlisted owners get the internal ENTERPRISE plan. Everyone else gets an inert TRIAL row. */
+async function billingForUser(userId: string, email: string) {
   let billing = await prisma.billingAccount.findUnique({ where: { ownerUserId: userId } });
   if (!billing) {
     billing = await prisma.billingAccount.create({
-      data: { ownerUserId: userId, ...INTERNAL_BILLING },
+      data: {
+        ownerUserId: userId,
+        ...(isEmailAllowed(email) ? INTERNAL_BILLING : { plan: "TRIAL" as const, status: "NONE" as const, trialEndsAt: null }),
+      },
     });
   }
   return billing;
@@ -47,7 +52,8 @@ export async function createWorkspace(nameInput: string, timezoneInput: string, 
   const logo = parseLogo(logoInput);
   if (!logo.ok) return { ok: false as const, error: logo.error };
 
-  const billing = await billingForUser(user.id);
+  if (!isEmailAllowed(user.email)) return { ok: false as const, error: "This account cannot create brands." };
+  const billing = await billingForUser(user.id, user.email);
 
   const workspace = await prisma.workspace.create({
     data: {

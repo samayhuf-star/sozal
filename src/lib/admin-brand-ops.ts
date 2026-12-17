@@ -3,6 +3,7 @@ import "server-only";
 import { randomBytes } from "crypto";
 import type { MemberRole, PlanTier, PostStatus, SubscriptionStatus } from "@prisma/client";
 
+import { isEmailAllowed, NOT_ALLOWED_MESSAGE } from "@/lib/allowlist";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { INTERNAL_BILLING, presentBilling } from "@/lib/entitlements";
@@ -102,6 +103,7 @@ export async function adminCreateBrand(input: Actor & {
   if (name.length < 2 || name.length > 80) return fail("Use a brand name between 2 and 80 characters.");
   const ownerEmail = cleanEmail(input.ownerEmail ?? "");
   if (!EMAIL.test(ownerEmail)) return fail("ownerEmail must be a valid email.");
+  if (!isEmailAllowed(ownerEmail)) return fail(NOT_ALLOWED_MESSAGE, 403);
   const timezone = input.timezone && TIMEZONES.includes(input.timezone as (typeof TIMEZONES)[number]) ? input.timezone : "Asia/Kolkata";
   const logo = parseLogo(input.logo);
   if (!logo.ok) return fail(logo.error);
@@ -163,6 +165,7 @@ export async function adminUpdateBrand(input: Actor & {
   if (input.ownerEmail !== undefined && input.ownerEmail.trim()) {
     const email = cleanEmail(input.ownerEmail);
     if (!EMAIL.test(email)) return fail("ownerEmail must be a valid email.");
+    if (!isEmailAllowed(email)) return fail(NOT_ALLOWED_MESSAGE, 403);
     const { user, billing } = await ensureUserWithBilling(email);
     data.billingAccountId = billing.id;
     ownerUserId = user.id;
@@ -237,6 +240,7 @@ export async function adminSetMember(input: Actor & { brandId: string; email?: s
   if (!userId) {
     const email = cleanEmail(input.email ?? "");
     if (!EMAIL.test(email)) return fail("Provide a valid email or userId.");
+    if (!isEmailAllowed(email)) return fail(NOT_ALLOWED_MESSAGE, 403);
     userId = (await prisma.user.upsert({ where: { email }, create: { email }, update: {} })).id;
   } else if (!(await prisma.user.findUnique({ where: { id: userId } }))) {
     return fail("User not found.", 404);

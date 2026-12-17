@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomBytes } from "crypto";
 
+import { isEmailAllowed } from "@/lib/allowlist";
 import { prisma } from "@/lib/db";
 import { adminEmails } from "@/lib/env";
 import { TIMEZONES } from "@/lib/time";
@@ -58,6 +59,8 @@ async function ensureEnterpriseOwner(email: string) {
 async function addOwnerMembers(workspaceId: string, emails: string[]) {
   const members: string[] = [];
   for (const email of emails) {
+    // Hard allowlist: never create or attach users outside it.
+    if (!isEmailAllowed(email)) continue;
     const u = await prisma.user.upsert({ where: { email }, create: { email }, update: {} });
     await prisma.workspaceMember.upsert({
       where: { workspaceId_userId: { workspaceId, userId: u.id } },

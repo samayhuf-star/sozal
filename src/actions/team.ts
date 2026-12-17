@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { MemberRole } from "@prisma/client";
 
+import { isEmailAllowed } from "@/lib/allowlist";
 import { hasRole, hashValue, newToken, requireUser, resolveWorkspace } from "@/lib/auth";
 import { APP_NAME } from "@/lib/brand";
 import { prisma } from "@/lib/db";
@@ -19,6 +20,7 @@ export async function inviteMember(emailInput: string, role: MemberRole) {
   if (!INVITE_ROLES.includes(role)) return { ok: false as const, error: "Choose admin, editor, or viewer." };
   const email = emailInput.trim().toLowerCase();
   if (!EMAIL.test(email)) return { ok: false as const, error: "Enter a valid email." };
+  if (!isEmailAllowed(email)) return { ok: false as const, error: "That email is not authorized for this workspace." };
 
   const already = await prisma.user.findUnique({
     where: { email },
@@ -53,6 +55,9 @@ export async function acceptInvite(token: string) {
   const invite = await prisma.workspaceInvite.findUnique({ where: { tokenHash: hashValue(token) } });
   if (!invite || invite.acceptedAt || invite.expiresAt < new Date()) {
     return { ok: false as const, error: "This invite has expired." };
+  }
+  if (!isEmailAllowed(invite.email) || !isEmailAllowed(user.email)) {
+    return { ok: false as const, error: "That email is not authorized for this workspace." };
   }
   if (invite.email !== user.email) {
     return { ok: false as const, error: `Sign in as ${invite.email} to accept this invite.` };

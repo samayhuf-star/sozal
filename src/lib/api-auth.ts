@@ -5,6 +5,7 @@ import type { ApiKeyScope } from "@prisma/client";
 
 import { timingSafeEqual } from "crypto";
 
+import { isEmailAllowed } from "@/lib/allowlist";
 import { audit } from "@/lib/audit";
 import { hashValue } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -95,6 +96,10 @@ export async function authenticateApiRequest(request: Request): Promise<ApiPrinc
   const key = await prisma.apiKey.findUnique({ where: { hashedKey: hashValue(token) } });
   if (!key || key.revokedAt) return null;
   if (key.scope === "WORKSPACE" && !key.workspaceId) return null;
+  if (key.createdById) {
+    const creator = await prisma.user.findUnique({ where: { id: key.createdById }, select: { email: true, suspendedAt: true } });
+    if (!creator || creator.suspendedAt || !isEmailAllowed(creator.email)) return null;
+  }
   const principal: ApiPrincipal = {
     source: "key",
     scope: key.scope,

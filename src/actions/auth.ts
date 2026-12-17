@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/db";
 import { sendOtpEmail } from "@/lib/email";
+import { isEmailAllowed, NOT_ALLOWED_MESSAGE } from "@/lib/allowlist";
 import { signupsEnabled } from "@/lib/settings";
 import { consumeRateLimit } from "@/lib/limits";
 import {
@@ -35,6 +36,9 @@ async function clientIp() {
 export async function requestOtp(emailInput: string) {
   const email = cleanEmail(emailInput);
   if (!EMAIL.test(email)) return { ok: false as const, error: "Enter a valid email address." };
+
+  // Hard allowlist: no code is generated or sent to anyone else.
+  if (!isEmailAllowed(email)) return { ok: false as const, error: NOT_ALLOWED_MESSAGE };
 
   const ip = await clientIp();
   const emailAllowed = await consumeRateLimit(`otp:email:${email}`, 5, 15 * 60 * 1000);
@@ -69,6 +73,8 @@ export async function verifyOtp(emailInput: string, codeInput: string, nextPath?
   if (!EMAIL.test(email) || code.length !== 6) {
     return { ok: false as const, error: "Enter the 6-digit code." };
   }
+
+  if (!isEmailAllowed(email)) return { ok: false as const, error: NOT_ALLOWED_MESSAGE };
 
   const ip = await clientIp();
   const allowed = await consumeRateLimit(`otp-verify:${email}:${ip}`, 10, 15 * 60 * 1000);
