@@ -286,7 +286,10 @@ function BrandNetworkIcons({
         const markPlatform = account?.platform ?? platform.id;
         const label = platformById(markPlatform)?.label ?? platform.label;
         const handle = account ? account.username.replace(/^@/, "") : null;
-        const tooltip = handle ? `${label} · @${handle}` : `Connect ${label}`;
+        const sameNetwork = accounts.filter((row) => row.platform === markPlatform);
+        const tooltip = sameNetwork.length > 1
+          ? `${label} · ${sameNetwork.map((row) => `@${row.username.replace(/^@/, "")}`).join(", ")}`
+          : handle ? `${label} · @${handle}` : `Connect ${label}`;
         return (
           <Tooltip key={platform.id}>
             <TooltipTrigger asChild>

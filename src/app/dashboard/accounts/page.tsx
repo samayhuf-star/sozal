@@ -9,7 +9,7 @@ import { JOBS } from "@/lib/jobs/handlers";
 import { runTracked } from "@/lib/jobs/orchestrator";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
-export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string; network?: string; reason?: string; pick?: string; ids?: string }> }) {
+export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string; network?: string; reason?: string; pick?: string; ids?: string; prev?: string; added?: string }> }) {
   const user = await requireUser();
   const { current, memberships, all, scope } = await resolveWorkspace(user.id);
   if (!current) return null;
@@ -52,6 +52,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     pickPlatform && params.ids
       ? params.ids.split(",").map((id) => id.trim()).filter(Boolean).slice(0, 50)
       : [];
+  const prevIds = new Set(params.prev ? params.prev.split(",").map((id) => id.trim()).filter(Boolean).slice(0, 50) : []);
   const pickPages = pickIds.length
     ? accounts.filter(
         (account) =>
@@ -65,11 +66,14 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
     <AccountManager
       demo={postForMeMode() === "mock"}
       canManage={!all && hasRole(current.role, "ADMIN")}
+      added={params.added === "1"}
+      sameAccount={params.added === "same"}
+      sameNetwork={params.network}
       failed={params.connected === "failed"}
       failedNetwork={params.network}
       failedReason={params.reason}
       pickPlatform={pickPlatform ?? undefined}
-      pickPages={pickPages.length > 1 ? pickPages.map((account) => ({ id: account.id, name: account.displayName || account.username })) : []}
+      pickPages={pickPages.length > 1 ? pickPages.map((account) => ({ id: account.id, name: account.displayName || account.username, existing: account.postformeAccountId !== null && prevIds.has(account.postformeAccountId) })) : []}
       accounts={accounts.map((account) => ({
         id: account.id,
         platform: account.platform,

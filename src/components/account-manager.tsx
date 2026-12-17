@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -43,6 +43,9 @@ const dotClass = {
 export function AccountManager({
   accounts,
   canManage,
+  added,
+  sameAccount,
+  sameNetwork,
   failed,
   failedNetwork,
   failedReason,
@@ -52,17 +55,20 @@ export function AccountManager({
   accounts: AccountRow[];
   demo: boolean;
   canManage: boolean;
+  added?: boolean;
+  sameAccount?: boolean;
+  sameNetwork?: string;
   failed?: boolean;
   failedNetwork?: string;
   failedReason?: string;
-  pickPages?: { id: string; name: string }[];
+  pickPages?: { id: string; name: string; existing?: boolean }[];
   pickPlatform?: "FACEBOOK" | "LINKEDIN";
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [pickOpen, setPickOpen] = useState(pickPages.length > 1);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(pickPages.filter((page) => page.existing).map((page) => page.id)));
   const [pickError, setPickError] = useState<string | null>(null);
   const [pickPending, setPickPending] = useState(false);
   const pickLinkedIn = pickPlatform === "LINKEDIN";
@@ -101,6 +107,29 @@ export function AccountManager({
   const [blueskyOpen, setBlueskyOpen] = useState(false);
   const [blueskyError, setBlueskyError] = useState<string | null>(null);
   const [blueskyPending, setBlueskyPending] = useState(false);
+  const [blueskyPrefill, setBlueskyPrefill] = useState("");
+  const [blueskyAddAnother, setBlueskyAddAnother] = useState(false);
+  const [quoraOpen, setQuoraOpen] = useState(false);
+  const [quoraName, setQuoraName] = useState("");
+  const [quoraError, setQuoraError] = useState<string | null>(null);
+  const [quoraPending, setQuoraPending] = useState(false);
+
+  useEffect(() => {
+    if (added) {
+      toast.success("Account connected. Any account you already had on this network is still here.");
+      router.replace("/dashboard/accounts");
+    }
+  }, [added, router]);
+
+  useEffect(() => {
+    if (!sameAccount) return;
+    const network = sameNetwork ? (PLATFORMS.find((entry) => entry.id === sameNetwork.toUpperCase())?.label ?? sameNetwork.replace(/_/g, " ")) : "That network";
+    toast.warning(
+      `${network} signed in to an account this brand already has, so nothing new was added. To add a second one, sign out of ${network} in this browser (or use a private window), then press Add another account again and log in with the other account.`,
+      { duration: 15000 },
+    );
+    router.replace("/dashboard/accounts");
+  }, [sameAccount, sameNetwork, router]);
 
   useEffect(() => {
     if (!failed) return;
@@ -109,9 +138,32 @@ export function AccountManager({
     toast.error(reason ? `${network} did not connect: ${reason}` : `${network} did not connect. Try the card again.`);
   }, [failed, failedNetwork, failedReason]);
 
-  function openBluesky(error?: string) {
+  function openBluesky(error?: string, options?: { handle?: string; addAnother?: boolean }) {
     setBlueskyError(error ?? null);
+    setBlueskyPrefill(options?.handle ?? "");
+    setBlueskyAddAnother(Boolean(options?.addAnother));
     setBlueskyOpen(true);
+  }
+
+  async function submitQuora(formData: FormData) {
+    if (quoraPending) return;
+    setQuoraPending(true);
+    setQuoraError(null);
+    try {
+      const result = await connectAccount({ platform: "QUORA", addAnother: true, reminderName: String(formData.get("name") ?? "") });
+      if (!result.ok) {
+        setQuoraError(("error" in result && result.error) || "That did not work. Try again.");
+        return;
+      }
+      setQuoraOpen(false);
+      setQuoraName("");
+      toast.success(("message" in result && result.message) || "Quora account added");
+      router.refresh();
+    } catch {
+      setQuoraError("That did not work. Try again.");
+    } finally {
+      setQuoraPending(false);
+    }
   }
 
   async function submitBluesky(formData: FormData) {
@@ -125,6 +177,7 @@ export function AccountManager({
           handle: String(formData.get("handle") ?? ""),
           appPassword: String(formData.get("appPassword") ?? ""),
         },
+        addAnother: blueskyAddAnother,
       });
       if (!result.ok) {
         if ("soon" in result && result.soon) {
@@ -149,17 +202,32 @@ export function AccountManager({
     }
   }
 
-  async function connect(platform: PlatformId) {
+  async function connect(platform: PlatformId, addAnother = false) {
     if (!canManage) {
       toast("You can view accounts. An admin connects them.");
       return;
     }
     // Bluesky signs in with a handle and an app password instead of a login page.
     if (platform === "BLUESKY") {
-      openBluesky();
+      openBluesky(undefined, { addAnother });
+      return;
+    }
+    // Quora has no login: an extra Quora account is just a named email reminder.
+    if (platform === "QUORA" && addAnother) {
+      setQuoraError(null);
+      setQuoraOpen(true);
       return;
     }
     if (pending) return;
+    // Only Facebook shows its own page picker again. Every other network silently reuses the account this
+    // browser is already signed in to, which gives back the account the brand already has.
+    if (addAnother && platform !== "FACEBOOK" && typeof window !== "undefined") {
+      const label = PLATFORMS.find((entry) => entry.id === platform)?.label ?? "that network";
+      const ok = window.confirm(
+        `Adding another ${label} account\n\n${label} reuses the account this browser is signed in to. To add a different one, sign out of ${label} first (or open Sozal in a private window), then continue and log in with the other account.\n\nContinue?`,
+      );
+      if (!ok) return;
+    }
     setPending(platform);
     let timedOut = false;
     const timer = window.setTimeout(() => {
@@ -168,7 +236,7 @@ export function AccountManager({
       toast.error("That network did not open in time. Try the card again.");
     }, 20_000);
     try {
-      const result = await connectAccount({ platform });
+      const result = await connectAccount({ platform, addAnother });
       if (timedOut) return;
       window.clearTimeout(timer);
       if (!result.ok) {
@@ -217,6 +285,7 @@ export function AccountManager({
   async function run(
     action: () => Promise<{ ok: boolean; error?: string; url?: string; soon?: boolean; message?: string; needsBluesky?: boolean }>,
     success?: string,
+    blueskyHandle?: string,
   ) {
     if (pending) return;
     setPending("action");
@@ -236,7 +305,7 @@ export function AccountManager({
           return;
         }
         if (result.needsBluesky) {
-          openBluesky();
+          openBluesky(undefined, { handle: blueskyHandle });
           return;
         }
         toast.error(result.error ?? "That did not work.");
@@ -263,7 +332,7 @@ export function AccountManager({
         <div>
           <h1 className="text-[28px] font-normal tracking-[-0.02em]">Accounts</h1>
           <p className="mt-1 max-w-lg text-sm text-muted-foreground">
-            {canManage ? "Tap a network. Its own login opens, then the account lands back on this page." : "You can view accounts. An admin connects them."}
+            {canManage ? "Tap a network to connect it, or use Add another account to connect more than one on the same network. Each account is picked on its own when you post." : "You can view accounts. An admin connects them."}
           </p>
         </div>
         {canManage ? (
@@ -292,8 +361,8 @@ export function AccountManager({
           return (
             <li key={platform.id}>
               <article
-                className={`flex h-full flex-col rounded-[18px] bg-background p-3 shadow-[0_0_0_1px_#1e1d1c0f] ${canManage ? "cursor-pointer hover:bg-secondary/60" : ""}`}
-                onClick={() => connect(platform.id)}
+                className={`flex h-full flex-col rounded-[18px] bg-background p-3 shadow-[0_0_0_1px_#1e1d1c0f] ${canManage && rows.length === 0 ? "cursor-pointer hover:bg-secondary/60" : ""}`}
+                onClick={rows.length === 0 ? () => connect(platform.id) : undefined}
               >
                 <div className="flex items-center gap-2">
                   <NetworkMark platform={platform.id} />
@@ -314,7 +383,11 @@ export function AccountManager({
                         ) : (
                           <span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-[10px] uppercase">{account.username.slice(0, 1)}</span>
                         )}
-                        <span className="min-w-0 flex-1 truncate text-xs">@{account.username}</span>
+                        <span className="min-w-0 flex-1 truncate text-xs" title={account.healthDetail ?? undefined}>@{account.username}</span>
+                        <span
+                          className={`size-1.5 shrink-0 rounded-full ${dotClass[statusDot(account.health)]}`}
+                          title={account.health === "HEALTHY" ? "Connected" : account.healthDetail ?? account.health.toLowerCase()}
+                        />
                         {canManage ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -328,7 +401,7 @@ export function AccountManager({
                                   <DropdownMenuItem onSelect={() => run(() => reconnectAccount(account.id))}>Turn back on</DropdownMenuItem>
                                 ) : null
                               ) : (
-                                <DropdownMenuItem onSelect={() => run(() => reconnectAccount(account.id))}>Reconnect</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => run(() => reconnectAccount(account.id), undefined, account.username)}>Reconnect</DropdownMenuItem>
                               )}
                               {account.health === "DISCONNECTED" && !isReminderPlatform(account.platform) ? (
                                 <DropdownMenuItem variant="destructive" onSelect={() => run(() => removeAccount(account.id), "Account removed")}>Remove</DropdownMenuItem>
@@ -343,6 +416,20 @@ export function AccountManager({
                     ))}
                   </ul>
                 )}
+                {rows.length > 0 && canManage ? (
+                  <button
+                    type="button"
+                    disabled={pending !== null}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void connect(platform.id, true);
+                    }}
+                    className="mt-3 inline-flex h-7 items-center gap-1 self-start rounded-full bg-secondary px-2.5 text-xs font-medium text-foreground hover:bg-secondary/70 disabled:opacity-50"
+                  >
+                    <Plus className="size-3" />
+                    {pending === platform.id ? "Opening…" : "Add another account"}
+                  </button>
+                ) : null}
               </article>
             </li>
           );
@@ -375,7 +462,7 @@ export function AccountManager({
                       })
                     }
                   />
-                  <span className="text-sm">{page.name}</span>
+                  <span className="text-sm">{page.name}{page.existing ? <span className="ml-1.5 text-xs text-muted-foreground">already connected</span> : null}</span>
                 </label>
               </li>
             ))}
@@ -391,10 +478,32 @@ export function AccountManager({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={quoraOpen} onOpenChange={(open) => !quoraPending && setQuoraOpen(open)}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Add another Quora account</DialogTitle>
+            <DialogDescription>
+              Quora has no login to connect. Give this Quora profile a name. Pick it in a post and Sozal emails you the text when it&apos;s due.
+            </DialogDescription>
+          </DialogHeader>
+          <form action={submitQuora} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="quora-name">Profile name</Label>
+              <Input id="quora-name" name="name" value={quoraName} onChange={(event) => setQuoraName(event.target.value)} placeholder="e.g. Samay Vashisht" autoComplete="off" maxLength={60} required />
+            </div>
+            {quoraError ? <p className="text-sm text-[#e15b5b]">{quoraError}</p> : null}
+            <DialogFooter>
+              <Button type="submit" disabled={quoraPending}>
+                {quoraPending ? "Adding…" : "Add account"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <Dialog open={blueskyOpen} onOpenChange={(open) => !blueskyPending && setBlueskyOpen(open)}>
         <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Connect Bluesky</DialogTitle>
+            <DialogTitle>{blueskyAddAnother ? "Add another Bluesky account" : "Connect Bluesky"}</DialogTitle>
             <DialogDescription>
               Bluesky connects with your handle and an app password, not your login password. Make one in Bluesky under
               Settings, Privacy and security, App passwords.
@@ -403,7 +512,7 @@ export function AccountManager({
           <form action={submitBluesky} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="bluesky-handle">Handle</Label>
-              <Input id="bluesky-handle" name="handle" placeholder="name.bsky.social" autoComplete="off" autoCapitalize="none" spellCheck={false} required />
+              <Input id="bluesky-handle" name="handle" key={blueskyPrefill} defaultValue={blueskyPrefill} placeholder="name.bsky.social" autoComplete="off" autoCapitalize="none" spellCheck={false} required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="bluesky-app-password">App password</Label>

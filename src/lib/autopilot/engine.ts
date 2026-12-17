@@ -7,10 +7,10 @@ import { captionFor, youtubeTitle } from "@/lib/autopilot/captions";
 import { writePlan } from "@/lib/autopilot/planner";
 import { renderCarousel, renderGif, renderVideo, type Look } from "@/lib/autopilot/render";
 import { PRICES, type AutopilotSettings, type PlannedPost } from "@/lib/autopilot/types";
+import { automaticTargetAccounts } from "@/lib/auto-targets";
 import { storeApiMedia } from "@/lib/api-media";
 import { writePost } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
-import { isReminderPlatform } from "@/lib/platforms";
 
 type Account = { id: string; platform: SocialPlatform; username: string };
 
@@ -68,6 +68,7 @@ async function draft(input: {
     accountIds: input.accounts.map((account) => account.id),
     overrides: overrides(input.accounts, input.post),
     mediaIds: input.mediaIds,
+    autoTargets: true,
   });
   if (!written.ok || !written.post) throw new Error(written.ok ? "The post was not saved." : written.error);
   await prisma.post.update({ where: { id: written.post.id }, data: { autopilotBatchId: input.batchId } });
@@ -132,13 +133,8 @@ export async function runAutopilotBatch(batchId: string) {
   if (!batch || batch.status === "READY" || batch.status === "SCHEDULED") return;
   const settings = batch.settings as unknown as AutopilotSettings;
   try {
-    const accounts = (
-      await prisma.socialAccount.findMany({
-        where: { id: { in: settings.accountIds }, workspaceId: batch.workspaceId, health: { not: "DISCONNECTED" } },
-        select: { id: true, platform: true, username: true },
-      })
-    ).filter((account) => !isReminderPlatform(account.platform));
-    if (accounts.length === 0) throw new AutopilotSetupError("None of the chosen accounts is still connected.");
+    const accounts = await automaticTargetAccounts(batch.workspaceId, []);
+    if (accounts.length === 0) throw new AutopilotSetupError("No healthy connected account can receive automatic posts.");
 
     let plan = (batch.plan as unknown as PlannedPost[] | null) ?? null;
     if (!plan || plan.length === 0) {
@@ -222,6 +218,7 @@ export async function scheduleAutopilotBatch(batchId: string, workspaceId: strin
       accountIds: post.targets.map((target) => target.socialAccountId),
       overrides: post.targets.filter((target) => target.captionOverride).map((target) => ({ accountId: target.socialAccountId, caption: target.captionOverride! })),
       mediaIds: post.media.map((item) => item.mediaAssetId),
+      autoTargets: true,
     });
     if (result.ok) scheduled += 1;
     else problems.push(`${post.caption.slice(0, 40)}…: ${result.error}`);

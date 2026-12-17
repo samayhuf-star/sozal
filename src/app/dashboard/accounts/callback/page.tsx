@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { importLiveAccounts } from "@/actions/accounts";
+import { prisma } from "@/lib/db";
 
 export default async function AccountCallbackPage({
   searchParams,
@@ -33,6 +34,23 @@ export default async function AccountCallbackPage({
     redirect(`/dashboard/accounts?${query.toString()}`);
   }
 
+  // Accounts this brand already had before this sign-in. When a login brings back several pages,
+  // these stay ticked in the picker so adding another account never drops one that is already here.
+  let alreadyConnected: string[] = [];
+  let alreadyHealthy: string[] = [];
+  if (ids.length) {
+    try {
+      const rows = await prisma.socialAccount.findMany({
+        where: { postformeAccountId: { in: ids }, health: { not: "DISCONNECTED" } },
+        select: { postformeAccountId: true, health: true },
+      });
+      alreadyConnected = rows.map((row) => row.postformeAccountId).filter((id): id is string => Boolean(id));
+      alreadyHealthy = rows.filter((row) => row.health === "HEALTHY").map((row) => row.postformeAccountId).filter((id): id is string => Boolean(id));
+    } catch {
+      alreadyConnected = [];
+    }
+  }
+
   if (ids.length) {
     try {
       await importLiveAccounts(ids, { revalidate: false });
@@ -51,9 +69,17 @@ export default async function AccountCallbackPage({
   const network = safeToken(provider);
   if ((network === "facebook" || network === "linkedin") && ids.length > 1) {
     const query = new URLSearchParams({ pick: network, ids: ids.slice(0, 50).join(",") });
+    if (alreadyConnected.length) query.set("prev", alreadyConnected.slice(0, 50).join(","));
     redirect(`/dashboard/accounts?${query.toString()}`);
   }
-  redirect("/dashboard/accounts");
+  // The network handed back only accounts that were already connected and working. Most networks silently
+  // reuse whichever account the browser is signed in to, so say so instead of claiming something was added.
+  if (ids.length && ids.every((id) => alreadyHealthy.includes(id))) {
+    const query = new URLSearchParams({ added: "same" });
+    if (network) query.set("network", network);
+    redirect(`/dashboard/accounts?${query.toString()}`);
+  }
+  redirect(ids.length ? "/dashboard/accounts?added=1" : "/dashboard/accounts");
 }
 
 function flatten(raw: Record<string, string | string[] | undefined>) {

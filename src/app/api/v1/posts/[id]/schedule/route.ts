@@ -33,6 +33,7 @@ export const POST = withApi(async (request: Request, ctx: { params: Promise<{ id
     scheduledLocal: typeof body.scheduledLocal === "string" ? body.scheduledLocal : undefined,
     scheduledAt: typeof body.scheduledAt === "string" ? body.scheduledAt : undefined,
     intent,
+    autoTargets: true,
     accountIds: existing.targets.map((t) => t.socialAccountId),
     overrides: existing.targets
       .filter((t) => t.captionOverride)
