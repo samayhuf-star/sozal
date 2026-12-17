@@ -132,7 +132,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
         <h2 className="text-sm font-medium">Views by account</h2>
         <ul className="mt-4 space-y-2.5">
-          {bars.map(({ account, views, count, missing }) => (
+          {bars.map(({ account, views, missing }) => (
             <li key={account.id} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-[13px]">
               <span className="flex min-w-0 items-center gap-2">
                 <NetworkMark platform={account.platform} size="sm" />

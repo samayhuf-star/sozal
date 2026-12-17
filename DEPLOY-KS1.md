@@ -31,7 +31,7 @@ In the prod compose file for `ollama-tunnel` (find it with `docker inspect apps-
 In the app service environment (same compose project):
 
 ```yaml
-      AUTOPILOT_OLLAMA_URL: http://ollama-tunnel:11434   # keep whatever value is there today; only change if it differs
+      # AUTOPILOT_OLLAMA_URL: leave as it is today (I could not see the prod compose file); it must reach the tunnel's 11434
       AUTOPILOT_OLLAMA_MODEL: qwen2.5:3b                 # exists on kiro-server; alternative: qwen2.5-3b-8k
 ```
 

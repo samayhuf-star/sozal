@@ -28,7 +28,7 @@ function metric(value: number | null | undefined, status: string, syncedAt?: Dat
   if (value != null) return value.toLocaleString();
   if (status === "PUBLISHED") {
     return syncedAt ? (
-      <span className="text-muted-foreground" title="Stats were read for this post, but the network didn't share this number through Post for Me.">Platform doesn't share</span>
+      <span className="text-muted-foreground" title="Stats were read for this post, but the network didn't share this number through Post for Me.">Platform doesn&apos;t share</span>
     ) : (
       <span className="text-muted-foreground" title="Stats haven't been read for this post yet.">Not synced yet</span>
     );
