@@ -157,6 +157,21 @@ model Workspace {
   slug                String         @unique
   timezone            String         @default("Asia/Kolkata")
   autopilotAutoApprove Boolean        @default(false)
+  /// Optional brand profile used by Content Autopilot to decide what to make and which link to put in it.
+  /// brandType: YOUTUBE_CHANNEL | VIDEO_SERIES | COURSE | SAAS | MOBILE_APP | GYM | HOSTEL | VILLA | SERVICE | OTHER. Null = inferred.
+  brandType           String?
+  primaryUrl          String?
+  appStoreUrl         String?
+  playStoreUrl        String?
+  youtubeChannelUrl   String?
+  mainVideoUrl        String?
+  courseUrl           String?
+  bookingUrl          String?
+  /// Brand hashtags without the #, most important first.
+  brandHashtags       String[]       @default([])
+  tagline             String?
+  /// What the brand offers, one concrete benefit per line.
+  valueProps          String?
   billingAccountId    String
   billingAccount      BillingAccount @relation(fields: [billingAccountId], references: [id], onDelete: Cascade)
   postformeExternalId String         @unique
