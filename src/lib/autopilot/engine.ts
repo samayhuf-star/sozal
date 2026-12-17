@@ -11,6 +11,10 @@ import { automaticTargetAccounts } from "@/lib/auto-targets";
 import { storeApiMedia } from "@/lib/api-media";
 import { writePost } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
+import { inferBrandType, platformVariant, selectLinks, type BrandProfile } from "@/lib/autopilot/brand-plan";
+import { writeHighValuePlan } from "@/lib/autopilot/high-value";
+import { buildCreativeSpec, hashSeed } from "@/lib/creative/spec";
+import { renderCreative } from "@/lib/creative/render";
 
 type Account = { id: string; platform: SocialPlatform; username: string };
 
@@ -55,18 +59,20 @@ async function draft(input: {
   post: PlannedPost;
   accounts: Account[];
   mediaIds: string[];
+  /** High-value mode: caption per account (platform variant, link placement, tag limits). */
+  captionFor?: (account: Account) => string;
 }) {
   if (input.accounts.length === 0) return null;
   const written = await writePost({
     workspaceId: input.workspaceId,
     authorId: input.authorId,
     title: youtubeTitle(input.post.title),
-    caption: captionFor("INSTAGRAM", input.post.caption, input.post.hashtags),
+    caption: input.captionFor ? input.captionFor({ id: "", platform: "INSTAGRAM", username: "" }) : captionFor("INSTAGRAM", input.post.caption, input.post.hashtags),
     timezone: input.timezone,
     scheduledLocal: input.post.scheduledLocal,
     intent: "draft",
     accountIds: input.accounts.map((account) => account.id),
-    overrides: overrides(input.accounts, input.post),
+    overrides: input.captionFor ? input.accounts.map((account) => ({ accountId: account.id, caption: input.captionFor!(account) })) : overrides(input.accounts, input.post),
     mediaIds: input.mediaIds,
     autoTargets: true,
   });
@@ -86,6 +92,7 @@ async function makePost(input: {
   post: PlannedPost;
 }) {
   const { post, settings } = input;
+  if (settings.mode === "ALTERNATE_30") return makeCreativePost(input);
   let spent = 0;
   const look: Look = { ...input.look };
   const useAi = settings.look !== "TEMPLATE" && !autopilotMock();
@@ -128,6 +135,75 @@ async function makePost(input: {
   return { postIds: ids.filter((id): id is string => Boolean(id)), spent };
 }
 
+async function brandProfile(workspaceId: string, notes: string, accounts: Account[]): Promise<BrandProfile> {
+  const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId } });
+  return {
+    name: workspace.name,
+    brandType: workspace.brandType,
+    primaryUrl: workspace.primaryUrl,
+    appStoreUrl: workspace.appStoreUrl,
+    playStoreUrl: workspace.playStoreUrl,
+    youtubeChannelUrl: workspace.youtubeChannelUrl,
+    mainVideoUrl: workspace.mainVideoUrl,
+    courseUrl: workspace.courseUrl,
+    bookingUrl: workspace.bookingUrl,
+    brandHashtags: workspace.brandHashtags,
+    tagline: workspace.tagline,
+    valueProps: workspace.valueProps,
+    notes,
+    connectedPlatforms: accounts.map((account) => account.platform),
+  };
+}
+
+/**
+ * High-value mode: HyperFrames/ffmpeg motion graphics (GIF on even days, Reel on odd days) with music,
+ * and a caption per network (link placement and hashtag limits). Always saved as DRAFT through writePost,
+ * which applies the brand's existing auto-approve rule and nothing else.
+ */
+async function makeCreativePost(input: {
+  batchId: string;
+  workspaceId: string;
+  authorId: string | null;
+  settings: AutopilotSettings;
+  look: Look;
+  accounts: Account[];
+  post: PlannedPost;
+}) {
+  const { post, settings } = input;
+  const brand = await brandProfile(input.workspaceId, settings.notes, input.accounts);
+  const type = inferBrandType(brand);
+  const links = selectLinks(brand, type);
+  const spec = buildCreativeSpec({
+    format: post.kind === "GIF" ? "GIF" : "REEL",
+    brand: brand.name,
+    hook: post.hook ?? post.slides[0]?.heading ?? post.title,
+    tagline: brand.tagline ?? undefined,
+    scenes: post.slides.slice(1),
+    cta: post.cta,
+    linkText: post.linkText,
+    colors: settings.colors,
+    logoDataUri: input.look.logo ?? null,
+    seed: hashSeed(`${brand.name}|${post.index}|${post.scheduledLocal}`),
+  });
+  const rendered = await renderCreative(spec);
+  const draftCaption = { caption: post.caption, topicTags: post.topicTags ?? post.hashtags, title: post.title };
+  const captionFor = (account: Account) => platformVariant(account.platform, draftCaption, brand, links).caption;
+  post.firstComment = platformVariant("INSTAGRAM", draftCaption, brand, links).firstComment;
+
+  const base = { batchId: input.batchId, workspaceId: input.workspaceId, authorId: input.authorId, timezone: settings.timezone, post, captionFor };
+  const slug = `post-${String(post.index + 1).padStart(2, "0")}`;
+  const ids: (string | null)[] = [];
+  if (post.kind === "GIF") {
+    const gifAccounts = input.accounts.filter((account) => GIF_OK.has(account.platform));
+    const videoAccounts = input.accounts.filter((account) => !GIF_OK.has(account.platform));
+    if (gifAccounts.length && rendered.gif) ids.push(await draft({ ...base, accounts: gifAccounts, mediaIds: [await store(input.workspaceId, `${slug}.gif`, "image/gif", rendered.gif)] }));
+    if (videoAccounts.length && rendered.mp4) ids.push(await draft({ ...base, accounts: videoAccounts, mediaIds: [await store(input.workspaceId, `${slug}-loop.mp4`, "video/mp4", rendered.mp4)] }));
+  } else if (rendered.mp4) {
+    ids.push(await draft({ ...base, accounts: input.accounts, mediaIds: [await store(input.workspaceId, `${slug}-reel.mp4`, "video/mp4", rendered.mp4)] }));
+  }
+  return { postIds: ids.filter((id): id is string => Boolean(id)), spent: 0 };
+}
+
 export async function runAutopilotBatch(batchId: string) {
   const batch = await prisma.autopilotBatch.findUnique({ where: { id: batchId }, include: { workspace: true } });
   if (!batch || batch.status === "READY" || batch.status === "SCHEDULED") return;
@@ -146,12 +222,11 @@ export async function runAutopilotBatch(batchId: string) {
         take: 20,
         select: { caption: true },
       });
-      plan = await writePlan({
-        brand: batch.workspace.name,
-        settings,
-        recent: recent.map((item) => item.caption),
-        onChunk: async (done) => logLine(batchId, `Wrote ${done} of ${settings.count}.`),
-      });
+      const onChunk = async (done: number) => logLine(batchId, `Wrote ${done} of ${settings.count}.`);
+      plan =
+        settings.mode === "ALTERNATE_30"
+          ? await writeHighValuePlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), onChunk })
+          : await writePlan({ brand: batch.workspace.name, settings, recent: recent.map((item) => item.caption), onChunk });
       await prisma.autopilotBatch.update({
         where: { id: batchId },
         data: { plan: plan as unknown as Prisma.InputJsonValue, total: plan.length },

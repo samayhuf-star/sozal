@@ -19,7 +19,12 @@ export const CAPTION_PROVIDER_LABELS: Record<CaptionProvider, string> = {
   GEMINI: "Gemini",
 };
 
+/** CLASSIC: the original kinds rotation. ALTERNATE_30: high-value 30-day plan, GIF on even days, Reel on odd days. */
+export type AutopilotMode = "CLASSIC" | "ALTERNATE_30";
+
 export type AutopilotSettings = {
+  /** Absent means CLASSIC, so older batches keep working. */
+  mode?: AutopilotMode;
   count: number;
   /** First day, YYYY-MM-DD in the brand's timezone. */
   startDate: string;
@@ -49,6 +54,16 @@ export type PlannedPost = {
   hashtags: string[];
   imagePrompt: string;
   videoPrompt: string;
+  /** High-value mode: the thumbnail headline, the call to action, and the link text shown on the end card. */
+  hook?: string;
+  cta?: string;
+  linkText?: string;
+  /** Topic tags (no #); per-network tag counts are applied when the captions are built. */
+  topicTags?: string[];
+  /** Instagram first-comment text (the link). Kept for the owner to paste: Post for Me has no first-comment field. */
+  firstComment?: string;
+  /** Why a caption was rewritten by the quality gate. */
+  qualityNotes?: string[];
   /** Filled after rendering. */
   postIds?: string[];
   status?: "planned" | "done" | "error";

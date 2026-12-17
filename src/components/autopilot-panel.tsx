@@ -46,6 +46,7 @@ const MIXES: { id: string; label: string; kinds: AutopilotKind[] }[] = [
   { id: "carousel", label: "Carousels", kinds: ["CAROUSEL"] },
   { id: "gif", label: "GIFs", kinds: ["GIF"] },
   { id: "video", label: "Short videos", kinds: ["VIDEO"] },
+  { id: "alternate", label: "High-value 30 days (GIF, Reel, GIF… with music)", kinds: ["GIF", "VIDEO"] },
 ];
 const LOOKS: AutopilotLook[] = ["TEMPLATE", "AI_IMAGES", "AI_VIDEO"];
 const DEFAULT_TIMES = ["10:00", "14:00", "19:00"];
@@ -136,7 +137,7 @@ export function AutopilotPanel({
   function create() {
     if (!validate()) return;
     startTransition(async () => {
-      const result = await createAutopilotBatch({ count, startDate, perDay, times: times.slice(0, perDay), kinds, look, accountIds: picked, notes, colors, captionProvider });
+      const result = await createAutopilotBatch({ count, startDate, perDay, times: times.slice(0, perDay), kinds, look, accountIds: picked, notes, colors, captionProvider, mode: mix === "alternate" ? "ALTERNATE_30" : undefined });
       if (!result.ok) {
         toast.error(result.error);
         return;

@@ -2,6 +2,7 @@ import "server-only";
 
 import { autopilotMock, writeJson } from "@/lib/autopilot/ai";
 import type { AutopilotKind, AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
+import { alternatingKind } from "@/lib/autopilot/alternation";
 import { shiftDayKey } from "@/lib/time";
 
 const SLIDES: Record<AutopilotKind, [number, number]> = {
@@ -18,7 +19,8 @@ export function slots(settings: AutopilotSettings) {
     const time = times[index % settings.perDay] ?? times[times.length - 1];
     return {
       index,
-      kind: settings.kinds[index % settings.kinds.length],
+      // ALTERNATE_30: the kind follows the day index from the start date (day 1 GIF, day 2 Reel, ...).
+      kind: settings.mode === "ALTERNATE_30" ? alternatingKind(day) : settings.kinds[index % settings.kinds.length],
       scheduledLocal: `${shiftDayKey(settings.startDate, day, settings.timezone)}T${time}`,
     };
   });

@@ -42,21 +42,24 @@ export async function createAutopilotBatch(input: {
   notes: string;
   colors: { background: string; accent: string; text: string };
   captionProvider?: string;
+  /** "ALTERNATE_30": 30 days, strict GIF/Reel alternation, one post a day. */
+  mode?: string;
 }) {
   const context = await editor();
   if ("error" in context) return { ok: false as const, error: context.error };
   const { user, current } = context;
   const timezone = current.workspace.timezone;
 
-  const count = Math.round(Number(input.count));
+  const alternate = input.mode === "ALTERNATE_30";
+  const count = alternate ? 30 : Math.round(Number(input.count));
   if (!Number.isFinite(count) || count < 1 || count > 90) return { ok: false as const, error: "Pick between 1 and 90 posts." };
-  const perDay = Math.round(Number(input.perDay));
+  const perDay = alternate ? 1 : Math.round(Number(input.perDay));
   if (![1, 2, 3].includes(perDay)) return { ok: false as const, error: "Pick 1, 2 or 3 posts a day." };
   const times = input.times.slice(0, perDay);
   if (times.length !== perDay || times.some((time) => !/^\d{2}:\d{2}$/.test(time))) return { ok: false as const, error: "Pick a time for each daily post." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) return { ok: false as const, error: "Pick a start date." };
   if (input.startDate < dayKey(new Date(), timezone)) return { ok: false as const, error: "The start date has passed." };
-  const kinds = Array.from(new Set(input.kinds)).filter((kind): kind is AutopilotKind => KINDS.has(kind as AutopilotKind));
+  const kinds = alternate ? (["GIF", "VIDEO"] as AutopilotKind[]) : Array.from(new Set(input.kinds)).filter((kind): kind is AutopilotKind => KINDS.has(kind as AutopilotKind));
   if (kinds.length === 0) return { ok: false as const, error: "Pick at least one post type." };
   if (!LOOKS.has(input.look as AutopilotLook)) return { ok: false as const, error: "Pick a look." };
   const look = input.look as AutopilotLook;
@@ -74,6 +77,7 @@ export async function createAutopilotBatch(input: {
   if (usable.length === 0) return { ok: false as const, error: "Pick at least one connected account." };
 
   const settings: AutopilotSettings = {
+    ...(alternate ? { mode: "ALTERNATE_30" as const } : {}),
     count,
     startDate: input.startDate,
     times,

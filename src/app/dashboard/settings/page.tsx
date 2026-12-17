@@ -3,6 +3,9 @@ import { Activity, ChevronRight } from "lucide-react";
 
 import { PickBrand } from "@/components/pick-brand";
 import { SettingsForm } from "@/components/settings-form";
+import { BrandProfileForm } from "@/components/brand-profile-form";
+import { inferBrandType } from "@/lib/autopilot/brand-plan";
+import { prisma } from "@/lib/db";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 
 function JobsLink() {
@@ -32,6 +35,8 @@ export default async function SettingsPage() {
       </div>
     );
   }
+  const connected = await prisma.socialAccount.findMany({ where: { workspaceId: current.workspaceId, disconnectedAt: null }, select: { platform: true } });
+  const workspace = current.workspace;
   return (
     <div className="space-y-6">
       <SettingsForm
@@ -42,6 +47,26 @@ export default async function SettingsPage() {
         profileName={user.name ?? ""}
         email={user.email}
       />
+      <div className="max-w-lg">
+        <BrandProfileForm
+          workspaceId={current.workspaceId}
+          canEdit={hasRole(current.role, "ADMIN")}
+          values={{
+            brandType: workspace.brandType,
+            inferredType: inferBrandType({ ...workspace, connectedPlatforms: connected.map((account) => account.platform) }),
+            primaryUrl: workspace.primaryUrl,
+            appStoreUrl: workspace.appStoreUrl,
+            playStoreUrl: workspace.playStoreUrl,
+            youtubeChannelUrl: workspace.youtubeChannelUrl,
+            mainVideoUrl: workspace.mainVideoUrl,
+            courseUrl: workspace.courseUrl,
+            bookingUrl: workspace.bookingUrl,
+            brandHashtags: workspace.brandHashtags,
+            tagline: workspace.tagline,
+            valueProps: workspace.valueProps,
+          }}
+        />
+      </div>
       <JobsLink />
     </div>
   );
