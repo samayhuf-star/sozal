@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { LayoutGrid, List, SlidersHorizontal, Star } from "lucide-react";
 
 import { approveAllQueuePosts, approveQueuePosts, deletePost, replacePostMedia, skipQueuePosts } from "@/actions/posts";
+import { BulkActions, type BulkAccount } from "@/components/bulk-actions";
 import { PlatformBadge } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
 import { errorMessage, runAction } from "@/lib/action-toast";
@@ -123,7 +124,7 @@ function PostControls({ card }: { card: FeedCard }) {
   );
 }
 
-export function ActivityFeed({ cards, canEdit, network, empty }: { cards: FeedCard[]; canEdit: boolean; network?: string; empty?: React.ReactNode }) {
+export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: { cards: FeedCard[]; canEdit: boolean; network?: string; empty?: React.ReactNode; accounts?: BulkAccount[] }) {
   const router = useRouter();
   const [hidden, setHidden] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -219,7 +220,7 @@ export function ActivityFeed({ cards, canEdit, network, empty }: { cards: FeedCa
               checked={allSelected}
               onChange={toggleAll}
             />
-            Select all
+            Select all visible
           </label>
         ) : <span />}
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -412,9 +413,14 @@ export function ActivityFeed({ cards, canEdit, network, empty }: { cards: FeedCa
       </div>
       {selectedVisible.length > 0 ? (
         <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 pointer-events-none">
-          <div className="pointer-events-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-3 rounded-full bg-primary px-4 py-2 text-primary-foreground shadow-lg">
-            <span className="text-sm font-medium">{selectedVisible.length} selected</span>
-            <div className="flex gap-2">
+          <div role="region" aria-label="Bulk actions" className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-3xl bg-primary px-4 py-2 text-primary-foreground shadow-lg">
+            <span className="text-sm font-medium" aria-live="polite">{selectedVisible.length} selected</span>
+            <div className="flex flex-wrap gap-2">
+              <BulkActions
+                items={selectedVisible.map((id) => ({ id, workspaceId: cards.find((card) => card.id === id)?.workspaceId ?? "" }))}
+                accounts={accounts}
+                onDone={() => setSelected([])}
+              />
               <button
                 type="button"
                 disabled={pending}

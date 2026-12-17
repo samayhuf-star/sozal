@@ -3,11 +3,13 @@ import { CalendarClock } from "lucide-react";
 
 import { PlatformBadges } from "@/components/platform-badge";
 import { InlineError } from "@/components/inline-error";
+import { SelectablePostTable } from "@/components/selectable-posts";
 import { PostMediaPreview } from "@/components/post-media-preview";
 import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
 import { StatusPill } from "@/components/status-pill";
-import { requireUser, resolveWorkspace } from "@/lib/auth";
+import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { bulkAccountsFor } from "@/lib/bulk-accounts";
 import { load } from "@/lib/load";
 import { UPCOMING_STATUSES } from "@/lib/post-dates";
 import { formatInZone } from "@/lib/time";
@@ -48,6 +50,9 @@ export default async function UpcomingPage() {
   }
   const posts = loaded.data;
   const otherCount = posts.length === 0 && !all ? await upcomingOnOtherBrands(memberships.map((member) => member.workspaceId), Array.from(brands.keys())) : 0;
+
+  const editableBrands = new Set(memberships.filter((member) => hasRole(member.role, "EDITOR")).map((member) => member.workspaceId));
+  const bulkAccounts = await bulkAccountsFor(Array.from(editableBrands));
 
   const perBrand = new Map<string, number>();
   for (const post of posts) perBrand.set(post.workspaceId, (perBrand.get(post.workspaceId) ?? 0) + 1);
@@ -93,53 +98,42 @@ export default async function UpcomingPage() {
       </div>
 
       {posts.length === 0 ? null : (
-      <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-secondary/50 text-xs text-muted-foreground">
-            <tr>
-              <th className="px-4 py-3 font-medium">When</th>
-              <th className="px-4 py-3 font-medium">Brand</th>
-              <th className="px-4 py-3 font-medium">Accounts</th>
-              <th className="px-4 py-3 font-medium">Media</th>
-              <th className="px-4 py-3 font-medium">Post</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {posts.map((post) => {
-              const brand = brands.get(post.workspaceId);
-              const zone = brand?.timezone ?? "Asia/Kolkata";
-              return (
-                <tr key={post.id} className="hover:bg-muted/50">
-                  <td className="whitespace-nowrap px-4 py-2">{post.scheduledAt ? formatInZone(post.scheduledAt, zone, { weekday: "short" }) : "No date"}</td>
-                  <td className="whitespace-nowrap px-4 py-2">{brand?.name}</td>
-                  <td className="px-4 py-2 text-muted-foreground">
-                    <PlatformBadges
-                      targets={post.targets.map((t) => ({ platform: t.socialAccount.platform, status: t.status, account: `@${t.socialAccount.username}` }))}
-                      empty="No accounts picked"
-                    />
-                  </td>
-                  <td className="px-4 py-2">
-                    <PostMediaPreview
-                      compact
-                      media={post.media.map((item) => ({
-                        id: item.mediaAsset.id,
-                        url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
-                        kind: item.mediaAsset.kind,
-                        contentType: item.mediaAsset.contentType,
-                      }))}
-                    />
-                  </td>
-                  <td className="max-w-md truncate px-4 py-2">
-                    <Link className="font-medium hover:underline" href={`/dashboard/posts/${post.id}`}>{post.caption.slice(0, 80) || "Untitled"}</Link>
-                  </td>
-                  <td className="px-4 py-2"><StatusPill status={post.status} scheduledAt={post.scheduledAt} /></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+        <SelectablePostTable
+          headers={["When", "Brand", "Accounts", "Media", "Post", "Status"]}
+          accounts={bulkAccounts}
+          rows={posts.map((post) => {
+            const brand = brands.get(post.workspaceId);
+            const zone = brand?.timezone ?? "Asia/Kolkata";
+            const title = post.caption.slice(0, 80) || "Untitled";
+            return {
+              id: post.id,
+              workspaceId: post.workspaceId,
+              title,
+              canSelect: editableBrands.has(post.workspaceId),
+              cells: [
+                <span key="when" className="whitespace-nowrap">{post.scheduledAt ? formatInZone(post.scheduledAt, zone, { weekday: "short" }) : "No date"}</span>,
+                <span key="brand" className="whitespace-nowrap">{brand?.name}</span>,
+                <PlatformBadges
+                  key="accounts"
+                  targets={post.targets.map((t) => ({ platform: t.socialAccount.platform, status: t.status, account: `@${t.socialAccount.username}` }))}
+                  empty="No accounts picked"
+                />,
+                <PostMediaPreview
+                  key="media"
+                  compact
+                  media={post.media.map((item) => ({
+                    id: item.mediaAsset.id,
+                    url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,
+                    kind: item.mediaAsset.kind,
+                    contentType: item.mediaAsset.contentType,
+                  }))}
+                />,
+                <Link key="post" className="block max-w-md truncate font-medium hover:underline" href={`/dashboard/posts/${post.id}`}>{title}</Link>,
+                <StatusPill key="status" status={post.status} scheduledAt={post.scheduledAt} />,
+              ],
+            };
+          })}
+        />
       )}
     </div>
   );

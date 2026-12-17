@@ -5,7 +5,8 @@ import { CalendarBoard, CalendarLegend, type CalendarDay, type ChipTone } from "
 import { EmptyState } from "@/components/empty-state";
 import { InlineError } from "@/components/inline-error";
 import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
-import { requireUser, resolveWorkspace } from "@/lib/auth";
+import { bulkAccountsFor } from "@/lib/bulk-accounts";
+import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
 import { effectiveDate, effectiveDateWhere, isLiveStatus } from "@/lib/post-dates";
@@ -31,6 +32,7 @@ export default async function CalendarPage({
   const rangeEnd = zonedStart(shiftDayKey(days[days.length - 1], 1, zone), zone);
 
   const scopeIds = scope.map((member) => member.workspaceId);
+  const editableIds = scope.filter((member) => hasRole(member.role, "EDITOR")).map((member) => member.workspaceId);
   const brandNames = new Map(scope.map((member) => [member.workspaceId, member.workspace.name]));
   const selfHref = `/dashboard/calendar?${new URLSearchParams({ view, cursor, ...(params.account ? { account: params.account } : {}), ...(params.network ? { network: params.network } : {}) }).toString()}`;
 
@@ -103,6 +105,7 @@ export default async function CalendarPage({
       // Drafts without a date stay put: they have no time to keep when moved.
       draggable: (post.status === "DRAFT" && Boolean(post.scheduledAt)) || post.status === "SCHEDULED" || post.status === "FAILED",
       account: post.targets[0]?.socialAccount.username ?? "",
+      workspaceId: post.workspaceId,
       targets: post.targets.map((target) => ({ platform: target.socialAccount.platform, status: target.status, account: `@${target.socialAccount.username}` })),
       brand: all ? brandNames.get(post.workspaceId) : undefined,
       media: post.media.map((item) => ({
@@ -190,7 +193,7 @@ export default async function CalendarPage({
           />
         )
       ) : null}
-      <CalendarBoard view={view === "list" ? "list" : view} days={Array.from(byDay.values())} />
+      <CalendarBoard view={view === "list" ? "list" : view} days={Array.from(byDay.values())} canEdit={editableIds.length > 0} accounts={await bulkAccountsFor(editableIds)} />
     </div>
   );
 }

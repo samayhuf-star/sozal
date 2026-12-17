@@ -5,6 +5,7 @@ import { InlineError } from "@/components/inline-error";
 import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { bulkAccountsFor } from "@/lib/bulk-accounts";
 import { load } from "@/lib/load";
 import { platformById } from "@/lib/platforms";
 import { dayKey, formatInZone } from "@/lib/time";
@@ -124,6 +125,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <ActivityFeed
       cards={cards}
       canEdit={scope.some((member) => hasRole(member.role, "EDITOR"))}
+      accounts={await bulkAccountsFor(scope.filter((member) => hasRole(member.role, "EDITOR")).map((member) => member.workspaceId))}
       network={params.network}
       empty={<ScopedEmptyState icon={Inbox} brandName={current.workspace.name} all={all} otherCount={otherCount} description="New posts show up here before they go out." />}
     />

@@ -6,6 +6,7 @@ import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSe
 import { useEffect, useState, useTransition } from "react";
 
 import { reschedulePost } from "@/actions/posts";
+import { BulkActions, StickyBulkBar, type BulkAccount } from "@/components/bulk-actions";
 import { PlatformBadges } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
 import type { BadgeTarget } from "@/lib/platform-badge";
@@ -36,6 +37,7 @@ export interface CalendarChip {
   /** Brand name, set on the All brands view. */
   brand?: string;
   media?: PostMediaItem[];
+  workspaceId?: string;
   /** One entry per destination account, for the platform badges. */
   targets?: BadgeTarget[];
 }
@@ -67,8 +69,12 @@ export interface CalendarDay {
 
 let suppressClick = false;
 
-export function CalendarBoard({ view, days }: { view: "month" | "week" | "list"; days: CalendarDay[] }) {
+/** Posts already sent (or being sent) can't be changed in bulk. */
+const LOCKED = ["PUBLISHED", "PUBLISHING", "PARTIAL"];
+
+export function CalendarBoard({ view, days, canEdit = false, accounts = [] }: { view: "month" | "week" | "list"; days: CalendarDay[]; canEdit?: boolean; accounts?: BulkAccount[] }) {
   const router = useRouter();
+  const [selected, setSelected] = useState<string[]>([]);
   const [dragEnabled, setDragEnabled] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   // Enable drag only after hydration (dnd-kit ids differ between server and client).
@@ -96,25 +102,52 @@ export function CalendarBoard({ view, days }: { view: "month" | "week" | "list";
   }
 
   if (view === "list") {
+    const selectable = posts.filter((post) => canEdit && LOCKED.indexOf(post.status) === -1);
+    const picked = selectable.filter((post) => selected.includes(post.id));
+    const allPicked = selectable.length > 0 && picked.length === selectable.length;
     return (
-      <div className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
-        {posts.length === 0 ? <p className="p-8 text-sm text-muted-foreground">No posts in this week. Use Previous / Next to move, or create a post.</p> : null}
-        {posts.map((post) => (
-          <Link key={post.id} href={`/dashboard/posts/${post.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
-            <span className="flex min-w-0 items-center gap-3">
-              <PostMediaPreview media={post.media ?? []} compact />
-              <span className="min-w-0">
-                <span className="text-muted-foreground">
-                  {post.day} · {post.time}
-                  {post.brand ? ` · ${post.brand}` : ""}
+      <div className="pb-20">
+        {selectable.length > 0 ? (
+          <label className="mb-2 inline-flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 rounded border-input accent-foreground" checked={allPicked} onChange={() => setSelected(allPicked ? [] : selectable.map((post) => post.id))} />
+            Select all visible
+          </label>
+        ) : null}
+        <div className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+          {posts.length === 0 ? <p className="p-8 text-sm text-muted-foreground">No posts in this week. Use Previous / Next to move, or create a post.</p> : null}
+          {posts.map((post) => (
+            <div key={post.id} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/50">
+              {canEdit ? (
+                <input
+                  type="checkbox"
+                  className="size-4 shrink-0 rounded border-input accent-foreground disabled:opacity-30"
+                  aria-label={`Select: ${post.title}`}
+                  disabled={LOCKED.indexOf(post.status) !== -1}
+                  checked={selected.includes(post.id)}
+                  onChange={() => setSelected((current) => (current.includes(post.id) ? current.filter((id) => id !== post.id) : [...current, post.id]))}
+                />
+              ) : null}
+              <Link href={`/dashboard/posts/${post.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-3">
+                  <PostMediaPreview media={post.media ?? []} compact />
+                  <span className="min-w-0">
+                    <span className="text-muted-foreground">
+                      {post.day} · {post.time}
+                      {post.brand ? ` · ${post.brand}` : ""}
+                    </span>
+                    <span className="mt-1 block truncate font-medium">{post.title}</span>
+                    <PlatformBadges targets={post.targets ?? []} className="mt-1" />
+                  </span>
                 </span>
-                <span className="mt-1 block truncate font-medium">{post.title}</span>
-                <PlatformBadges targets={post.targets ?? []} className="mt-1" />
-              </span>
-            </span>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${TONES[post.tone].badge}`}>{chipLabel(post)}</span>
-          </Link>
-        ))}
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${TONES[post.tone].badge}`}>{chipLabel(post)}</span>
+              </Link>
+            </div>
+          ))}
+        </div>
+        <StickyBulkBar count={picked.length}>
+          <BulkActions items={picked.map((post) => ({ id: post.id, workspaceId: post.workspaceId ?? "" }))} accounts={accounts} onDone={() => setSelected([])} />
+          <button type="button" className="h-8 rounded-full bg-background px-3 text-sm text-foreground" onClick={() => setSelected([])}>Clear</button>
+        </StickyBulkBar>
       </div>
     );
   }
