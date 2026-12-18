@@ -7,11 +7,11 @@ export const POST_METRIC_GAPS: Record<string, string> = {
 /** Short reason shown in a tooltip when a connected network sends no number for a metric. */
 export const METRIC_GAP_REASON: Record<string, string> = {
   LINKEDIN: "LinkedIn gives post numbers through its API only for company pages. Personal profiles have no analytics API.",
-  X: "X shares no per-post numbers through Post for Me. Getting them needs X's own paid API.",
+  X: "X per-post numbers are synced from Post for Me. If this is blank, X returned no number for these posts. X follower counts need X's own paid API.",
   BLUESKY: "Bluesky's API has likes, replies and reposts but no view counts.",
   INSTAGRAM: "Instagram only reports some numbers for business/creator accounts.",
   THREADS: "Threads reports numbers only for posts it can still find.",
-  PINTEREST: "Pinterest returned no posts for this account through Post for Me.",
+  PINTEREST: "Pinterest returned these pins through Post for Me without any analytics numbers.",
   FACEBOOK: "Facebook only reports some numbers for pages.",
 };
 

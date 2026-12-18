@@ -14,6 +14,7 @@ import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
 import { PLATFORMS, platformById } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
+import { METRIC_GAP_REASON } from "@/lib/stats/notes";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,12 @@ const PAGE = 50;
 type Search = { brand?: string; status?: string; network?: string; page?: string };
 
 const num = (value: number | null | undefined) => (value == null ? "0" : value.toLocaleString());
+
+/** Render a metric value or a dash if the account has no published rows with this metric. */
+const metricValue = (value: number | null | undefined, hasValue: boolean) => {
+  if (hasValue) return value == null ? "0" : value.toLocaleString();
+  return null;
+};
 
 /** A target's metric: explains a missing number instead of showing a dash. */
 function metric(value: number | null | undefined, status: string, syncedAt?: Date | null) {
@@ -91,12 +98,23 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const filtered = Boolean(params.status || params.network || params.brand);
   const otherCount = total === 0 && !filtered && !all ? await upcomingOnOtherBrands(memberships.map((member) => member.workspaceId), scopeIds) : 0;
 
-  const perAccount = new Map<string, { published: number; failed: number; pending: number; views: number; likes: number; comments: number; shares: number; last: Date | null }>();
+  const perAccount = new Map<string, { published: number; failed: number; pending: number; views: number; likes: number; comments: number; shares: number; hasViews: boolean; hasLikes: boolean; hasComments: boolean; hasShares: boolean; last: Date | null }>();
+  const PUBLISHED_OR_REMINDED = ["PUBLISHED", "REMINDED"] as const;
   for (const row of targetRows) {
-    const entry = perAccount.get(row.socialAccountId) ?? { published: 0, failed: 0, pending: 0, views: 0, likes: 0, comments: 0, shares: 0, last: null };
-    if (row.status === "PUBLISHED" || row.status === "REMINDED") entry.published += 1;
+    const entry = perAccount.get(row.socialAccountId) ?? { 
+      published: 0, failed: 0, pending: 0, views: 0, likes: 0, comments: 0, shares: 0, 
+      hasViews: false, hasLikes: false, hasComments: false, hasShares: false, last: null 
+    };
+    const isPublishedOrReminded = row.status === "PUBLISHED" || row.status === "REMINDED";
+    if (isPublishedOrReminded) entry.published += 1;
     else if (row.status === "FAILED") entry.failed += 1;
     else if (row.status === "PUBLISHING") entry.pending += 1;
+    if (isPublishedOrReminded) {
+      if (row.views != null) entry.hasViews = true;
+      if (row.likes != null) entry.hasLikes = true;
+      if (row.comments != null) entry.hasComments = true;
+      if (row.shares != null) entry.hasShares = true;
+    }
     entry.views += row.views ?? 0;
     entry.likes += row.likes ?? 0;
     entry.comments += row.comments ?? 0;
@@ -150,10 +168,26 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <td className="px-3 py-2">{stat?.published ?? 0}</td>
                     <td className="px-3 py-2">{stat?.failed ? <span className="font-medium text-destructive">{stat.failed}</span> : 0}</td>
                     <td className="px-3 py-2">{stat?.pending ?? 0}</td>
-                    <td className="px-3 py-2">{num(stat?.views)}</td>
-                    <td className="px-3 py-2">{num(stat?.likes)}</td>
-                    <td className="px-3 py-2">{num(stat?.comments)}</td>
-                    <td className="px-3 py-2">{num(stat?.shares)}</td>
+                    <td className="px-3 py-2">
+                      {metricValue(stat?.views, stat?.hasViews ?? false) ?? (
+                        <span className="text-muted-foreground" title={METRIC_GAP_REASON[account.platform] ?? "Platform doesn't share stats"}>—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {metricValue(stat?.likes, stat?.hasLikes ?? false) ?? (
+                        <span className="text-muted-foreground" title={METRIC_GAP_REASON[account.platform] ?? "Platform doesn't share stats"}>—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {metricValue(stat?.comments, stat?.hasComments ?? false) ?? (
+                        <span className="text-muted-foreground" title={METRIC_GAP_REASON[account.platform] ?? "Platform doesn't share stats"}>—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {metricValue(stat?.shares, stat?.hasShares ?? false) ?? (
+                        <span className="text-muted-foreground" title={METRIC_GAP_REASON[account.platform] ?? "Platform doesn't share stats"}>—</span>
+                      )}
+                    </td>
                     <td className="whitespace-nowrap px-2.5 py-2 pr-4 tabular-nums text-muted-foreground">{stat?.last ? stat.last.toISOString().slice(0, 10) : "No posts yet"}</td>
                   </tr>
                 );
