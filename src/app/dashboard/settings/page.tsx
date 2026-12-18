@@ -13,8 +13,8 @@ export default async function SettingsPage() {
   if (all) {
     return (
       <div className="space-y-6">
-        <PickBrand what="Business Profile" />
         <SettingsHub isAdmin={userIsAdmin(user)} />
+        <PickBrand what="Business Profile" />
       </div>
     );
   }
@@ -22,6 +22,7 @@ export default async function SettingsPage() {
   const workspace = current.workspace;
   return (
     <div className="space-y-6">
+      <SettingsHub isAdmin={userIsAdmin(user)} />
       <SettingsForm
         canEdit={hasRole(current.role, "ADMIN")}
         name={current.workspace.name}
@@ -50,7 +51,6 @@ export default async function SettingsPage() {
           }}
         />
       </div>
-      <SettingsHub isAdmin={userIsAdmin(user)} />
     </div>
   );
 }

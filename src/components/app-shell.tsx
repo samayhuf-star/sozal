@@ -4,7 +4,7 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { AtSign, History, Inbox, Menu, PlaySquare, Settings, Sparkles, X } from "lucide-react";
+import { AtSign, History, Inbox, Layers, Menu, PlaySquare, Settings, Sparkles, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { AlertBanners } from "@/components/alert-banners";
@@ -22,6 +22,7 @@ const links = [
   { href: "/dashboard/autopilot", label: "Content Autopilot", icon: Sparkles },
   { href: "/dashboard/history", label: "Post history", icon: History },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
+  { href: "/dashboard/brands", label: "Brands", icon: Layers },
   { href: "/dashboard/channel", label: "My Channel", icon: PlaySquare },
   { href: "/dashboard/analytics", label: "Analytics", icon: TrendingUp },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
@@ -31,7 +32,7 @@ const links = [
 const sections: Record<string, string[]> = {
   "/dashboard": ["/dashboard/calendar", "/dashboard/upcoming", "/dashboard/queue"],
   "/dashboard/analytics": ["/dashboard/stats"],
-  "/dashboard/settings": ["/dashboard/compose", "/dashboard/clips", "/dashboard/brands", "/dashboard/team", "/dashboard/billing", "/dashboard/notifications"],
+  "/dashboard/settings": ["/dashboard/compose", "/dashboard/clips", "/dashboard/team", "/dashboard/billing", "/dashboard/notifications"],
 };
 
 function inPath(base: string, pathname: string) {

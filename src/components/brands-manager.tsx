@@ -61,7 +61,7 @@ export function BrandsManager({
   const [newOpen, setNewOpen] = useState(false);
   const [editing, setEditing] = useState<BrandRow | null>(null);
   const [deleting, setDeleting] = useState<BrandRow | null>(null);
-  const [confirmName, setConfirmName] = useState("");
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [error, setError] = useState<string | null>(null);
 
   function canManage(role: string) {
@@ -138,7 +138,7 @@ export function BrandsManager({
                   </Button>
                 ) : null}
                 {brand.role === "OWNER" ? (
-                  <Button type="button" variant="outline" size="sm" onClick={() => { setDeleting(brand); setConfirmName(""); setError(null); }}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setDeleting(brand); setDeleteStep(1); setError(null); }}>
                     Delete
                   </Button>
                 ) : null}
@@ -221,18 +221,12 @@ export function BrandsManager({
 
       <Dialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
         <DialogContent className="max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>Delete brand</DialogTitle>
-            <DialogDescription>
-              This removes the brand and its accounts, queue, calendar, library, and analytics. Type the brand name to confirm.
-            </DialogDescription>
-          </DialogHeader>
           {deleting ? (
             <form
               className="space-y-4"
               action={async () => {
                 const name = deleting.name;
-                const result = await runAction(deleteBrand(deleting.id, confirmName), { loading: "Deleting brand…", success: `${name} deleted`, error: "Couldn't delete brand" });
+                const result = await runAction(deleteBrand(deleting.id, name), { loading: "Deleting brand…", success: `${name} deleted`, error: "Couldn't delete brand" });
                 if (!result?.ok) {
                   if (result) setError(result.error);
                   return;
@@ -242,20 +236,26 @@ export function BrandsManager({
                 router.push("/dashboard");
               }}
             >
-              <div className="space-y-2">
-                <Label htmlFor="confirm-brand-name">Type “{deleting.name}”</Label>
-                <Input
-                  id="confirm-brand-name"
-                  value={confirmName}
-                  onChange={(event) => setConfirmName(event.target.value)}
-                  autoComplete="off"
-                />
-              </div>
+              <DialogHeader>
+                <DialogTitle>{deleteStep === 1 ? `Are you sure you want to delete ${deleting.name}?` : `Click again to permanently delete ${deleting.name}`}</DialogTitle>
+                <DialogDescription>
+                  This removes the brand and its accounts, queue, calendar, library, and analytics.
+                </DialogDescription>
+              </DialogHeader>
               {error ? <p className="text-sm text-destructive">{error}</p> : null}
               <DialogFooter>
-                <Button type="submit" variant="destructive" disabled={confirmName.trim() !== deleting.name}>
-                  Delete brand
+                <Button type="button" variant="outline" onClick={() => setDeleting(null)}>
+                  Cancel
                 </Button>
+                {deleteStep === 1 ? (
+                  <Button type="button" variant="destructive" onClick={() => setDeleteStep(2)}>
+                    Yes, continue
+                  </Button>
+                ) : (
+                  <Button type="submit" variant="destructive">
+                    Delete brand
+                  </Button>
+                )}
               </DialogFooter>
             </form>
           ) : null}
