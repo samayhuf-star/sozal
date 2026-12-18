@@ -1,4 +1,7 @@
+import Link from "next/link";
+
 import { prisma } from "@/lib/db";
+import { loadDbSummary, type DbSummary } from "@/lib/postforme/usage-db";
 import { monthlyEquivalent } from "@/lib/pricing";
 
 export default async function AdminPage() {
@@ -17,6 +20,7 @@ export default async function AdminPage() {
     const monthly = monthlyEquivalent(row.amountCents, row.interval === "YEAR" ? "year" : "month");
     mrr.set(row.currency, (mrr.get(row.currency) ?? 0) + monthly);
   }
+  const pfm: DbSummary | null = await loadDbSummary().catch(() => null);
   const count = (status: string) => posts.find((row) => row.status === status)?._count ?? 0;
 
   return (
@@ -36,6 +40,16 @@ export default async function AdminPage() {
         <Stat label="Published" value={String(count("PUBLISHED"))} />
         <Stat label="Failed" value={String(count("FAILED") + count("PARTIAL"))} />
       </div>
+      <Link href="/admin/postforme" className="block rounded-xl bg-card p-5 border border-border shadow-card hover:bg-muted">
+        <p className="text-sm font-medium">Post for Me usage →</p>
+        {pfm ? (
+          <p className="mt-2 text-sm text-muted-foreground tabular-nums">
+            This month (BDT): {pfm.publishedThisMonth} published · {pfm.failedThisMonth} failed · {pfm.handedThisMonth} handed to Post for Me · {pfm.connectedAccounts} connected accounts
+          </p>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">Usage numbers are unavailable right now. Open the page for details.</p>
+        )}
+      </Link>
       <p className="text-sm text-muted-foreground">MRR adds the monthly amount stored on each billing account. A row with no charge contributes $0. Currencies are not converted.</p>
     </div>
   );

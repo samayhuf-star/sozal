@@ -61,6 +61,36 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+/**
+ * Low-level read-only GET for the usage panel. Returns the parsed body and response headers,
+ * with a hard timeout. Callers must aggregate before anything leaves the server.
+ */
+export async function postForMeGet(
+  path: string,
+  timeoutMs = 8000,
+): Promise<{ status: number; body: unknown; headers: Headers }> {
+  await loadSettings();
+  const key = env("POSTFORME_API_KEY");
+  if (!key) throw new Error("POSTFORME_API_KEY is not set.");
+  const response = await fetch(`${BASE}${path}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(timeoutMs),
+    cache: "no-store",
+  });
+  const text = await response.text();
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text) as unknown;
+    } catch {
+      body = null;
+    }
+  }
+  if (!response.ok) throw new PostForMeError(response.status, text);
+  return { status: response.status, body, headers: response.headers };
+}
+
 function textOf(record: Record<string, unknown>, keys: string[]) {
   for (const key of keys) {
     const value = record[key];
