@@ -1,3 +1,6 @@
+import { DailySummarySettings } from "@/components/daily-summary-settings";
+import { SUMMARY_SEND_TIME_LABEL } from "@/lib/daily-summary/format";
+import { getSummarySettings } from "@/lib/daily-summary/send";
 import { AdminSettingsForm } from "@/components/admin-settings-form";
 import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
 import { env } from "@/lib/env";
@@ -12,6 +15,7 @@ export default async function AdminSettingsPage() {
     getAppName(),
     getTagline(),
   ]);
+  const summary = await getSummarySettings();
   const savedFrom = await getSetting(SETTING_KEYS.emailFrom);
 
   return (
@@ -26,6 +30,7 @@ export default async function AdminSettingsPage() {
         defaultTrialDays={TRIAL_DAYS}
         signups={signups}
       />
+      <DailySummarySettings enabled={summary.enabled} recipient={summary.recipient} sendTime={SUMMARY_SEND_TIME_LABEL} />
     </div>
   );
 }
