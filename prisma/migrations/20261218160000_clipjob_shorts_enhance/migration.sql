@@ -1,0 +1,6 @@
+-- KS-15: <30s Shorts defaults and enhancement toggles (additive).
+ALTER TABLE "ClipJob" ADD COLUMN IF NOT EXISTS "fastMusic" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "ClipJob" ADD COLUMN IF NOT EXISTS "hypergraphics" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "ClipJob" ADD COLUMN IF NOT EXISTS "autoThumbnail" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "ClipJob" ALTER COLUMN "minSeconds" SET DEFAULT 12;
+ALTER TABLE "ClipJob" ALTER COLUMN "maxSeconds" SET DEFAULT 29;

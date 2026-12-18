@@ -6,6 +6,11 @@ import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { clipperHealthy, downloadClip, engineStatus, startEngineJob, type EngineClip } from "@/lib/clipper";
 import { prisma } from "@/lib/db";
 import { storeApiMedia } from "@/lib/api-media";
+import { enhancedClipPath, prepareJobInBackground, withFallback, type ClipRef } from "@/lib/clipper-enhance";
+import { normalizeClipSettings } from "@/lib/clip-settings";
+import { getChannelData, listYoutubeAccounts } from "@/lib/youtube/channel";
+import type { ClipSourceVideo } from "@/lib/youtube/long-form";
+import { readFile } from "node:fs/promises";
 import { clipCopyInput, clipDraftFields } from "@/lib/social-copy/clip";
 import { generateSocialCopy } from "@/lib/social-copy/generate";
 
@@ -17,11 +22,16 @@ async function editorContext() {
   return { user, current };
 }
 
-function clamp(value: number, min: number, max: number, fallback: number) {
-  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
-}
-
-export async function createClipJob(input: { url: string; targetClips: number; minSeconds: number; maxSeconds: number; captions: boolean }) {
+export async function createClipJob(input: {
+  url: string;
+  targetClips?: number;
+  minSeconds?: number;
+  maxSeconds?: number;
+  captions?: boolean;
+  fastMusic?: boolean;
+  hypergraphics?: boolean;
+  autoThumbnail?: boolean;
+}) {
   const context = await editorContext();
   if ("error" in context) return { ok: false as const, error: context.error };
   const { user, current } = context;
@@ -34,14 +44,13 @@ export async function createClipJob(input: { url: string; targetClips: number; m
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return { ok: false as const, error: "The link must start with http or https." };
 
-  const targetClips = clamp(input.targetClips, 1, 15, 5);
-  const minSeconds = clamp(input.minSeconds, 10, 90, 20);
-  const maxSeconds = Math.max(minSeconds + 5, clamp(input.maxSeconds, 15, 180, 60));
+  const settings = normalizeClipSettings(input);
+  const { targetClips, minSeconds, maxSeconds, captions, fastMusic, hypergraphics, autoThumbnail } = settings;
 
   if (!(await clipperHealthy())) {
     return { ok: false as const, error: "The clip engine is offline. Start it on the server first (ops/clipper/README.md)." };
   }
-  const started = await startEngineJob({ url: url.toString(), targetClips, minSeconds, maxSeconds, captions: input.captions });
+  const started = await startEngineJob({ url: url.toString(), targetClips, minSeconds, maxSeconds, captions });
   if (!started.ok) return { ok: false as const, error: started.error };
 
   const job = await prisma.clipJob.create({
@@ -54,11 +63,18 @@ export async function createClipJob(input: { url: string; targetClips: number; m
       targetClips,
       minSeconds,
       maxSeconds,
-      captions: input.captions,
+      captions,
+      fastMusic,
+      hypergraphics,
+      autoThumbnail,
     },
   });
   revalidatePath("/dashboard/clips");
   return { ok: true as const, id: job.id };
+}
+
+function clipRef(jobId: string, clip: EngineClip, brand: string): ClipRef {
+  return { jobId, index: clip.index, title: clip.title, brand, fetchRaw: () => downloadClip(clip.videoPath) };
 }
 
 /** Poll the engine for a job and store its latest state. Safe to call repeatedly. */
@@ -72,6 +88,13 @@ export async function refreshClipJob(jobId: string) {
 
   const state = await engineStatus(job.engineJobId);
   if (!state) return job;
+  if (state.status === "completed" && job.status !== "completed" && state.clips.length) {
+    const workspace = await prisma.workspace.findUnique({ where: { id: job.workspaceId }, select: { name: true } });
+    prepareJobInBackground(
+      state.clips.map((clip) => clipRef(job.id, clip, workspace?.name ?? "")),
+      job,
+    );
+  }
   return prisma.clipJob.update({
     where: { id: job.id },
     data: {
@@ -93,7 +116,15 @@ export async function importClip(jobId: string, clipIndex: number) {
   const clip = clips[clipIndex];
   if (!job || !clip) return { ok: false as const, error: "That clip was not found." };
 
-  const body = await downloadClip(clip.videoPath);
+  const workspace = await prisma.workspace.findUnique({ where: { id: job.workspaceId }, select: { name: true } });
+  // Enhanced MP4 when enabled; any enhancement problem falls back to the engine's original clip.
+  const { value: body } = await withFallback<Buffer>(
+    async () => {
+      const file = await enhancedClipPath(clipRef(job.id, clip, workspace?.name ?? ""), job);
+      return file ? readFile(file) : null;
+    },
+    () => downloadClip(clip.videoPath),
+  );
   if (!body) return { ok: false as const, error: "Could not fetch the clip from the engine." };
   const safe = clip.title.replace(/[^\w\- ]+/g, "").trim().slice(0, 60) || `clip-${clipIndex + 1}`;
   const stored = await storeApiMedia({ workspaceId: current.workspaceId, filename: `${safe}.mp4`, contentType: "video/mp4", body });
@@ -129,4 +160,25 @@ export async function draftFromClip(jobId: string, clipIndex: number) {
   });
   revalidatePath("/dashboard");
   return { ok: true as const, postId: post.id };
+}
+
+export type ChannelVideoCard = ClipSourceVideo;
+
+/** Videos of one connected YouTube channel for the Clips grid. Never throws; errors come back as `error`. */
+export async function loadChannelVideos(input: { accountId?: string; refresh?: boolean } = {}) {
+  try {
+    const user = await requireUser();
+    const { current } = await resolveWorkspace(user.id);
+    if (!current) return { ok: false as const, error: "Create a brand first." };
+    const data = await getChannelData(current.workspaceId, { accountId: input.accountId, refresh: input.refresh });
+    if (!data.connected) return { ok: true as const, connected: false as const, accounts: [], videos: [] as ChannelVideoCard[] };
+    const accounts = await listYoutubeAccounts(current.workspaceId);
+    const videos: ChannelVideoCard[] = data.videos
+      .filter((v) => v.visibility !== "private")
+      .slice(0, 300)
+      .map((v) => ({ id: v.id, title: v.title, caption: v.caption.slice(0, 300), url: v.url, thumbnail: v.thumbnail, postedAt: v.postedAt, views: v.views, isShort: v.isShort }));
+    return { ok: true as const, connected: true as const, accountId: data.account.id, channelName: data.channel.channelName ?? data.account.displayName, accounts, videos };
+  } catch {
+    return { ok: false as const, error: "Could not load your YouTube videos right now. Paste a link below instead." };
+  }
 }
