@@ -1,6 +1,7 @@
 import { Inbox } from "lucide-react";
 
 import { ActivityFeed, type FeedCard, type FeedKind } from "@/components/activity-feed";
+import { PublishTabs } from "@/components/publish-tabs";
 import { InlineError } from "@/components/inline-error";
 import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
@@ -12,7 +13,16 @@ import { dayKey, formatInZone } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ network?: string }> }) {
+export default async function DashboardPage(props: { searchParams: Promise<{ network?: string }> }) {
+  return (
+    <>
+      <PublishTabs />
+      <QueueContent {...props} />
+    </>
+  );
+}
+
+async function QueueContent({ searchParams }: { searchParams: Promise<{ network?: string }> }) {
   const user = await requireUser();
   const { current, all, scope, memberships } = await resolveWorkspace(user.id);
   if (!current) return null;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, BarChart3, Bell, CalendarDays, ChevronRight, CreditCard, Layers, Scissors, ShieldCheck, Sparkles, Users, Video } from "lucide-react";
+import { Activity, BarChart3, Bell, Bookmark, CalendarClock, CalendarDays, ChevronRight, CreditCard, Layers, Scissors, ShieldCheck, Sparkles, TrendingUp, Users } from "lucide-react";
 
 type HubLink = {
   href: string;
@@ -13,16 +13,26 @@ type HubLink = {
 
 const sections: { title: string; links: HubLink[] }[] = [
   {
+    title: "Create",
+    links: [
+      { href: "/dashboard/compose", label: "Library", description: "Saved posts, drafts and ideas.", icon: Bookmark },
+      { href: "/dashboard/clips", label: "Clips", description: "Cut short clips from your videos.", icon: Scissors },
+      { href: "/dashboard/autopilot", label: "Content Autopilot", description: "Let Sozal draft posts for you to approve.", icon: Sparkles },
+    ],
+  },
+  {
     title: "Planning",
     links: [
-      { href: "/dashboard/upcoming", label: "Next 30 days", description: "Everything scheduled for the coming month.", icon: CalendarDays },
-      { href: "/dashboard/autopilot", label: "Content Autopilot", description: "Let Sozal draft posts for you to approve.", icon: Sparkles },
-      { href: "/dashboard/clips", label: "Clips", description: "Cut short clips from your videos.", icon: Scissors },
+      { href: "/dashboard/upcoming", label: "Next 30 days", description: "Everything scheduled for the coming month.", icon: CalendarClock },
+      { href: "/dashboard/calendar", label: "Calendar", description: "Month view of scheduled and published posts.", icon: CalendarDays },
     ],
   },
   {
     title: "Insights",
-    links: [{ href: "/dashboard/analytics", label: "Analytics", description: "Reach, engagement and growth across accounts.", icon: BarChart3 }],
+    links: [
+      { href: "/dashboard/analytics", label: "Analytics", description: "Reach, engagement and growth across accounts.", icon: BarChart3 },
+      { href: "/dashboard/stats", label: "Detailed stats", description: "Per-account metrics with notes and sync status.", icon: TrendingUp },
+    ],
   },
   {
     title: "Workspace",
@@ -37,7 +47,6 @@ const sections: { title: string; links: HubLink[] }[] = [
     title: "System",
     links: [
       { href: "/dashboard/settings/jobs", label: "Jobs & activity", description: "Background publishing, syncs and connection checks, with retries.", icon: Activity },
-      { href: "/youtube", label: "YouTube", description: "Open the YouTube tools.", icon: Video, external: true },
       { href: "/admin", label: "Admin", description: "Platform administration.", icon: ShieldCheck, adminOnly: true },
     ],
   },
@@ -75,7 +84,7 @@ function HubCard({ link }: { link: HubLink }) {
 export function SettingsHub({ isAdmin }: { isAdmin: boolean }) {
   return (
     <section className="space-y-5" aria-labelledby="more-tools-heading">
-      <h2 id="more-tools-heading" className="text-base font-semibold text-foreground">More tools</h2>
+      <h2 id="more-tools-heading" className="text-base font-semibold text-foreground">All tools</h2>
       {sections.map((section) => {
         const links = section.links.filter((link) => !link.adminOnly || isAdmin);
         if (links.length === 0) return null;

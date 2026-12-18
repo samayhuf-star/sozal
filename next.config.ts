@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
         destination: "https://sozal.pro/:path*",
         permanent: true,
       },
+      { source: "/dashboard/queue", destination: "/dashboard", permanent: false },
+      // The old sidebar "YouTube" link pointed at /youtube, a separate app that is not served here (404).
+      { source: "/youtube", destination: "/dashboard/accounts", permanent: false },
+      { source: "/youtube/:path*", destination: "/dashboard/accounts", permanent: false },
     ];
   },
   allowedDevOrigins: ["127.0.0.1"],

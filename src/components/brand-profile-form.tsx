@@ -43,7 +43,7 @@ export function BrandProfileForm({ workspaceId, canEdit, values }: { workspaceId
         await runAction(updateBrandProfile(workspaceId, input), { success: "Brand profile saved", error: "Couldn't save the brand profile" });
       }}
     >
-      <h2 className="text-lg font-medium">Brand profile</h2>
+      <h2 className="text-lg font-medium">Business Profile</h2>
       <p className="text-sm text-muted-foreground">Optional. Content Autopilot uses these to choose what to post and which link to add. Leave the type empty and it is guessed from your links and accounts.</p>
       <Label htmlFor="brandType">Type</Label>
       <select id="brandType" name="brandType" defaultValue={values.brandType ?? ""} disabled={!canEdit} className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm">

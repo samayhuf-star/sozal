@@ -30,7 +30,7 @@ export default async function SettingsPage() {
         profileName={user.name ?? ""}
         email={user.email}
       />
-      <div className="max-w-lg">
+      <div id="business-profile" className="max-w-lg scroll-mt-20">
         <BrandProfileForm
           workspaceId={current.workspaceId}
           canEdit={hasRole(current.role, "ADMIN")}

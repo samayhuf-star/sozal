@@ -4,7 +4,7 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { AtSign, Bookmark, CalendarDays, History, Inbox, Menu, Settings, X } from "lucide-react";
+import { AtSign, History, Inbox, Menu, Settings, Sparkles, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { AlertBanners } from "@/components/alert-banners";
@@ -18,32 +18,29 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandMark } from "@/components/brand-mark";
 
 const links = [
-  { href: "/dashboard", label: "Queue", icon: Inbox },
-  { href: "/dashboard/compose", label: "Library", icon: Bookmark },
-  { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/dashboard", label: "Publish", icon: Inbox },
+  { href: "/dashboard/autopilot", label: "Content Autopilot", icon: Sparkles },
   { href: "/dashboard/history", label: "Post history", icon: History },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
-  { href: "/dashboard/stats", label: "Stats", icon: TrendingUp },
+  { href: "/dashboard/analytics", label: "Analytics", icon: TrendingUp },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
-// Pages reachable from the Settings hub; Settings stays highlighted on them.
-const settingsSection = [
-  "/dashboard/settings",
-  "/dashboard/clips",
-  "/dashboard/upcoming",
-  "/dashboard/autopilot",
-  "/dashboard/analytics",
-  "/dashboard/team",
-  "/dashboard/billing",
-  "/dashboard/brands",
-  "/dashboard/notifications",
-];
+// Extra paths that keep a nav item highlighted. Settings covers every page reached from the Settings hub.
+const sections: Record<string, string[]> = {
+  "/dashboard": ["/dashboard/calendar", "/dashboard/upcoming", "/dashboard/queue"],
+  "/dashboard/analytics": ["/dashboard/stats"],
+  "/dashboard/settings": ["/dashboard/compose", "/dashboard/clips", "/dashboard/brands", "/dashboard/team", "/dashboard/billing", "/dashboard/notifications"],
+};
+
+function inPath(base: string, pathname: string) {
+  return pathname === base || pathname.startsWith(`${base}/`);
+}
 
 function isActive(href: string, pathname: string) {
-  if (href === "/dashboard") return pathname === href;
-  if (href === "/dashboard/settings") return settingsSection.some((base) => pathname === base || pathname.startsWith(`${base}/`));
-  return pathname === href || pathname.startsWith(`${href}/`);
+  if (href === "/dashboard" && pathname === href) return true;
+  if (href === "/dashboard") return (sections[href] ?? []).some((base) => inPath(base, pathname));
+  return inPath(href, pathname) || (sections[href] ?? []).some((base) => inPath(base, pathname));
 }
 
 export interface ShellMembership {
@@ -83,10 +80,10 @@ export function AppShell({
   const brandList = memberships.map((member) => ({ id: member.id, name: member.name, logoUrl: member.logoUrl }));
 
   const tabs = [
-    { href: "/dashboard", label: "Queue", icon: Inbox },
-    { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
-    { href: "/dashboard/compose", label: "New", icon: Bookmark },
+    { href: "/dashboard", label: "Publish", icon: Inbox },
+    { href: "/dashboard/autopilot", label: "Autopilot", icon: Sparkles },
     { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
+    { href: "/dashboard/analytics", label: "Analytics", icon: TrendingUp },
   ];
 
   return (
@@ -139,7 +136,7 @@ export function AppShell({
         </div>
         <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 backdrop-blur px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] md:hidden">
           {tabs.map((tab) => {
-            const active = tab.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(tab.href);
+            const active = isActive(tab.href, pathname);
             return (
               <Link key={tab.href} href={tab.href} className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium ${active ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
                 <tab.icon className="size-4" strokeWidth={1.75} />
