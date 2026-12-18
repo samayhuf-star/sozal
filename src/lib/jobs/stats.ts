@@ -3,6 +3,8 @@ import "server-only";
 import type { PgBoss } from "pg-boss";
 
 import { checkAccountHealth } from "@/lib/account-health-check";
+import { SUMMARY_CRON, SUMMARY_QUEUE } from "@/lib/daily-summary/format";
+import { runDailySummary } from "@/lib/daily-summary/send";
 import { JOBS } from "@/lib/jobs/handlers";
 import { runTracked, sweepJobRuns } from "@/lib/jobs/orchestrator";
 import { syncStatsTracked } from "@/lib/stats/sync";
@@ -35,6 +37,14 @@ export async function startStatsSchedule(boss: PgBoss) {
   await boss.schedule(HEALTH_QUEUE, HEALTH_CRON, {}, { tz: "UTC", missed: "once" });
   await boss.work(HEALTH_QUEUE, async () => {
     await runTracked({ name: JOBS.healthCheck, kind: "accounts", handler: () => checkAccountHealth({ force: true }) });
+  });
+
+  // 03:00 UTC = 9:00 AM BDT, after the stats sync. runDailySummary dedupes per BDT date and checks the toggle at send time.
+  await boss.createQueue(SUMMARY_QUEUE);
+  await boss.schedule(SUMMARY_QUEUE, SUMMARY_CRON, {}, { tz: "UTC", missed: "once" });
+  await boss.work(SUMMARY_QUEUE, async () => {
+    const result = await runTracked({ name: JOBS.dailySummary, kind: "email", handler: () => runDailySummary() });
+    console.info("[sozal] daily summary", result);
   });
 
   await boss.createQueue(JOB_SWEEP_QUEUE);

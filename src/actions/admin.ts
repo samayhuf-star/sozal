@@ -289,3 +289,38 @@ export async function syncAnalyticsAction() {
     message: `Synced ${result.accounts} accounts: ${result.snapshots} follower snapshots, ${result.targets} posts updated${result.errors ? `, ${result.errors} errors` : ""}.`,
   };
 }
+
+export async function saveDailySummaryAction(input: { enabled: boolean; recipient: string }) {
+  const admin = await requireAdmin();
+  const { SUMMARY_SETTING_KEYS, isValidEmail } = await import("@/lib/daily-summary/format");
+  const recipient = input.recipient.trim();
+  if (!isValidEmail(recipient)) return { ok: false as const, error: "Enter a valid recipient email address." };
+  const { prisma } = await import("@/lib/db");
+  const save = (key: string, value: string) =>
+    prisma.appSetting.upsert({ where: { key }, create: { key, value, updatedById: admin.id }, update: { value, updatedById: admin.id } });
+  await save(SUMMARY_SETTING_KEYS.enabled, input.enabled ? "true" : "false");
+  await save(SUMMARY_SETTING_KEYS.recipient, recipient);
+  const { audit } = await import("@/lib/audit");
+  await audit({ actorId: admin.id, action: "admin.dailySummary.save", entityType: "settings", metadata: { enabled: input.enabled, recipient } });
+  refreshAdmin();
+  return { ok: true as const, message: "Daily summary settings saved." };
+}
+
+/** Sends the summary now to the saved recipient (or the one typed in the form, if valid). */
+export async function sendDailySummaryTestAction(input?: { recipient?: string }) {
+  const admin = await requireAdmin();
+  const { isValidEmail } = await import("@/lib/daily-summary/format");
+  const { getSummarySettings, sendSummaryNow } = await import("@/lib/daily-summary/send");
+  const typed = input?.recipient?.trim();
+  if (typed && !isValidEmail(typed)) return { ok: false as const, error: "Enter a valid recipient email address." };
+  const to = typed || (await getSummarySettings()).recipient;
+  try {
+    const result = await sendSummaryNow(to);
+    const { audit } = await import("@/lib/audit");
+    await audit({ actorId: admin.id, action: "admin.dailySummary.test", entityType: "settings", metadata: { to, delivered: result.delivered } });
+    if (!result.delivered) return { ok: false as const, error: "No email provider is configured (RESEND_API_KEY is not set), so nothing was sent." };
+    return { ok: true as const, message: `Test email sent to ${to} (${result.posts} posts in the last 24h, ${result.upcoming} upcoming).` };
+  } catch (error) {
+    return { ok: false as const, error: `Could not send the test email: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}` };
+  }
+}

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { checkAccountHealth } from "@/lib/account-health-check";
+import { runDailySummary } from "@/lib/daily-summary/send";
 import { registerJob } from "@/lib/jobs/orchestrator";
 import { publishPost, refreshMetrics, reconcileStuckTargets, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
 import { syncStatsTracked } from "@/lib/stats/sync";
@@ -18,6 +19,7 @@ export const JOBS = {
   accountSync: "account-sync",
   autopilot: "autopilot-batch",
   creative: "creative-render",
+  dailySummary: "daily-posting-summary",
 } as const;
 
 function str(value: unknown) {
@@ -61,4 +63,5 @@ export function registerAllJobs() {
     },
     { label: "Account sync", kind: "accounts" },
   );
+  registerJob(JOBS.dailySummary, async () => runDailySummary(), { label: "Daily posting summary email", kind: "email", maxAttempts: 3 });
 }
