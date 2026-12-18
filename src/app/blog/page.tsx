@@ -22,7 +22,7 @@ export default function BlogPage() {
         {BLOG_POSTS.map((post) => (
           <article key={post.slug} className="rounded-[20px] bg-secondary p-6 sm:p-8">
             <p className="text-xs text-muted-foreground">{formatDate(post.date)}</p>
-            <h2 className="mt-2 text-2xl font-normal tracking-[-0.02em]">
+            <h2 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">
               <Link href={`/blog/${post.slug}`}>{post.title}</Link>
             </h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">{post.paragraphs[0]}</p>

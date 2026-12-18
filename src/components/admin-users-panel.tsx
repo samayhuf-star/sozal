@@ -17,7 +17,7 @@ type UserRow = {
   suspended: boolean;
 };
 
-const selectClass = "h-11 rounded-full border border-input bg-background px-3 text-sm";
+const selectClass = "h-11 rounded-full border border-input bg-card px-3 text-sm";
 
 export function AdminUsersPanel({ users }: { users: UserRow[] }) {
   const [message, setMessage] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function AdminUsersPanel({ users }: { users: UserRow[] }) {
   return (
     <div className="space-y-6">
       <form
-        className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-5"
+        className="grid gap-3 rounded-xl p-4 border border-border bg-card shadow-card sm:grid-cols-2 lg:grid-cols-5"
         action={async (formData) => {
           const result = await createAdminUser({
             email: String(formData.get("email") ?? ""),
@@ -52,7 +52,7 @@ export function AdminUsersPanel({ users }: { users: UserRow[] }) {
         <Button type="submit">Add user</Button>
       </form>
       {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
-      <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+      <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
         {users.map((user) => (
           <li key={user.id} className="space-y-3 px-4 py-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">

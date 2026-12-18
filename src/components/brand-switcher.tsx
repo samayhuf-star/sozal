@@ -64,7 +64,7 @@ export function BrandSwitcher({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className="flex h-9 max-w-[min(60vw,260px)] min-w-0 items-center gap-2 rounded-full border border-border bg-background py-1 pr-2.5 pl-1.5 text-[13px] font-medium hover:bg-secondary"
+            className="flex h-9 max-w-[min(60vw,260px)] min-w-0 items-center gap-2 rounded-full border border-border bg-card py-1 pr-2.5 pl-1.5 text-[13px] font-medium hover:border-border-strong hover:bg-muted"
             aria-label={`Current brand: ${current?.name ?? "All brands"}. Change brand`}
           >
             {selected === "all" ? (
@@ -85,7 +85,7 @@ export function BrandSwitcher({
               <LayoutGrid className="size-3.5" strokeWidth={1.75} />
             </span>
             <span className="flex-1">All brands</span>
-            {selected === "all" ? <Check className="size-4" /> : null}
+            {selected === "all" ? <Check className="size-4 text-primary" /> : null}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <div className="max-h-[45vh] overflow-y-auto">
@@ -93,7 +93,7 @@ export function BrandSwitcher({
               <DropdownMenuItem key={brand.id} onSelect={() => choose(brand.id)} className="gap-2 rounded-lg px-2 py-2">
                 <BrandAvatar name={brand.name} logoUrl={brand.logoUrl} size="xs" />
                 <span className="min-w-0 flex-1 truncate">{brand.name}</span>
-                {selected === brand.id ? <Check className="size-4" /> : null}
+                {selected === brand.id ? <Check className="size-4 text-primary" /> : null}
               </DropdownMenuItem>
             ))}
           </div>

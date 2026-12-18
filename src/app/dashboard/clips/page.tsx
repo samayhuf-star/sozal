@@ -16,7 +16,7 @@ export default async function ClipsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Clips</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Clips</h1>
         <p className="text-sm text-muted-foreground">
           Turn a long video into several 9:16 shorts. It finds the strongest moments, crops to vertical and adds captions.
         </p>

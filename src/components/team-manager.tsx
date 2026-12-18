@@ -37,10 +37,10 @@ export function TeamManager({
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-normal tracking-[-0.03em]">Team</h1>
+        <h1 className="text-2xl font-semibold tracking-[-0.02em]">Team</h1>
         <p className="mt-1 text-sm text-muted-foreground">Invite people to this brand. The link in the email expires in 7 days.</p>
       </div>
-      <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+      <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
         {members.map((member) => (
           <li key={member.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
             <span>
@@ -74,7 +74,7 @@ export function TeamManager({
           </div>
           <div className="space-y-2">
             <Label htmlFor="role">Role</Label>
-            <select id="role" name="role" className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" defaultValue="EDITOR">
+            <select id="role" name="role" className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm" defaultValue="EDITOR">
               <option value="ADMIN">Admin</option>
               <option value="EDITOR">Editor</option>
               <option value="VIEWER">Viewer</option>

@@ -25,7 +25,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
     <PageFrame>
       <article className="mx-auto max-w-2xl px-4 pt-14 pb-20 sm:px-6 sm:pt-24">
         <p className="text-xs text-muted-foreground">{formatDate(post.date)}</p>
-        <h1 className="mt-3 text-[34px] leading-[1.15] font-normal tracking-[-0.03em] sm:text-5xl">{post.title}</h1>
+        <h1 className="mt-3 text-[34px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-5xl">{post.title}</h1>
         <div className="mt-8 space-y-4 text-base leading-7">
           {post.paragraphs.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>

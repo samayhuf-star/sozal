@@ -54,7 +54,7 @@ export function AdminBulkImportPanel({ brands }: { brands: Brand[] }) {
         <label className="space-y-1 text-sm">
           <span className="text-muted-foreground">Brand</span>
           <select
-            className="h-9 w-full rounded-md border border-border bg-background px-2"
+            className="h-9 w-full rounded-md border border-border bg-card px-2"
             value={brandId}
             onChange={(event) => { setBrandId(event.target.value); setOutcome(null); }}
           >
@@ -91,7 +91,7 @@ export function AdminBulkImportPanel({ brands }: { brands: Brand[] }) {
           </p>
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-left text-sm">
-              <thead className="bg-muted/40 text-muted-foreground">
+              <thead className="bg-muted text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-normal">Post</th>
                   <th className="px-3 py-2 font-normal">When</th>

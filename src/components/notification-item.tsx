@@ -8,9 +8,9 @@ import type { NotificationView } from "@/lib/notifications";
 const ICONS = { info: Info, success: CheckCircle2, warning: AlertTriangle, error: XCircle } as const;
 const TONES = {
   info: "bg-secondary text-muted-foreground",
-  success: "bg-[#e6f4ea] text-[#1e7a3c] dark:bg-[#1e3a28] dark:text-[#7dd69a]",
-  warning: "bg-[#fff4e0] text-[#9a6200] dark:bg-[#3a2e14] dark:text-[#f0c060]",
-  error: "bg-[var(--rose-tile)] text-destructive",
+  success: "bg-success-soft text-success",
+  warning: "bg-warning-soft text-warning",
+  error: "bg-danger-soft text-destructive",
 } as const;
 
 export function timeAgo(iso: string) {

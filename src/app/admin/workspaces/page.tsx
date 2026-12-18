@@ -30,13 +30,13 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-normal tracking-[-0.03em]">Brands</h1>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em]">Brands</h1>
       <AdminCreateBrandForm timezones={TIMEZONES} />
       <form className="flex max-w-md gap-2" action="/admin/workspaces">
         <Input name="q" defaultValue={query} placeholder="Search name, slug or owner email" />
         <Button type="submit" variant="outline">Search</Button>
       </form>
-      <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+      <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
         {workspaces.map((workspace) => (
           <li key={workspace.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
             <span>

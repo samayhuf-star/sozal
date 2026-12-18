@@ -61,9 +61,9 @@ export default function FeaturesPage() {
       <div className="mx-auto max-w-[1400px] px-4 pb-8 sm:px-6">
         <ul className="grid gap-4 lg:grid-cols-2">
           {features.map((feature, index) => (
-            <li key={feature.title} className={`rounded-[20px] p-6 sm:p-8 ${index % 2 === 0 ? "bg-secondary" : "bg-background shadow-[0_0_0_1px_#1e1d1c0f]"}`}>
+            <li key={feature.title} className={`rounded-xl p-6 sm:p-8 ${index % 2 === 0 ? "bg-secondary" : "bg-card border border-border shadow-card"}`}>
               <feature.icon className="size-4" aria-hidden="true" />
-              <h2 className="mt-4 text-xl font-normal tracking-[-0.02em]">{feature.title}</h2>
+              <h2 className="mt-4 text-xl font-semibold tracking-[-0.02em]">{feature.title}</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">{feature.line}</p>
               <p className="mt-3 text-sm leading-6 text-foreground">{feature.detail}</p>
             </li>
@@ -71,9 +71,9 @@ export default function FeaturesPage() {
           <li className="rounded-[20px] bg-secondary p-6 sm:p-8 lg:col-span-2">
             <div className="flex items-center gap-2">
               <Webhook className="size-4" aria-hidden="true" />
-              <span className="rounded-full bg-background px-2.5 py-0.5 text-xs text-muted-foreground">Soon</span>
+              <span className="rounded-full bg-card px-2.5 py-0.5 text-xs text-muted-foreground">Soon</span>
             </div>
-            <h2 className="mt-4 text-xl font-normal tracking-[-0.02em]">API and webhooks</h2>
+            <h2 className="mt-4 text-xl font-semibold tracking-[-0.02em]">API and webhooks</h2>
             <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Connect your own tools, and hear when a post goes out or fails. This is on the way.</p>
           </li>
         </ul>

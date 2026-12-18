@@ -117,7 +117,7 @@ function Header({ scopeLabel }: { scopeLabel?: string }) {
       <p className="text-sm text-muted-foreground">
         <Link href="/dashboard/settings" className="hover:underline">Settings</Link> / Jobs &amp; activity
       </p>
-      <h1 className="mt-1 text-[28px] font-normal tracking-[-0.02em]">Jobs &amp; activity</h1>
+      <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.02em]">Jobs &amp; activity</h1>
       <p className="text-sm text-muted-foreground">
         Background work{scopeLabel ? ` for ${scopeLabel}` : ""}: scheduled publishing, result checks, stats syncs and connection checks. Failed jobs retry automatically with growing delays (30s up to 30 min) and stop after their last attempt.
       </p>

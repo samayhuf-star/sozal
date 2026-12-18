@@ -51,11 +51,11 @@ export function BrandTabs({
 
   const tab = (active: boolean) =>
     `flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
-      active ? "border-foreground bg-foreground text-background" : "border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground"
+      active ? "border-brand-300 bg-brand-50 text-brand-700 shadow-[0_1px_2px_rgba(255,90,31,0.12)]" : "border-border bg-card text-ink-secondary hover:border-border-strong hover:text-foreground"
     }`;
 
   return (
-    <div className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
+    <div className="sticky top-0 z-20 border-b border-border bg-card/90 backdrop-blur">
       <div className={`mx-auto flex w-full max-w-5xl items-center gap-2 overflow-x-auto px-4 py-2.5 sm:px-8 ${pending ? "opacity-70" : ""}`} role="tablist" aria-label="Brands">
         <button
           type="button"

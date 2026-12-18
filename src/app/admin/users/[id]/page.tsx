@@ -24,7 +24,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
     <div className="space-y-6">
       <div>
         <Link href="/admin/users" className="text-sm text-muted-foreground">← All users</Link>
-        <h1 className="mt-2 text-2xl font-normal tracking-[-0.03em]">{user.name ?? user.email}</h1>
+        <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">{user.name ?? user.email}</h1>
         <p className="text-sm text-muted-foreground">{user.email} · {user.id}{user.suspendedAt ? " · suspended" : ""}</p>
       </div>
       <AdminUserDetailPanel

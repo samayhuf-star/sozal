@@ -10,7 +10,7 @@ import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 
 function JobsLink() {
   return (
-    <Link href="/dashboard/settings/jobs" className="flex items-center gap-3 rounded-2xl bg-card px-4 py-3.5 text-sm ring-1 ring-foreground/10 hover:bg-secondary/50">
+    <Link href="/dashboard/settings/jobs" className="flex items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-sm border border-border shadow-card hover:border-border-strong">
       <span className="grid size-9 place-items-center rounded-xl bg-secondary">
         <Activity className="size-4" strokeWidth={1.75} />
       </span>

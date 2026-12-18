@@ -257,7 +257,7 @@ export function Composer({
     <div className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 space-y-4 md:space-y-6">
         <div>
-          <h1 className="text-[28px] font-normal tracking-[-0.02em]">{post ? "Edit post" : "New post"}</h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">{post ? "Edit post" : "New post"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">One caption, many accounts. Change the words for one network only when you need to.</p>
         </div>
         {accounts.length === 0 ? (
@@ -272,7 +272,7 @@ export function Composer({
                   key={account.id}
                   type="button"
                   onClick={() => setSelected((current) => (on ? current.filter((id) => id !== account.id) : [...current, account.id]))}
-                  className={`max-w-full rounded-full px-3 py-1.5 text-left text-sm break-words ${on ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground"}`}
+                  className={`max-w-full rounded-full px-3 py-1.5 text-left text-sm break-words ${on ? "bg-brand-50 font-medium text-brand-700 ring-1 ring-brand-300 ring-inset" : "bg-card text-ink-secondary ring-1 ring-border ring-inset hover:text-foreground hover:ring-border-strong"}`}
                 >
                   {platform?.label} · @{account.username}
                 </button>
@@ -287,7 +287,7 @@ export function Composer({
           </div>
         ) : null}
         {reminders.length > 0 ? (
-          <div className="space-y-3 rounded-2xl bg-secondary/60 p-4">
+          <div className="space-y-3 rounded-xl border border-border bg-card p-4">
             <p className="text-sm">Quora has no posting API. At the scheduled time Sozal emails you the text to post yourself, then you mark it posted here.</p>
             {reminders.map((account) => (
               <div key={account.id} className="space-y-1">
@@ -360,7 +360,7 @@ export function Composer({
           </div>
           <div className="min-w-0 space-y-2">
             <Label htmlFor="zone">Timezone</Label>
-            <select id="zone" className="h-11 w-full max-w-full rounded-full border border-input bg-background px-4 text-sm" value={zone} onChange={(event) => setZone(event.target.value)}>
+            <select id="zone" className="h-11 w-full max-w-full rounded-full border border-input bg-card px-4 text-sm" value={zone} onChange={(event) => setZone(event.target.value)}>
               {TIMEZONES.map((item) => (
                 <option key={item} value={item}>{item}</option>
               ))}
@@ -368,7 +368,7 @@ export function Composer({
           </div>
         </div>
         {restored ? (
-          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          <div className="rounded-lg border border-warning-border bg-warning-soft p-3 text-sm text-warning-ink">
             {restored === "maybe-sent" ? (
               <>
                 We restored a post that was being sent when the page reloaded. Check{" "}
@@ -403,7 +403,7 @@ export function Composer({
           <Button type="button" variant="outline" disabled={pending || uploading} onClick={() => submit("now")}>{pendingIntent === "now" ? "Publishing…" : "Publish"}</Button>
         </div>
       </div>
-      <aside className="h-fit rounded-[24px] bg-secondary p-5">
+      <aside className="h-fit rounded-xl border border-border bg-card p-5 shadow-card">
         <p className="text-xs text-muted-foreground">Preview</p>
         <p className="mt-3 whitespace-pre-wrap text-sm">{caption || "The caption shows up here."}</p>
         {media[0]?.kind === "IMAGE" ? (

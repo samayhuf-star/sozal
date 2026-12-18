@@ -9,9 +9,9 @@ import type { DashboardAlert } from "@/lib/alerts";
 
 const STORAGE_KEY = "sozal:dismissed-alerts";
 const STYLES = {
-  error: { box: "bg-[var(--rose-tile)]", icon: XCircle, iconClass: "text-destructive" },
-  warning: { box: "bg-[#fff4e0] dark:bg-[#3a2e14]", icon: AlertTriangle, iconClass: "text-[#9a6200] dark:text-[#f0c060]" },
-  info: { box: "bg-secondary", icon: Info, iconClass: "text-muted-foreground" },
+  error: { box: "border-danger-border bg-danger-soft text-danger-ink", icon: XCircle, iconClass: "text-destructive" },
+  warning: { box: "border-warning-border bg-warning-soft text-warning-ink", icon: AlertTriangle, iconClass: "text-warning" },
+  info: { box: "border-border bg-card text-foreground", icon: Info, iconClass: "text-muted-foreground" },
 } as const;
 
 /** Persistent alerts above dashboard content. Shows 2, then "N more". Every alert can be dismissed; it is remembered for the user and returns only if the alert changes. */
@@ -51,16 +51,16 @@ export function AlertBanners({ alerts }: { alerts: DashboardAlert[] }) {
         const style = STYLES[alert.level];
         const Icon = style.icon;
         return (
-          <div key={alert.id} role={alert.level === "error" ? "alert" : "status"} className={`flex items-start gap-2.5 rounded-2xl px-3.5 py-2.5 text-[13px] ${style.box}`}>
+          <div key={alert.id} role={alert.level === "error" ? "alert" : "status"} className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-[13px] ${style.box}`}>
             <Icon className={`mt-0.5 size-4 shrink-0 ${style.iconClass}`} strokeWidth={1.75} />
             <p className="min-w-0 flex-1 leading-5">{alert.message}</p>
             {alert.actionUrl ? (
-              <Link href={alert.actionUrl} className="shrink-0 rounded-full bg-background px-3 py-0.5 text-[12px] leading-5 font-medium shadow-[0_0_0_1px_var(--border)]">
+              <Link href={alert.actionUrl} className="shrink-0 rounded-md border border-border bg-card px-2.5 py-0.5 text-[12px] leading-5 font-medium text-foreground hover:border-border-strong">
                 {alert.actionLabel ?? "Open"}
               </Link>
             ) : null}
             {true ? (
-              <button type="button" onClick={() => dismiss(alert.id)} aria-label="Dismiss" className="grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => dismiss(alert.id)} aria-label="Dismiss" className="grid size-5 shrink-0 place-items-center rounded-md opacity-60 hover:bg-black/5 hover:opacity-100">
                 <X className="size-3.5" />
               </button>
             ) : null}

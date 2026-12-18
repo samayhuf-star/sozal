@@ -7,7 +7,7 @@ import { parseUserFilters, USER_PAGE_SIZE, userOrder, userWhere } from "@/lib/ad
 import { prisma } from "@/lib/db";
 import { presentBilling } from "@/lib/entitlements";
 
-const selectClass = "h-11 rounded-full border border-input bg-background px-3 text-sm";
+const selectClass = "h-11 rounded-full border border-input bg-card px-3 text-sm";
 
 type Params = { q?: string; role?: string; plan?: string; status?: string; sort?: string; page?: string };
 
@@ -43,7 +43,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-normal tracking-[-0.03em]">Users</h1>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">Users</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {total.toLocaleString()} matching · {admins} admins · {suspended} suspended
           </p>

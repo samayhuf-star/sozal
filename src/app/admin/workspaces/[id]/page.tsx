@@ -27,7 +27,7 @@ export default async function AdminBrandPage({ params }: { params: Promise<{ id:
     <div className="space-y-6">
       <div>
         <Link href="/admin/workspaces" className="text-sm text-muted-foreground">← All brands</Link>
-        <h1 className="mt-2 text-2xl font-normal tracking-[-0.03em]">{brand.name}</h1>
+        <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">{brand.name}</h1>
         <p className="text-sm text-muted-foreground">{brand.id}</p>
       </div>
       <AdminBrandPanel

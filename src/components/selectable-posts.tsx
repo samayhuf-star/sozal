@@ -25,16 +25,16 @@ export function SelectablePostTable({ headers, rows, accounts }: { headers: stri
   }
 
   return (
-    <div className="pb-20">
-      <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
+    <div className="pb-28">
+      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
         <table className="w-full text-left text-sm">
-          <thead className="bg-secondary/50 text-xs text-muted-foreground">
+          <thead className="border-b border-border bg-muted text-xs text-muted-foreground">
             <tr>
               <th className="w-10 px-4 py-3">
                 {selectable.length > 0 ? (
                   <input
                     type="checkbox"
-                    className="size-4 rounded border-input accent-foreground"
+                    className="size-4 rounded border-input accent-primary"
                     aria-label="Select all visible posts"
                     checked={all}
                     onChange={() => setSelected(all ? [] : selectable.map((row) => row.id))}
@@ -42,18 +42,18 @@ export function SelectablePostTable({ headers, rows, accounts }: { headers: stri
                 ) : null}
               </th>
               {headers.map((head) => (
-                <th key={head} className="px-4 py-3 font-medium">{head}</th>
+                <th key={head} className="px-4 py-3 font-medium tracking-wide uppercase">{head}</th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-divider">
             {rows.map((row) => (
-              <tr key={row.id} className={`hover:bg-muted/50 ${selected.includes(row.id) ? "bg-muted/40" : ""}`}>
+              <tr key={row.id} className={`transition-colors ${selected.includes(row.id) ? "bg-brand-50 hover:bg-brand-50" : "hover:bg-muted"}`}>
                 <td className="px-4 py-2">
                   {row.canSelect ? (
                     <input
                       type="checkbox"
-                      className="size-4 rounded border-input accent-foreground"
+                      className="size-4 rounded border-input accent-primary"
                       aria-label={`Select: ${row.title}`}
                       checked={selected.includes(row.id)}
                       onChange={() => toggle(row.id)}
@@ -68,9 +68,8 @@ export function SelectablePostTable({ headers, rows, accounts }: { headers: stri
           </tbody>
         </table>
       </div>
-      <StickyBulkBar count={picked.length}>
+      <StickyBulkBar count={picked.length} onClear={() => setSelected([])}>
         <BulkActions items={picked.map((row) => ({ id: row.id, workspaceId: row.workspaceId }))} accounts={accounts} onDone={() => setSelected([])} />
-        <button type="button" className="h-8 rounded-full bg-background px-3 text-sm text-foreground" onClick={() => setSelected([])}>Clear</button>
       </StickyBulkBar>
     </div>
   );

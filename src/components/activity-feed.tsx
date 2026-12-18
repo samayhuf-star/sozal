@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { LayoutGrid, List, SlidersHorizontal, Star } from "lucide-react";
 
 import { approveAllQueuePosts, approveQueuePosts, deletePost, replacePostMedia, skipQueuePosts } from "@/actions/posts";
-import { BulkActions, type BulkAccount } from "@/components/bulk-actions";
+import { BulkActions, StickyBulkBar, bulkBarButton, bulkBarPrimary, type BulkAccount } from "@/components/bulk-actions";
 import { PostChangeButton } from "@/components/post-change-button";
 import { PlatformBadge } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
@@ -21,13 +21,13 @@ import { errorMessage, runAction } from "@/lib/action-toast";
 export type FeedKind = "pending" | "scheduled" | "handed" | "publishing" | "draft" | "published" | "failed";
 
 const KIND_BADGE: Record<FeedKind, { label: string; className: string }> = {
-  pending: { label: "Needs approval", className: "bg-[var(--peach)] text-foreground" },
-  scheduled: { label: "Scheduled", className: "bg-secondary text-foreground" },
-  handed: { label: "Scheduled · Post for Me", className: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" },
-  publishing: { label: "Publishing…", className: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" },
-  draft: { label: "Draft · needs a date", className: "border border-dashed border-border text-muted-foreground" },
-  published: { label: "Published", className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
-  failed: { label: "Failed", className: "bg-[var(--rose-tile)] text-foreground" },
+  pending: { label: "Needs approval", className: "bg-warning-soft text-warning-ink ring-1 ring-warning-border ring-inset" },
+  scheduled: { label: "Scheduled", className: "bg-secondary text-ink-secondary ring-1 ring-border ring-inset" },
+  handed: { label: "Scheduled · Post for Me", className: "bg-brand-50 text-brand-700 ring-1 ring-brand-300 ring-inset" },
+  publishing: { label: "Publishing…", className: "bg-info-soft text-info-ink ring-1 ring-info-border ring-inset" },
+  draft: { label: "Draft · needs a date", className: "border border-dashed border-border-strong text-muted-foreground" },
+  published: { label: "Published", className: "bg-success-soft text-success-ink ring-1 ring-success-border ring-inset" },
+  failed: { label: "Failed", className: "bg-danger-soft text-danger-ink ring-1 ring-danger-border ring-inset" },
 };
 
 /** Approve applies to these; drafts without a date can only be skipped or given a date. */
@@ -112,7 +112,7 @@ function PostControls({ card }: { card: FeedCard }) {
     if (result?.ok) router.refresh();
   }
 
-  const chip = "inline-flex h-8 items-center rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)] disabled:opacity-50";
+  const chip = "inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground disabled:opacity-50";
   return (
     <div className="mt-3 flex flex-wrap justify-end gap-2">
       <Link href={`/dashboard/compose/${card.id}`} className={chip}>Edit</Link>
@@ -121,7 +121,7 @@ function PostControls({ card }: { card: FeedCard }) {
         {busy === "replace" ? "Uploading…" : "Replace video"}
         <input type="file" className="sr-only" disabled={busy !== null} accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" onChange={(event) => { void replaceFile(event.target.files); event.target.value = ""; }} />
       </label>
-      <button type="button" disabled={busy !== null} onClick={remove} className={`${chip} text-[#c0392b]`}>Delete</button>
+      <button type="button" disabled={busy !== null} onClick={remove} className={`${chip} text-destructive hover:border-danger-border hover:bg-danger-soft hover:text-danger-ink`}>Delete</button>
     </div>
   );
 }
@@ -212,13 +212,13 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
   }
 
   return (
-    <div className="pb-24">
+    <div className="pb-28">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
         {canEdit && actionableIds.length > 0 ? (
           <label className="inline-flex items-center gap-2 text-sm">
             <input
               type="checkbox"
-              className="size-4 rounded border-input accent-foreground"
+              className="size-4 rounded border-input accent-primary"
               checked={allSelected}
               onChange={toggleAll}
             />
@@ -231,23 +231,23 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
               type="button"
               disabled={pending}
               onClick={() => setConfirmAll(true)}
-              className="inline-flex h-9 items-center rounded-full bg-primary px-3 text-sm text-primary-foreground"
+              className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground shadow-[0_1px_2px_rgba(10,37,64,0.12)] transition-colors hover:bg-primary-hover disabled:opacity-50"
             >
               Approve all
             </button>
           ) : null}
-          <div className="flex rounded-full bg-secondary p-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-background px-3 py-1.5 text-sm font-medium">
+          <div className="flex rounded-full border border-border bg-secondary p-0.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-sm font-medium shadow-[0_1px_2px_rgba(10,37,64,0.08)]">
               <List className="size-3.5" /> List
             </span>
-            <Link href="/dashboard/calendar" className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-muted-foreground">
+            <Link href="/dashboard/calendar" className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
               <LayoutGrid className="size-3.5" /> Board
             </Link>
           </div>
           <button
             type="button"
             onClick={() => setFilterOpen((value) => !value)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-sm"
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors ${filterOpen ? "border-brand-300 bg-brand-50 text-brand-700" : "border-border bg-card text-ink-secondary hover:border-border-strong hover:text-foreground"}`}
           >
             <SlidersHorizontal className="size-3.5" /> Filter
           </button>
@@ -259,25 +259,25 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
             const href = item === "All" ? "/dashboard" : `/dashboard?network=${encodeURIComponent(item)}`;
             const on = (network ?? "All") === item;
             return (
-              <Link key={item} href={href} className={`rounded-full px-3 py-1 text-sm ${on ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
+              <Link key={item} href={href} className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${on ? "border-brand-300 bg-brand-50 text-brand-700" : "border-border bg-card text-ink-secondary hover:border-border-strong hover:text-foreground"}`}>
                 {item}
               </Link>
             );
           })}
         </div>
       ) : null}
-      {bulkError ? <p className="mb-4 rounded-xl bg-[var(--rose-tile)] px-4 py-3 text-sm">{bulkError}</p> : null}
+      {bulkError ? <p role="alert" className="mb-4 rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-sm text-danger-ink">{bulkError}</p> : null}
       {confirmAll ? (
-        <div className="mb-5 rounded-[18px] bg-secondary px-5 py-4">
+        <div className="mb-5 rounded-xl border border-brand-300 bg-brand-50 px-5 py-4">
           <p className="text-[15px] font-medium">Approve all posts in this queue?</p>
           <p className="mt-1 text-sm text-muted-foreground">
             This approves every pending post for this brand{network ? ` on ${network}` : ""}, including any not shown on this page. Scheduled posts keep their date and time. Failed posts whose time has passed are retried now.
           </p>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
-            <button type="button" className="h-8 rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)]" onClick={() => setConfirmAll(false)}>
+            <button type="button" className="h-8 rounded-full border border-border bg-card px-3 text-sm font-medium hover:border-border-strong" onClick={() => setConfirmAll(false)}>
               Cancel
             </button>
-            <button type="button" disabled={pending} className="h-8 rounded-full bg-primary px-3 text-sm text-primary-foreground" onClick={approveAll}>
+            <button type="button" disabled={pending} className="h-8 rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover" onClick={approveAll}>
               Approve all
             </button>
           </div>
@@ -285,18 +285,18 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
       ) : null}
       {cards.length === 0 && empty ? empty : null}
       {visible.length === 0 && (cards.length > 0 || !empty) ? (
-        <div className="rounded-[24px] bg-secondary px-6 py-14 text-center">
-          <p className="text-[24px] font-normal tracking-[-0.02em]">{network && cards.length > 0 ? `Nothing on ${network}` : "Nothing waiting"}</p>
+        <div className="rounded-xl border border-dashed border-border-strong bg-card px-6 py-14 text-center">
+          <p className="text-[22px] font-semibold tracking-[-0.02em]">{network && cards.length > 0 ? `Nothing on ${network}` : "Nothing waiting"}</p>
           <p className="mt-2 text-sm text-muted-foreground">
             {network && cards.length > 0 ? "No posts in this queue go to that network. Clear the filter to see everything." : "New posts show up here before they go out."}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {network && cards.length > 0 ? (
-              <Link href="/dashboard" className="inline-flex h-10 items-center rounded-full bg-background px-5 text-sm font-medium shadow-[0_0_0_1px_var(--border)]">
+              <Link href="/dashboard" className="inline-flex h-10 items-center rounded-full border border-border bg-card px-5 text-sm font-medium hover:border-border-strong">
                 Clear filter
               </Link>
             ) : null}
-            <Link href="/dashboard/compose" className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground">
+            <Link href="/dashboard/compose" className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
               Create a post
             </Link>
           </div>
@@ -314,7 +314,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                   <label className="inline-flex items-center gap-2">
                     <input
                       type="checkbox"
-                      className="size-4 rounded border-input accent-foreground"
+                      className="size-4 rounded border-input accent-primary"
                       checked={dayAll}
                       onChange={() => toggleDay(day)}
                       aria-label={`Select all posts on ${day}`}
@@ -333,29 +333,29 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                   return (
                     <article
                       key={card.id}
-                      className={`rounded-[18px] bg-background px-4 py-4 ${card.kind === "draft" ? "border border-dashed border-border" : "shadow-[0_0_0_1px_#1e1d1c0f]"} ${on ? "shadow-[0_0_0_2px_var(--foreground)]" : ""}`}
+                      className={`rounded-xl border bg-card px-4 py-4 transition-[border-color,box-shadow] ${card.kind === "draft" ? "border-dashed border-border-strong" : "border-border shadow-card"} ${on ? "border-primary ring-2 ring-ring/25" : ""}`}
                     >
                       <div className="flex items-start gap-3">
                         {canSelect ? (
                           <input
                             type="checkbox"
-                            className="mt-3 size-4 shrink-0 rounded border-input accent-foreground"
+                            className="mt-3 size-4 shrink-0 rounded border-input accent-primary"
                             checked={on}
                             onChange={() => toggleOne(card.id)}
                             aria-label={`Select: ${card.title}`}
                           />
                         ) : null}
-                        <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${card.kind === "failed" ? "bg-[var(--rose-tile)] text-[#ff7a7a]" : "bg-[var(--peach)] text-foreground"}`}>
+                        <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${card.kind === "failed" ? "bg-danger-soft text-destructive" : "bg-brand-50 text-primary"}`}>
                           <Star className="size-4" strokeWidth={1.75} />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <span className={`mb-1 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}>{badge.label}</span>
-                          <Link href={`/dashboard/posts/${card.id}`} className="block text-[15px] leading-snug font-medium">{card.title}</Link>
+                          <span className={`mb-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}>{badge.label}</span>
+                          <Link href={`/dashboard/posts/${card.id}`} className="block text-[15px] leading-snug font-medium text-foreground hover:text-primary-active">{card.title}</Link>
                           <p className="mt-0.5 text-sm text-muted-foreground">{card.subline}</p>
                           <PostMediaPreview media={card.media} />
                           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                             {card.destinations.length === 0 ? (
-                              <span className="rounded-full bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}</span>
+                              <span className="rounded-full border border-border bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}</span>
                             ) : (
                               card.destinations.map((dest, index) => (
                                 <span key={index} className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px]">
@@ -365,7 +365,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                               ))
                             )}
                             {card.brand ? <span className="rounded-full border border-border px-2.5 py-1 text-[13px] whitespace-nowrap">{card.brand}</span> : null}
-                            <span className="whitespace-nowrap">{card.time}</span>
+                            <span className="whitespace-nowrap tabular-nums">{card.time}</span>
                           </div>
                           {canEdit && MANAGEABLE.includes(card.kind) ? <PostControls card={card} /> : null}
                           {canEdit && card.kind === "draft" ? (
@@ -374,11 +374,11 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                                 type="button"
                                 disabled={pending}
                                 onClick={() => act([card.id], "skip")}
-                                className="h-8 rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)]"
+                                className="h-8 rounded-full border border-border bg-card px-3 text-sm font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-foreground"
                               >
                                 Skip
                               </button>
-                              <Link href={`/dashboard/compose/${card.id}`} className="inline-flex h-8 items-center rounded-full bg-primary px-3 text-sm text-primary-foreground">
+                              <Link href={`/dashboard/compose/${card.id}`} className="inline-flex h-8 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">
                                 Add a date
                               </Link>
                             </div>
@@ -389,7 +389,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                                 type="button"
                                 disabled={pending}
                                 onClick={() => act([card.id], "skip")}
-                                className="h-8 rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)]"
+                                className="h-8 rounded-full border border-border bg-card px-3 text-sm font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-foreground"
                               >
                                 {card.kind === "failed" ? "Dismiss" : "Skip"}
                               </button>
@@ -397,7 +397,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                                 type="button"
                                 disabled={pending}
                                 onClick={() => act([card.id], "approve")}
-                                className="h-8 rounded-full bg-primary px-3 text-sm text-primary-foreground"
+                                className="h-8 rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-50"
                               >
                                 {card.kind === "failed" ? "Retry" : "Approve"}
                               </button>
@@ -413,36 +413,19 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
           );
         })}
       </div>
-      {selectedVisible.length > 0 ? (
-        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 pointer-events-none">
-          <div role="region" aria-label="Bulk actions" className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-3xl bg-primary px-4 py-2 text-primary-foreground shadow-lg">
-            <span className="text-sm font-medium" aria-live="polite">{selectedVisible.length} selected</span>
-            <div className="flex flex-wrap gap-2">
-              <BulkActions
-                items={selectedVisible.map((id) => ({ id, workspaceId: cards.find((card) => card.id === id)?.workspaceId ?? "" }))}
-                accounts={accounts}
-                onDone={() => setSelected([])}
-              />
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => act(selectedVisible, "skip")}
-                className="h-8 rounded-full px-3 text-sm shadow-[0_0_0_1px_currentColor]"
-              >
-                Skip selected
-              </button>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => act(selectedVisible, "approve")}
-                className="h-8 rounded-full bg-background px-3 text-sm text-foreground"
-              >
-                Approve selected
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <StickyBulkBar count={selectedVisible.length} onClear={() => setSelected([])}>
+        <BulkActions
+          items={selectedVisible.map((id) => ({ id, workspaceId: cards.find((card) => card.id === id)?.workspaceId ?? "" }))}
+          accounts={accounts}
+          onDone={() => setSelected([])}
+        />
+        <button type="button" disabled={pending} onClick={() => act(selectedVisible, "skip")} className={bulkBarButton}>
+          Skip selected
+        </button>
+        <button type="button" disabled={pending} onClick={() => act(selectedVisible, "approve")} className={bulkBarPrimary}>
+          Approve selected
+        </button>
+      </StickyBulkBar>
     </div>
   );
 }

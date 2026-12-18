@@ -35,9 +35,9 @@ export interface AccountRow {
 }
 
 const dotClass = {
-  green: "bg-[#3d9a6a]",
-  red: "bg-[#e15b5b]",
-  grey: "bg-transparent shadow-[0_0_0_1.5px_#1e1d1c33]",
+  green: "bg-success",
+  red: "bg-destructive",
+  grey: "bg-transparent shadow-[0_0_0_1.5px_var(--border-strong)]",
 };
 
 export function AccountManager({
@@ -330,7 +330,7 @@ export function AccountManager({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[28px] font-normal tracking-[-0.02em]">Accounts</h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Accounts</h1>
           <p className="mt-1 max-w-lg text-sm text-muted-foreground">
             {canManage ? "Tap a network to connect it, or use Add another account to connect more than one on the same network. Each account is picked on its own when you post." : "You can view accounts. An admin connects them."}
           </p>
@@ -361,7 +361,7 @@ export function AccountManager({
           return (
             <li key={platform.id}>
               <article
-                className={`flex h-full flex-col rounded-[18px] bg-background p-3 shadow-[0_0_0_1px_#1e1d1c0f] ${canManage && rows.length === 0 ? "cursor-pointer hover:bg-secondary/60" : ""}`}
+                className={`flex h-full flex-col rounded-xl bg-card p-3 border border-border shadow-card ${canManage && rows.length === 0 ? "cursor-pointer hover:bg-secondary/60" : ""}`}
                 onClick={rows.length === 0 ? () => connect(platform.id) : undefined}
               >
                 <div className="flex items-center gap-2">
@@ -391,7 +391,7 @@ export function AccountManager({
                         {canManage ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full hover:bg-background" aria-label={`Actions for @${account.username}`} onClick={(event) => event.stopPropagation()}>
+                              <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full hover:bg-secondary" aria-label={`Actions for @${account.username}`} onClick={(event) => event.stopPropagation()}>
                                 <MoreHorizontal className="size-3.5" />
                               </button>
                             </DropdownMenuTrigger>
@@ -467,7 +467,7 @@ export function AccountManager({
               </li>
             ))}
           </ul>
-          {pickError ? <p className="text-sm text-[#e15b5b]">{pickError}</p> : null}
+          {pickError ? <p className="text-sm text-destructive">{pickError}</p> : null}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={closePicker} disabled={pickPending}>
               Keep all
@@ -491,7 +491,7 @@ export function AccountManager({
               <Label htmlFor="quora-name">Profile name</Label>
               <Input id="quora-name" name="name" value={quoraName} onChange={(event) => setQuoraName(event.target.value)} placeholder="e.g. Samay Vashisht" autoComplete="off" maxLength={60} required />
             </div>
-            {quoraError ? <p className="text-sm text-[#e15b5b]">{quoraError}</p> : null}
+            {quoraError ? <p className="text-sm text-destructive">{quoraError}</p> : null}
             <DialogFooter>
               <Button type="submit" disabled={quoraPending}>
                 {quoraPending ? "Adding…" : "Add account"}
@@ -519,7 +519,7 @@ export function AccountManager({
               <Input id="bluesky-app-password" name="appPassword" type="password" placeholder="abcd-efgh-ijkl-mnop" autoComplete="off" required />
               <p className="text-xs text-muted-foreground">Sozal passes it to Post for Me to connect and does not keep it.</p>
             </div>
-            {blueskyError ? <p className="text-sm text-[#e15b5b]">{blueskyError}</p> : null}
+            {blueskyError ? <p className="text-sm text-destructive">{blueskyError}</p> : null}
             <DialogFooter>
               <Button type="submit" disabled={blueskyPending}>
                 {blueskyPending ? "Connecting…" : "Connect"}

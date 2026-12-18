@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-const selectClass = "h-11 rounded-full border border-input bg-background px-3 text-sm";
+const selectClass = "h-11 rounded-full border border-input bg-card px-3 text-sm";
 const PLANS = ["TRIAL", "INDIVIDUAL", "AGENCY", "ENTERPRISE"];
 const STATUSES = ["NONE", "TRIALING", "ACTIVE", "PAST_DUE", "CANCELED", "INCOMPLETE"];
 const ROLES = ["OWNER", "ADMIN", "EDITOR", "VIEWER"];
@@ -53,7 +53,7 @@ export function AdminBrandPanel({ brand, timezones }: { brand: AdminBrand; timez
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Brand settings</h2>
         <form
-          className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2"
+          className="grid gap-3 rounded-xl p-4 border border-border bg-card shadow-card sm:grid-cols-2"
           action={async (fd) => {
             const result = await adminUpdateBrandAction({
               brandId: brand.id,
@@ -118,7 +118,7 @@ export function AdminBrandPanel({ brand, timezones }: { brand: AdminBrand; timez
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Members</h2>
         <form
-          className="grid gap-2 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-3"
+          className="grid gap-2 rounded-xl p-4 border border-border bg-card shadow-card sm:grid-cols-3"
           action={async (fd) => {
             say(
               await adminSetMemberAction({ brandId: brand.id, email: String(fd.get("email") ?? ""), role: String(fd.get("role") ?? "EDITOR") }),
@@ -132,7 +132,7 @@ export function AdminBrandPanel({ brand, timezones }: { brand: AdminBrand; timez
           </select>
           <Button type="submit">Add member</Button>
         </form>
-        <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+        <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
           {brand.members.map((m) => (
             <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <a className="underline-offset-4 hover:underline" href={`/admin/users/${m.userId}`}>{m.name ?? m.email} <span className="text-muted-foreground">{m.email}</span></a>
@@ -164,7 +164,7 @@ export function AdminBrandPanel({ brand, timezones }: { brand: AdminBrand; timez
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Social accounts</h2>
         <p className="text-xs text-muted-foreground">Connecting a new network needs its owner to sign in to that network, so it is done from the brand&apos;s Accounts page or the API connect link.</p>
-        <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+        <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
           {brand.accounts.length === 0 ? <li className="px-4 py-3 text-sm text-muted-foreground">No accounts.</li> : null}
           {brand.accounts.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
@@ -189,7 +189,7 @@ export function AdminBrandPanel({ brand, timezones }: { brand: AdminBrand; timez
 
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Recent posts</h2>
-        <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+        <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
           {brand.posts.length === 0 ? <li className="px-4 py-3 text-sm text-muted-foreground">No posts.</li> : null}
           {brand.posts.map((p) => {
             const editable = p.status !== "PUBLISHED" && p.status !== "PUBLISHING";
@@ -268,7 +268,7 @@ export function AdminCreateBrandForm({ timezones }: { timezones: readonly string
   const [message, setMessage] = useState<string | null>(null);
   return (
     <form
-      className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-4"
+      className="grid gap-3 rounded-xl p-4 border border-border bg-card shadow-card sm:grid-cols-2 lg:grid-cols-4"
       action={async (fd) => {
         const result = await adminCreateBrandAction({
           name: String(fd.get("name") ?? ""),

@@ -15,7 +15,7 @@ export default function DashboardLoading() {
         <div key={section} className="space-y-3">
           <Skeleton className="h-4 w-20" />
           {[0, 1, 2].map((row) => (
-            <div key={row} className="flex items-start gap-3 rounded-[18px] px-4 py-4 shadow-[0_0_0_1px_#1e1d1c0f]">
+            <div key={row} className="flex items-start gap-3 rounded-xl px-4 py-4 border border-border shadow-card">
               <Skeleton className="size-10 shrink-0 rounded-xl" />
               <div className="min-w-0 flex-1 space-y-2">
                 <Skeleton className="h-4 w-24 rounded-full" />

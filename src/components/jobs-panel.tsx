@@ -39,13 +39,13 @@ const TABS = [
 
 const PILL: Record<JobRow["status"], string> = {
   QUEUED: "bg-secondary text-muted-foreground",
-  RUNNING: "bg-[#e8f0fe] text-[#1a56c4] dark:bg-[#1c2a44] dark:text-[#8ab4f8]",
-  SUCCEEDED: "bg-[#e6f4ea] text-[#1e7a3c] dark:bg-[#1e3a28] dark:text-[#7dd69a]",
-  FAILED: "bg-[#fff4e0] text-[#9a6200] dark:bg-[#3a2e14] dark:text-[#f0c060]",
-  DEAD: "bg-[var(--rose-tile)] text-destructive",
+  RUNNING: "bg-brand-50 text-brand-700 ring-1 ring-brand-300 ring-inset",
+  SUCCEEDED: "bg-success-soft text-success-ink ring-1 ring-success-border ring-inset",
+  FAILED: "bg-warning-soft text-warning-ink ring-1 ring-warning-border ring-inset",
+  DEAD: "bg-danger-soft text-danger-ink ring-1 ring-danger-border ring-inset",
 };
 const STATUS_LABEL: Record<JobRow["status"], string> = { QUEUED: "Queued", RUNNING: "Running", SUCCEEDED: "Succeeded", FAILED: "Failed · retrying", DEAD: "Dead-letter" };
-const DOT: Record<ActivityRow["tone"], string> = { success: "bg-[#1e7a3c]", error: "bg-destructive", warning: "bg-[#c98a00]", info: "bg-muted-foreground" };
+const DOT: Record<ActivityRow["tone"], string> = { success: "bg-success", error: "bg-destructive", warning: "bg-warning", info: "bg-muted-foreground" };
 
 function duration(ms: number | null) {
   if (ms === null) return "Not finished";
@@ -119,7 +119,7 @@ export function JobsPanel({
             role="tab"
             aria-selected={tab === item.key}
             href={item.key === "all" ? "/dashboard/settings/jobs" : `/dashboard/settings/jobs?tab=${item.key}`}
-            className={`shrink-0 rounded-full px-3 py-1 whitespace-nowrap ${tab === item.key ? "bg-background font-medium" : "text-muted-foreground"}`}
+            className={`shrink-0 rounded-full px-3 py-1 whitespace-nowrap ${tab === item.key ? "bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(10,37,64,0.08)]" : "text-muted-foreground hover:text-foreground"}`}
           >
             {item.label}
             <span className="ml-1 text-[12px] text-muted-foreground">{counts[item.key]}</span>
@@ -143,7 +143,7 @@ export function JobsPanel({
           {/* Cards on mobile */}
           <ul className="space-y-3 md:hidden">
             {rows.map((row) => (
-              <li key={row.id} className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
+              <li key={row.id} className="rounded-xl bg-card p-4 border border-border shadow-card">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{row.name}</p>
@@ -165,16 +165,16 @@ export function JobsPanel({
             ))}
           </ul>
           {/* Table on md+ */}
-          <div className="hidden overflow-x-auto rounded-2xl ring-1 ring-foreground/10 md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-card md:block">
             <table className="w-full text-left text-sm">
-              <thead className="bg-secondary/50 text-xs text-muted-foreground">
+              <thead className="bg-muted text-xs text-muted-foreground">
                 <tr>
                   {["Job", "Brand", "Status", "Attempts", "Next retry", "Last error", "Duration", ""].map((head) => (
                     <th key={head} className="px-3 py-2.5 font-medium whitespace-nowrap">{head}</th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="divide-y divide-divider">
                 {rows.map((row) => (
                   <tr key={row.id} className="align-top">
                     <td className="px-3 py-2.5">
@@ -201,7 +201,7 @@ export function JobsPanel({
         {activity.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">No activity yet. Publishing, syncs and connection checks will be listed here.</p>
         ) : (
-          <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+          <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
             {activity.map((item) => (
               <li key={item.id} className="flex items-start gap-3 px-4 py-2.5 text-[13px]">
                 <span className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[item.tone]}`} />

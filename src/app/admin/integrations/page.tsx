@@ -17,7 +17,7 @@ export default async function AdminIntegrationsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-normal tracking-[-0.03em]">Integrations</h1>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em]">Integrations</h1>
       <AdminIntegrationsPanel
         integrations={integrations}
         brands={brands}

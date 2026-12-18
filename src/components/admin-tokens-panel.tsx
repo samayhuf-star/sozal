@@ -27,7 +27,7 @@ export function AdminTokensPanel({ tokens, brands }: { tokens: TokenRow[]; brand
   return (
     <div className="space-y-6">
       <form
-        className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid gap-3 rounded-xl p-4 border border-border bg-card shadow-card sm:grid-cols-2 lg:grid-cols-4"
         action={async (formData) => {
           const result = await runAction(createApiTokenAction(formData), {
             success: "Token created. Copy it now; it won't be shown again.",
@@ -41,13 +41,13 @@ export function AdminTokensPanel({ tokens, brands }: { tokens: TokenRow[]; brand
           name="scope"
           value={scope}
           onChange={(event) => setScope(event.target.value)}
-          className="h-11 rounded-full border border-input bg-background px-3 text-sm"
+          className="h-11 rounded-full border border-input bg-card px-3 text-sm"
         >
           <option value="SUPERADMIN">Superadmin (all brands)</option>
           <option value="WORKSPACE">One brand</option>
         </select>
         {scope === "WORKSPACE" ? (
-          <select name="workspaceId" required className="h-11 rounded-full border border-input bg-background px-3 text-sm">
+          <select name="workspaceId" required className="h-11 rounded-full border border-input bg-card px-3 text-sm">
             <option value="">Choose a brand</option>
             {brands.map((brand) => (
               <option key={brand.id} value={brand.id}>{brand.name}</option>
@@ -57,11 +57,11 @@ export function AdminTokensPanel({ tokens, brands }: { tokens: TokenRow[]; brand
         <Button type="submit">Create token</Button>
       </form>
       {plaintext ? (
-        <p className="break-all rounded-2xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
+        <p className="break-all rounded-xl bg-card px-4 py-3 text-sm border border-border shadow-card">
           Token (shown once): <code>{plaintext}</code>
         </p>
       ) : null}
-      <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+      <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
         {tokens.length === 0 ? (
           <li className="px-4 py-3 text-sm text-muted-foreground">No tokens yet.</li>
         ) : (

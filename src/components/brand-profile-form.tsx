@@ -46,7 +46,7 @@ export function BrandProfileForm({ workspaceId, canEdit, values }: { workspaceId
       <h2 className="text-lg font-medium">Brand profile</h2>
       <p className="text-sm text-muted-foreground">Optional. Content Autopilot uses these to choose what to post and which link to add. Leave the type empty and it is guessed from your links and accounts.</p>
       <Label htmlFor="brandType">Type</Label>
-      <select id="brandType" name="brandType" defaultValue={values.brandType ?? ""} disabled={!canEdit} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm">
+      <select id="brandType" name="brandType" defaultValue={values.brandType ?? ""} disabled={!canEdit} className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm">
         <option value="">Guess it (currently: {BRAND_TYPE_LABELS[values.inferredType as keyof typeof BRAND_TYPE_LABELS] ?? values.inferredType})</option>
         {BRAND_TYPES.map((type) => (
           <option key={type} value={type}>{BRAND_TYPE_LABELS[type]}</option>
@@ -63,7 +63,7 @@ export function BrandProfileForm({ workspaceId, canEdit, values }: { workspaceId
       <Label htmlFor="tagline">Tagline</Label>
       <Input id="tagline" name="tagline" defaultValue={values.tagline ?? ""} disabled={!canEdit} maxLength={120} />
       <Label htmlFor="valueProps">What it offers (one concrete benefit per line)</Label>
-      <textarea id="valueProps" name="valueProps" defaultValue={values.valueProps ?? ""} disabled={!canEdit} rows={4} maxLength={1500} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" />
+      <textarea id="valueProps" name="valueProps" defaultValue={values.valueProps ?? ""} disabled={!canEdit} rows={4} maxLength={1500} className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm" />
       {canEdit ? <Button type="submit">Save brand profile</Button> : null}
     </form>
   );

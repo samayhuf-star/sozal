@@ -14,7 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const selectClass = "h-11 rounded-full border border-input bg-background px-3 text-sm";
+const selectClass = "h-11 rounded-full border border-input bg-card px-3 text-sm";
 const PLANS = ["TRIAL", "INDIVIDUAL", "AGENCY", "ENTERPRISE"];
 const STATUSES = ["NONE", "TRIALING", "ACTIVE", "PAST_DUE", "CANCELED", "INCOMPLETE"];
 const ROLES = ["OWNER", "ADMIN", "EDITOR", "VIEWER"];
@@ -48,7 +48,7 @@ export function AdminUserDetailPanel({ user, brands }: { user: AdminUserDetail; 
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Profile and billing</h2>
         <form
-          className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2"
+          className="grid gap-3 rounded-xl p-4 border border-border bg-card shadow-card sm:grid-cols-2"
           action={async (fd) => {
             const base = await updateAdminUser({
               userId: user.id,
@@ -98,7 +98,7 @@ export function AdminUserDetailPanel({ user, brands }: { user: AdminUserDetail; 
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Brands</h2>
         <form
-          className="grid gap-2 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-3"
+          className="grid gap-2 rounded-xl p-4 border border-border bg-card shadow-card sm:grid-cols-3"
           action={async (fd) => {
             say(
               await adminSetMemberAction({ brandId: String(fd.get("brandId") ?? ""), userId: user.id, role: String(fd.get("role") ?? "EDITOR") }),
@@ -115,7 +115,7 @@ export function AdminUserDetailPanel({ user, brands }: { user: AdminUserDetail; 
           </select>
           <Button type="submit">Add to brand</Button>
         </form>
-        <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+        <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
           {user.memberships.length === 0 ? <li className="px-4 py-3 text-sm text-muted-foreground">Not a member of any brand.</li> : null}
           {user.memberships.map((m) => (
             <li key={m.brandId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">

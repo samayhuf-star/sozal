@@ -40,7 +40,7 @@ export default function ChangelogPage() {
         {entries.map((entry) => (
           <li key={entry.title} className="border-t border-foreground/10 py-8">
             <p className="text-xs text-muted-foreground">{entry.date}</p>
-            <h2 className="mt-2 text-xl font-normal tracking-[-0.02em]">{entry.title}</h2>
+            <h2 className="mt-2 text-xl font-semibold tracking-[-0.02em]">{entry.title}</h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{entry.body}</p>
           </li>
         ))}

@@ -16,7 +16,7 @@ export function PlatformBadge({ platform, status, count, account, className }: {
       title={label}
       data-platform={platform}
       data-status={status ?? undefined}
-      className={cn("inline-flex items-center gap-1 rounded-full border py-0.5 pr-2 pl-0.5 text-[11px] leading-none font-medium whitespace-nowrap", info?.className ?? "border-border bg-secondary text-foreground", className)}
+      className={cn("inline-flex items-center gap-1 rounded-full border py-0.5 pr-2 pl-0.5 text-[11px] leading-none font-medium whitespace-nowrap", info?.className ?? "border-border bg-card text-foreground", className)}
     >
       <NetworkMark platform={platform} size="sm" />
       <span aria-hidden="true">{badgeShortLabel(platform)}</span>

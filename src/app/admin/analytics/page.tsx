@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { getAdminAnalytics, parseFilters, RANGES } from "@/lib/admin-analytics";
 import { PLATFORMS, platformById } from "@/lib/platforms";
 
-const selectClass = "h-11 rounded-full border border-input bg-background px-3 text-sm";
-const COLORS = { views: "#6366f1", likes: "#ec4899", comments: "#f59e0b", shares: "#10b981", followers: "#0ea5e9", signups: "#8b5cf6", posts: "#6366f1" };
+const selectClass = "h-11 rounded-full border border-input bg-card px-3 text-sm";
+/** Orange-led chart palette: orange primary series, navy / amber / green for the series it shares a chart with. */
+const COLORS = { views: "#FF5A1F", likes: "#FF5A1F", comments: "#0A2540", shares: "#F59E0B", followers: "#FF5A1F", signups: "#0A2540", posts: "#FF5A1F" };
 
 const num = (value: number | null | undefined) => (value === null || value === undefined ? "–" : value.toLocaleString());
 const pct = (value: number | null) => (value === null ? "–" : `${(value * 100).toFixed(1)}%`);
@@ -31,7 +32,7 @@ export default async function AdminAnalyticsPage({
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-normal tracking-[-0.03em]">Analytics</h1>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">Analytics</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {data.range.from} to {data.range.to}. Numbers are what the networks reported; blank means not reported.
           </p>
@@ -168,9 +169,9 @@ export default async function AdminAnalyticsPage({
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+    <div className="rounded-xl bg-card p-5 border border-border shadow-card">
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-normal tracking-[-0.03em]">{value}</p>
+      <p className="mt-2 text-2xl font-semibold tracking-[-0.02em] tabular-nums">{value}</p>
       {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
@@ -179,16 +180,16 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 function DataTable({ head, rows, empty }: { head: string[]; rows: React.ReactNode[][]; empty: string }) {
   if (rows.length === 0) return <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{empty}</p>;
   return (
-    <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
+    <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
       <table className="w-full text-sm">
-        <thead>
+        <thead className="bg-muted">
           <tr className="border-b border-border text-left text-muted-foreground">
             {head.map((label, i) => (
               <th key={label} className={`px-4 py-3 font-normal ${i > 2 ? "text-right" : ""}`}>{label}</th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
+        <tbody className="divide-y divide-divider">
           {rows.map((row, r) => (
             <tr key={r}>
               {row.map((cell, i) => (

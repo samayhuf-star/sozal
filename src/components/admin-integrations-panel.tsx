@@ -50,8 +50,8 @@ export function AdminIntegrationsPanel({
     <div className="space-y-8">
       {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
       <section className="space-y-3">
-        <h2 className="text-lg font-normal tracking-[-0.02em]">Keys</h2>
-        <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+        <h2 className="text-lg font-semibold tracking-[-0.02em]">Keys</h2>
+        <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
           {integrations.map((item) => (
             <li key={item.name} className="space-y-3 px-4 py-4 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -102,9 +102,9 @@ export function AdminIntegrationsPanel({
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-normal tracking-[-0.02em]">Customer webhooks</h2>
+        <h2 className="text-lg font-semibold tracking-[-0.02em]">Customer webhooks</h2>
         <form
-          className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid gap-3 rounded-xl p-4 border border-border bg-card shadow-card sm:grid-cols-2 lg:grid-cols-4"
           action={async (formData) => {
             const result = await createWebhookAction(formData);
             if (!result.ok) {
@@ -116,7 +116,7 @@ export function AdminIntegrationsPanel({
             setMessage(`Webhook created for ${result.webhook.url}. Copy the signing secret now; it will not be shown again.`);
           }}
         >
-          <select name="workspaceId" required className="h-11 rounded-full border border-input bg-background px-3 text-sm">
+          <select name="workspaceId" required className="h-11 rounded-full border border-input bg-card px-3 text-sm">
             <option value="">Brand</option>
             {brands.map((brand) => (
               <option key={brand.id} value={brand.id}>{brand.name}</option>
@@ -127,14 +127,14 @@ export function AdminIntegrationsPanel({
           <Button type="submit" className="sm:col-span-2 lg:col-span-4 sm:justify-self-start">Add webhook</Button>
         </form>
         {revealed ? (
-          <p className="break-all rounded-2xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
+          <p className="break-all rounded-xl bg-card px-4 py-3 text-sm border border-border shadow-card">
             Signing secret (shown once): <code>{revealed}</code>
           </p>
         ) : null}
         {webhooks.length === 0 ? (
           <p className="text-sm text-muted-foreground">No customer webhooks yet.</p>
         ) : (
-          <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+          <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
             {webhooks.map((hook) => (
               <li key={hook.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
                 <span>

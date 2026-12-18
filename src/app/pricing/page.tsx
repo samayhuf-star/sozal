@@ -39,7 +39,7 @@ export default function PricingPage() {
       />
       <div className="mx-auto max-w-[1400px] px-4 pb-16 sm:px-6">
         <PricingTable />
-        <h2 className="mt-20 text-2xl font-normal tracking-[-0.02em] sm:text-[28px]">
+        <h2 className="mt-20 text-2xl font-semibold tracking-[-0.02em] sm:text-[28px]">
           Side by side
           <span className="mt-1 block text-base tracking-normal text-muted-foreground">The same limits, written out.</span>
         </h2>
@@ -66,7 +66,7 @@ export default function PricingPage() {
           </table>
         </div>
         <div className="mt-20 grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-          <h2 className="text-2xl font-normal tracking-[-0.02em] sm:text-[28px]">
+          <h2 className="text-2xl font-semibold tracking-[-0.02em] sm:text-[28px]">
             Questions
             <span className="mt-1 block text-muted-foreground">Before you start.</span>
           </h2>

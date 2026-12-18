@@ -81,7 +81,7 @@ export function BrandsManager({
     <div className="mx-auto max-w-2xl space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-normal tracking-[-0.02em]">Brands</h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Brands</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {Number.isFinite(limit)
               ? `${planName}: ${used} of ${limit} brand${limit === 1 ? "" : "s"} on your plan. Switching stays until you change it.`
@@ -95,7 +95,7 @@ export function BrandsManager({
 
       <ul className="space-y-3">
         {brands.map((brand) => (
-          <li key={brand.id} className="rounded-2xl border border-border bg-background p-4">
+          <li key={brand.id} className="rounded-2xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-center gap-3">
               <BrandAvatar name={brand.name} logoUrl={brand.logoUrl} size="md" />
               <div className="min-w-0 flex-1">
@@ -201,7 +201,7 @@ export function BrandsManager({
                   id="edit-brand-timezone"
                   name="timezone"
                   defaultValue={editing.timezone}
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm"
                 >
                   {TIMEZONES.map((zone) => (
                     <option key={zone} value={zone}>

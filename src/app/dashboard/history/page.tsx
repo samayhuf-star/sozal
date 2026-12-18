@@ -82,7 +82,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   if (!loaded.ok) {
     return (
       <div className="space-y-6">
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Post history</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Post history</h1>
         <InlineError title="Couldn't load post history" message={loaded.message} hint={loaded.hint ?? "Try again in a moment."} reference={loaded.reference} retryHref={query({})} />
       </div>
     );
@@ -111,7 +111,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[28px] font-normal tracking-[-0.02em]">Post history</h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Post history</h1>
           <p className="text-sm text-muted-foreground">
             Every post across {scopeIds.length} brand{scopeIds.length === 1 ? "" : "s"}: where it went, whether each network accepted it, and its numbers.
           </p>
@@ -121,16 +121,16 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
       <section className="space-y-3">
         <h2 className="text-sm font-medium">Connected accounts</h2>
-        <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
+        <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
           <table className="w-full text-left text-sm">
-            <thead className="bg-secondary/50 text-xs text-muted-foreground">
+            <thead className="bg-muted text-xs text-muted-foreground">
               <tr>
                 {["Network", "Account", "Brand", "Health", "Posted", "Failed", "Waiting", "Views", "Likes", "Comments", "Shares", "Last post"].map((head) => (
                   <th key={head} className="whitespace-nowrap px-3 py-3 font-medium">{head}</th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-divider">
               {accounts.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="p-6 text-muted-foreground">
@@ -221,7 +221,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
             );
             const ok = post.targets.filter((t) => t.status === "PUBLISHED" || t.status === "REMINDED").length;
             return (
-              <li key={post.id} className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
+              <li key={post.id} className="rounded-xl bg-card p-4 border border-border shadow-card">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -234,7 +234,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <Link href={`/dashboard/posts/${post.id}`} className="mt-2 block truncate text-sm font-medium hover:underline">
                       {post.title || post.caption.slice(0, 110) || "Untitled"}
                     </Link>
-                    {post.failureReason && post.status !== "PUBLISHED" ? <p className="mt-1 text-xs text-destructive">{post.failureReason}</p> : null}
+                    {post.failureReason && post.status !== "PUBLISHED" ? <p role="alert" className="mt-2 rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs leading-5 break-words text-danger-ink">{post.failureReason}</p> : null}
                   </div>
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">
                     <span>{num(sum.views)} views</span>
@@ -248,23 +248,23 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     ) : null}
                   </div>
                 </div>
-                <div className="mt-3 overflow-x-auto rounded-xl ring-1 ring-foreground/10">
+                <div className="mt-3 overflow-x-auto rounded-xl border border-border bg-card shadow-card">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-secondary/40 text-muted-foreground">
+                    <thead className="bg-muted text-muted-foreground">
                       <tr>
                         {["Network", "Account", "Result", "Link", "Views", "Likes", "Comments", "Shares", "Stats updated"].map((head) => (
                           <th key={head} className="whitespace-nowrap px-3 py-2 font-medium">{head}</th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border">
+                    <tbody className="divide-y divide-divider">
                       {post.targets.map((target) => (
                         <tr key={target.id}>
                           <td className="whitespace-nowrap px-3 py-2"><PlatformBadge platform={target.socialAccount.platform} status={target.status} /></td>
                           <td className="whitespace-nowrap px-3 py-2">@{target.socialAccount.username}</td>
                           <td className="px-3 py-2">
                             <StatusPill status={target.status} />
-                            {target.failureReason ? <p className="mt-1 max-w-xs whitespace-normal text-destructive">{target.failureReason}</p> : null}
+                            {target.failureReason ? <p className="mt-1 max-w-xs rounded-md border border-danger-border bg-danger-soft px-2 py-1 whitespace-normal break-words text-danger-ink">{target.failureReason}</p> : null}
                           </td>
                           <td className="px-3 py-2">
                             {target.platformUrl ? (
@@ -302,7 +302,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
 function FilterLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
   return (
-    <Link href={href} className={`rounded-full px-2.5 py-1 capitalize ring-1 ring-foreground/10 ${active ? "bg-foreground text-background" : "hover:bg-secondary"}`}>
+    <Link href={href} className={`rounded-full border px-2.5 py-1 font-medium capitalize transition-colors ${active ? "border-brand-300 bg-brand-50 text-brand-700" : "border-border bg-card text-ink-secondary hover:border-border-strong hover:text-foreground"}`}>
       {children}
     </Link>
   );

@@ -1,9 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { X } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 
 import { bulkUpdatePosts } from "@/actions/bulk-posts";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { runAction } from "@/lib/action-toast";
 import { badgeFullLabel } from "@/lib/platform-badge";
@@ -16,21 +18,51 @@ type Panel = "reschedule" | "edit" | "schedule" | null;
 type PreviewRow = { postId: string; outcome: string; reason?: string; warnings: string[] };
 type Preview = { summary: { total: number; updated: number; unchanged: number; skipped: number }; results: PreviewRow[] } | null;
 
-const field = "h-9 rounded-xl border border-input bg-background px-3 text-sm";
-const chip = "inline-flex h-8 items-center rounded-full px-3 text-sm shadow-[0_0_0_1px_currentColor] disabled:opacity-50";
+const field = "h-9 rounded-lg border border-input bg-card px-3 text-sm outline-none transition-[border-color,box-shadow] hover:border-border-strong focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30";
+
+/** Secondary action on the dark floating bulk bar. */
+export const bulkBarButton =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium whitespace-nowrap text-white/85 ring-1 ring-white/15 ring-inset transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-[#FF5A1F]/70 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50";
+/** Primary (orange) action on the dark floating bulk bar. */
+export const bulkBarPrimary =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#FF5A1F] px-3 text-xs font-medium whitespace-nowrap text-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-colors hover:bg-[#EA580C] active:bg-[#C2410C] focus-visible:ring-2 focus-visible:ring-[#FF5A1F]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A2540] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50";
+const chip = bulkBarButton;
 
 function words(value: string) {
   return value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean);
 }
 
-/** Sticky bar shell shared by every list that supports multi-select. */
-export function StickyBulkBar({ count, children }: { count: number; children: React.ReactNode }) {
+/**
+ * Floating toolbar shared by every list that supports multi-select.
+ * Lists that render it keep generous bottom padding (pb-28) so it never covers the last card or its errors.
+ */
+export function StickyBulkBar({ count, onClear, children }: { count: number; onClear?: () => void; children: React.ReactNode }) {
   if (count === 0) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4" role="region" aria-label="Bulk actions">
-      <div className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-3xl bg-primary px-4 py-2 text-primary-foreground shadow-lg">
-        <span className="text-sm font-medium" aria-live="polite">{count} selected</span>
-        <div className="flex flex-wrap gap-2">{children}</div>
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 md:bottom-6 md:pr-6 md:pl-[256px]"
+      role="region"
+      aria-label="Bulk actions"
+    >
+      <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-[#0A2540] px-3.5 py-2 text-white shadow-[0_8px_24px_rgba(10,37,64,0.24),0_2px_6px_rgba(10,37,64,0.12)] ring-1 ring-white/10 xl:flex-nowrap dark:bg-[#0F172A]">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex h-6 items-center gap-1 rounded-md bg-[#FF5A1F]/15 px-2 text-xs font-medium text-[#FDBA74] ring-1 ring-[#FF5A1F]/30 ring-inset" aria-live="polite">
+            <span className="tabular-nums">{count}</span> selected
+          </span>
+          {onClear ? (
+            <button
+              type="button"
+              onClick={onClear}
+              aria-label="Clear selection"
+              title="Clear selection"
+              className="grid size-6 place-items-center rounded-md text-white/60 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-[#FF5A1F]/70 focus-visible:outline-none"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+        <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-white/15 xl:block" />
+        <div className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">{children}</div>
       </div>
     </div>
   );
@@ -217,7 +249,7 @@ export function BulkActions({ items, accounts, onDone }: { items: BulkItem[]; ac
                   <option value="prepend">Add to the start</option>
                   <option value="replace">Replace the caption</option>
                 </select>
-                {captionMode ? <textarea aria-label="Caption text" className="min-h-20 rounded-xl border border-input bg-background p-3 text-sm" value={captionText} onChange={(e) => setCaptionText(e.target.value)} /> : null}
+                {captionMode ? <textarea aria-label="Caption text" className="min-h-20 rounded-lg border border-input bg-card p-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30" value={captionText} onChange={(e) => setCaptionText(e.target.value)} /> : null}
               </fieldset>
               <fieldset className="grid gap-2">
                 <legend className="font-medium">Hashtags (kept within each network&apos;s limit)</legend>
@@ -270,9 +302,9 @@ export function BulkActions({ items, accounts, onDone }: { items: BulkItem[]; ac
             </div>
           ) : null}
 
-          {error ? <p role="alert" className="rounded-xl bg-[var(--rose-tile)] px-3 py-2 text-sm">{error}</p> : null}
+          {error ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p> : null}
           {preview ? (
-            <div className="space-y-1 rounded-xl bg-secondary px-3 py-2 text-sm" aria-live="polite">
+            <div className="space-y-1 rounded-lg border border-border bg-muted px-3 py-2 text-sm" aria-live="polite">
               <p className="font-medium">
                 Preview: {preview.summary.updated} will change, {preview.summary.unchanged} unchanged, {preview.summary.skipped} skipped. Nothing has been saved.
               </p>
@@ -286,9 +318,9 @@ export function BulkActions({ items, accounts, onDone }: { items: BulkItem[]; ac
           ) : null}
 
           <div className="flex justify-end gap-2">
-            <button type="button" className="h-9 rounded-full px-4 text-sm shadow-[0_0_0_1px_var(--border)]" onClick={close}>Cancel</button>
-            <button type="button" disabled={pending} className="h-9 rounded-full px-4 text-sm shadow-[0_0_0_1px_var(--border)] disabled:opacity-50" onClick={() => submit(true)}>Preview</button>
-            <button type="button" disabled={pending} className="h-9 rounded-full bg-primary px-4 text-sm text-primary-foreground disabled:opacity-50" onClick={() => submit(false)}>Apply</button>
+            <Button type="button" variant="ghost" onClick={close}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => submit(true)}>Preview</Button>
+            <Button type="button" disabled={pending} onClick={() => submit(false)}>Apply</Button>
           </div>
         </DialogContent>
       </Dialog>

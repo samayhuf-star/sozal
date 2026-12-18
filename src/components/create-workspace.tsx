@@ -39,7 +39,7 @@ export function CreateWorkspace() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6">
-      <h1 className="text-3xl font-normal tracking-[-0.03em]">Name the brand</h1>
+      <h1 className="text-3xl font-semibold tracking-[-0.02em]">Name the brand</h1>
       <p className="mt-2 text-sm text-muted-foreground">A workspace is one brand. Accounts, the queue, and the calendar stay inside it.</p>
       <form action={onSubmit} className="mt-8 space-y-4">
         <div className="space-y-2">
@@ -52,7 +52,7 @@ export function CreateWorkspace() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="timezone">Timezone</Label>
-          <select id="timezone" name="timezone" className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" defaultValue="Asia/Kolkata">
+          <select id="timezone" name="timezone" className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm" defaultValue="Asia/Kolkata">
             {TIMEZONES.map((zone) => (
               <option key={zone} value={zone}>{zone}</option>
             ))}

@@ -28,7 +28,7 @@ export function ViewAllBrandsButton({ label = "View all brands", primary = true 
         })
       }
       className={`inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-medium disabled:opacity-60 ${
-        primary ? "bg-primary text-primary-foreground" : "bg-background text-foreground shadow-[0_0_0_1px_var(--border)]"
+        primary ? "bg-primary text-primary-foreground" : "bg-card text-foreground shadow-[0_0_0_1px_var(--border)]"
       }`}
     >
       <LayoutGrid className="size-4" strokeWidth={1.75} />

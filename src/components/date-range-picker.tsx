@@ -37,11 +37,11 @@ export function DateRangePicker({ range, basePath, extra }: { range: DateRange; 
           {Object.entries(extra ?? {}).map(([key, value]) => (value ? <input key={key} type="hidden" name={key} value={value} /> : null))}
           <label className="grid gap-1 text-[12px] text-muted-foreground">
             Start
-            <input type="date" name="from" defaultValue={range.from} required className="h-9 rounded-full border border-input bg-background px-3 text-sm text-foreground" />
+            <input type="date" name="from" defaultValue={range.from} required className="h-9 rounded-full border border-input bg-card px-3 text-sm text-foreground" />
           </label>
           <label className="grid gap-1 text-[12px] text-muted-foreground">
             End
-            <input type="date" name="to" defaultValue={range.to} required className="h-9 rounded-full border border-input bg-background px-3 text-sm text-foreground" />
+            <input type="date" name="to" defaultValue={range.to} required className="h-9 rounded-full border border-input bg-card px-3 text-sm text-foreground" />
           </label>
           <button type="submit" className="h-9 rounded-full bg-primary px-4 text-sm text-primary-foreground">Apply</button>
         </form>

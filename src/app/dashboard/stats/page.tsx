@@ -57,7 +57,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-normal tracking-[-0.03em]">Stats</h1>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">Stats</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Followers and post numbers for every account on {all ? `all ${scope.length} brands` : current.workspace.name}, read every morning and on Refresh now. Includes posts made outside Sozal.
             {loaded.ok ? (loaded.data.lastReading ? ` Last read ${formatInZone(loaded.data.lastReading, zone)}.` : " Not read yet.") : null}
@@ -104,12 +104,12 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
       ) : (
         <>
           {disconnected > 0 ? (
-            <div className="flex items-start gap-3 rounded-2xl bg-[var(--rose-tile)] px-4 py-3 text-sm">
+            <div className="flex items-start gap-3 rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-sm text-danger-ink">
               <Link2Off className="mt-0.5 size-4 shrink-0 text-destructive" />
               <p className="min-w-0 flex-1">
                 {disconnected} account{disconnected === 1 ? " is" : "s are"} not connected, so {disconnected === 1 ? "its" : "their"} numbers can&apos;t be read.
               </p>
-              <Link href="/dashboard/accounts" className="shrink-0 rounded-full bg-background px-3 py-1 text-[13px] font-medium text-destructive shadow-[0_0_0_1px_var(--border)]">
+              <Link href="/dashboard/accounts" className="shrink-0 rounded-md border border-danger-border bg-card px-3 py-1 text-[13px] font-medium text-danger-ink hover:bg-danger-soft">
                 Reconnect
               </Link>
             </div>
@@ -135,7 +135,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                 : "There's no reading from the start of this window, so totals are the lifetime numbers of posts made in it. Gains show once two readings bracket the window."}
           </p>
 
-          <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+          <div className="rounded-xl bg-card p-5 border border-border shadow-card">
             <h2 className="text-sm font-medium">Views by account · {range.label}</h2>
             <ul className="mt-4 space-y-2.5">
               {rows.map((row) => (
@@ -163,9 +163,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           </ul>
 
           {/* Desktop: table */}
-          <div className="hidden overflow-x-auto rounded-2xl ring-1 ring-foreground/10 md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-card md:block">
             <table className="w-full min-w-[820px] text-sm">
-              <thead className="text-left text-[12px] text-muted-foreground">
+              <thead className="bg-muted text-left text-[12px] text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-4 py-2.5 font-normal">Account</th>
                   <th className="px-3 py-2.5 text-right font-normal">Followers</th>
@@ -176,7 +176,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                   <th className="px-4 py-2.5 font-normal">Trend</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="divide-y divide-divider">
                 {rows.map((row) => (
                   <AccountRow key={row.accountId} row={row} zone={zone} all={all} days={range.days} />
                 ))}
@@ -187,7 +187,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           {topPosts.length > 0 ? (
             <div className="space-y-3">
               <h2 className="text-sm font-medium">Top posts · {range.label}</h2>
-              <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+              <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
                 {topPosts.map((post) => (
                   <li key={post.key} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                     <span className="flex min-w-0 items-center gap-2">
@@ -209,7 +209,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           ) : null}
 
           {hasX ? (
-            <details className="rounded-2xl bg-secondary/60 px-4 py-3 text-sm">
+            <details className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
               <summary className="cursor-pointer font-medium">How to get more X numbers</summary>
               <div className="mt-2 space-y-2 text-muted-foreground">
                 <p>
@@ -232,13 +232,13 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
 }
 
 function StatusText({ status, align = "right" }: { status: CellStatus; align?: "right" | "left" }) {
-  const tone = status.tone === "error" ? "text-destructive" : status.tone === "warn" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground";
+  const tone = status.tone === "error" ? "text-destructive" : status.tone === "warn" ? "text-warning-ink" : "text-muted-foreground";
   const body = status.href ? (
     <Link
       href={status.href}
       className={
         status.tone === "error"
-          ? "inline-flex rounded-full bg-destructive/10 px-2.5 py-1 font-medium text-destructive hover:bg-destructive/20"
+          ? "inline-flex rounded-full border border-danger-border bg-danger-soft px-2.5 py-1 font-medium text-danger-ink hover:bg-destructive/15"
           : `underline underline-offset-2 ${tone}`
       }
     >
@@ -322,7 +322,7 @@ function AccountRow({ row, zone, all, days }: { row: AccountStatsRow; zone: stri
 
 function AccountCard({ row, zone, all, days }: { row: AccountStatsRow; zone: string; all: boolean; days: number }) {
   return (
-    <li className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
+    <li className="rounded-xl bg-card p-4 border border-border shadow-card">
       <AccountMeta row={row} zone={zone} all={all} />
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Followers</dt>
@@ -368,7 +368,7 @@ function Sparkline({ points }: { points: (number | null)[] }) {
 
 function Tile({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10 sm:p-5">
+    <div className="rounded-xl bg-card p-4 border border-border shadow-card sm:p-5">
       <p className="text-sm text-muted-foreground">{label}</p>
       <p className="mt-2 text-xl font-semibold tabular-nums sm:text-2xl">{value}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>

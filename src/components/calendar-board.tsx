@@ -17,12 +17,12 @@ import { runAction } from "@/lib/action-toast";
 export type ChipTone = "draft" | "scheduled" | "handed" | "publishing" | "published" | "failed";
 
 export const TONES: Record<ChipTone, { label: string; chip: string; badge: string; dot: string }> = {
-  draft: { label: "Draft", chip: "bg-background border border-dashed border-muted-foreground/50", badge: "border border-dashed border-muted-foreground/60 text-muted-foreground", dot: "border border-dashed border-muted-foreground" },
-  scheduled: { label: "Scheduled", chip: "bg-background shadow-[0_0_0_1px_var(--border)]", badge: "bg-secondary text-foreground", dot: "bg-foreground/70" },
-  handed: { label: "Scheduled · Post for Me", chip: "bg-sky-50 ring-1 ring-sky-200 dark:bg-sky-950/50 dark:ring-sky-800", badge: "bg-sky-100 text-sky-900 dark:bg-sky-900/50 dark:text-sky-100", dot: "bg-sky-500" },
-  publishing: { label: "Publishing…", chip: "bg-amber-50 ring-1 ring-amber-200 dark:bg-amber-950/50 dark:ring-amber-800", badge: "bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100", dot: "bg-amber-500" },
-  published: { label: "Published", chip: "bg-emerald-50 dark:bg-emerald-950/40", badge: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100", dot: "bg-emerald-500" },
-  failed: { label: "Failed", chip: "bg-[var(--rose-tile)]", badge: "bg-[var(--rose-tile)] text-foreground", dot: "bg-[#ff7a7a]" },
+  draft: { label: "Draft", chip: "bg-card border border-dashed border-border-strong", badge: "border border-dashed border-border-strong text-muted-foreground", dot: "border border-dashed border-muted-foreground" },
+  scheduled: { label: "Scheduled", chip: "bg-card border border-border shadow-[0_1px_2px_rgba(10,37,64,0.05)]", badge: "bg-secondary text-ink-secondary", dot: "bg-foreground/70" },
+  handed: { label: "Scheduled · Post for Me", chip: "bg-brand-50 border border-brand-300", badge: "bg-brand-100 text-brand-700", dot: "bg-primary" },
+  publishing: { label: "Publishing…", chip: "bg-info-soft border border-info-border", badge: "bg-info-soft text-info-ink", dot: "bg-info" },
+  published: { label: "Published", chip: "bg-success-soft border border-success-border", badge: "bg-success-soft text-success-ink", dot: "bg-success" },
+  failed: { label: "Failed", chip: "bg-danger-soft border border-danger-border", badge: "bg-danger-soft text-danger-ink", dot: "bg-destructive" },
 };
 
 export interface CalendarChip {
@@ -107,21 +107,21 @@ export function CalendarBoard({ view, days, canEdit = false, accounts = [] }: { 
     const picked = selectable.filter((post) => selected.includes(post.id));
     const allPicked = selectable.length > 0 && picked.length === selectable.length;
     return (
-      <div className="pb-20">
+      <div className="pb-28">
         {selectable.length > 0 ? (
           <label className="mb-2 inline-flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 rounded border-input accent-foreground" checked={allPicked} onChange={() => setSelected(allPicked ? [] : selectable.map((post) => post.id))} />
+            <input type="checkbox" className="size-4 rounded border-input accent-primary" checked={allPicked} onChange={() => setSelected(allPicked ? [] : selectable.map((post) => post.id))} />
             Select all visible
           </label>
         ) : null}
-        <div className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+        <div className="divide-y divide-divider overflow-hidden rounded-xl border border-border bg-card shadow-card">
           {posts.length === 0 ? <p className="p-8 text-sm text-muted-foreground">No posts in this week. Use Previous / Next to move, or create a post.</p> : null}
           {posts.map((post) => (
-            <div key={post.id} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/50">
+            <div key={post.id} className={`flex items-center gap-3 px-4 py-3 text-sm transition-colors ${selected.includes(post.id) ? "bg-brand-50" : "hover:bg-muted"}`}>
               {canEdit ? (
                 <input
                   type="checkbox"
-                  className="size-4 shrink-0 rounded border-input accent-foreground disabled:opacity-30"
+                  className="size-4 shrink-0 rounded border-input accent-primary disabled:opacity-30"
                   aria-label={`Select: ${post.title}`}
                   disabled={LOCKED.indexOf(post.status) !== -1}
                   checked={selected.includes(post.id)}
@@ -132,7 +132,7 @@ export function CalendarBoard({ view, days, canEdit = false, accounts = [] }: { 
                 <span className="flex min-w-0 items-center gap-3">
                   <PostMediaPreview media={post.media ?? []} compact />
                   <span className="min-w-0">
-                    <span className="text-muted-foreground">
+                    <span className="text-muted-foreground tabular-nums">
                       {post.day} · {post.time}
                       {post.brand ? ` · ${post.brand}` : ""}
                     </span>
@@ -142,13 +142,12 @@ export function CalendarBoard({ view, days, canEdit = false, accounts = [] }: { 
                 </span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${TONES[post.tone].badge}`}>{chipLabel(post)}</span>
               </Link>
-              {canEdit && (post.status === "DRAFT" || post.status === "SCHEDULED") ? <PostChangeButton postId={post.id} title={post.title} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs shadow-[0_0_0_1px_var(--border)]" /> : null}
+              {canEdit && (post.status === "DRAFT" || post.status === "SCHEDULED") ? <PostChangeButton postId={post.id} title={post.title} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-2 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-foreground" /> : null}
             </div>
           ))}
         </div>
-        <StickyBulkBar count={picked.length}>
+        <StickyBulkBar count={picked.length} onClear={() => setSelected([])}>
           <BulkActions items={picked.map((post) => ({ id: post.id, workspaceId: post.workspaceId ?? "" }))} accounts={accounts} onDone={() => setSelected([])} />
-          <button type="button" className="h-8 rounded-full bg-background px-3 text-sm text-foreground" onClick={() => setSelected([])}>Clear</button>
         </StickyBulkBar>
       </div>
     );
@@ -178,8 +177,8 @@ export function CalendarBoard({ view, days, canEdit = false, accounts = [] }: { 
 
 function StaticDay({ day, muted }: { day: CalendarDay; muted: boolean }) {
   return (
-    <div className={`min-h-16 min-w-0 rounded-xl bg-secondary/50 p-1 md:min-h-28 md:rounded-2xl md:p-2 ${muted ? "opacity-40" : ""}`}>
-      <p className="truncate text-[10px] text-muted-foreground md:text-xs">{day.label}</p>
+    <div className={`min-h-16 min-w-0 rounded-lg border border-border bg-card p-1 md:min-h-28 md:rounded-xl md:p-2 ${muted ? "bg-muted opacity-50" : ""}`}>
+      <p className="truncate text-[10px] font-medium text-muted-foreground tabular-nums md:text-xs">{day.label}</p>
       <div className="mt-2 space-y-1">
         {day.posts.map((post) => (
           <ChipLink key={post.id} post={post} />
@@ -192,8 +191,8 @@ function StaticDay({ day, muted }: { day: CalendarDay; muted: boolean }) {
 function DayCell({ day, muted }: { day: CalendarDay; muted: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: `day:${day.key}` });
   return (
-    <div ref={setNodeRef} className={`min-h-16 min-w-0 overflow-hidden rounded-xl bg-secondary/50 p-1 md:min-h-28 md:rounded-2xl md:p-2 ${muted ? "opacity-40" : ""} ${isOver ? "shadow-[0_0_0_1px_var(--foreground)]" : ""}`}>
-      <p className="truncate text-[10px] text-muted-foreground md:text-xs">{day.label}</p>
+    <div ref={setNodeRef} className={`min-h-16 min-w-0 overflow-hidden rounded-lg border bg-card p-1 transition-colors md:min-h-28 md:rounded-xl md:p-2 ${muted ? "bg-muted opacity-50" : ""} ${isOver ? "border-primary bg-brand-50 ring-2 ring-ring/30" : "border-border"}`}>
+      <p className="truncate text-[10px] font-medium text-muted-foreground tabular-nums md:text-xs">{day.label}</p>
       <div className="mt-2 space-y-1">
         {day.posts.map((post) => (
           <DraggableChip key={post.id} post={post} />

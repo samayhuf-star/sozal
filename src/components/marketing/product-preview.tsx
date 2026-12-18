@@ -10,18 +10,19 @@ export function ProductPreview() {
   ];
 
   return (
-    <div className="mx-auto mt-10 max-w-3xl overflow-hidden rounded-[28px] bg-card shadow-[0_0_0_1px_#1e1d1c0f,0_2px_16px_rgba(0,0,0,0.04)] md:mt-16">
-      <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-5">
+    <div className="mx-auto mt-10 max-w-3xl overflow-hidden rounded-2xl border border-border bg-card shadow-[0_30px_60px_-20px_rgba(10,37,64,0.18),0_12px_24px_-12px_rgba(10,37,64,0.12)] md:mt-16">
+      <div className="bg-accent-bar h-1" aria-hidden="true" />
+      <div className="flex items-center justify-between gap-3 border-b border-divider px-4 py-4 sm:px-5">
         <div className="min-w-0 text-left">
           <p className="text-xs text-muted-foreground">Northwind Studio</p>
           <p className="text-sm font-medium">This week</p>
         </div>
-        <div className="flex shrink-0 rounded-full bg-secondary p-1 text-xs">
-          <span className="rounded-full bg-background px-3 py-1 whitespace-nowrap">Week</span>
+        <div className="flex shrink-0 rounded-full border border-border bg-secondary p-0.5 text-xs">
+          <span className="rounded-full bg-card px-3 py-1 font-medium whitespace-nowrap shadow-[0_1px_2px_rgba(10,37,64,0.08)]">Week</span>
           <span className="px-3 py-1 whitespace-nowrap text-muted-foreground">Month</span>
         </div>
       </div>
-      <div className="space-y-3 px-4 pb-5 md:hidden">
+      <div className="space-y-3 px-4 py-5 md:hidden">
         {days.map((day, index) => {
           const items = posts.filter((post) => post.day === index);
           return (
@@ -31,7 +32,7 @@ export function ProductPreview() {
                 {items.map((post) => (
                   <span
                     key={post.label}
-                    className={`inline-flex max-w-full items-center rounded-full px-3 py-1.5 text-xs whitespace-nowrap ${post.failed ? "bg-[var(--rose-tile)]" : "bg-secondary"}`}
+                    className={`inline-flex max-w-full items-center rounded-full px-3 py-1.5 text-xs whitespace-nowrap ${post.failed ? "bg-danger-soft text-danger-ink" : "border border-border bg-secondary"}`}
                   >
                     {post.label}
                   </span>
@@ -41,15 +42,15 @@ export function ProductPreview() {
           );
         })}
       </div>
-      <div className="hidden grid-cols-5 gap-2 px-4 pb-5 md:grid">
+      <div className="hidden grid-cols-5 gap-2 px-4 py-5 md:grid">
         {days.map((day, index) => (
-          <div key={day} className="min-h-36 rounded-2xl bg-secondary/70 p-2">
-            <p className="text-[11px] text-muted-foreground">{day}</p>
+          <div key={day} className="min-h-36 rounded-xl border border-divider bg-muted p-2">
+            <p className="text-[11px] font-medium text-muted-foreground">{day}</p>
             <div className="mt-2 space-y-1.5">
               {posts
                 .filter((post) => post.day === index)
                 .map((post) => (
-                  <div key={post.label} className={`rounded-xl px-2 py-1.5 text-[11px] whitespace-nowrap ${post.failed ? "bg-[var(--rose-tile)]" : "bg-background"}`}>
+                  <div key={post.label} className={`rounded-xl px-2 py-1.5 text-[11px] whitespace-nowrap ${post.failed ? "bg-danger-soft text-danger-ink" : "border border-border bg-card shadow-[0_1px_2px_rgba(10,37,64,0.05)]"}`}>
                     {post.label}
                   </div>
                 ))}

@@ -40,7 +40,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   if (!loaded.ok) {
     return (
       <div className="space-y-4">
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Accounts</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Accounts</h1>
         <InlineError title="Couldn't load accounts." message={loaded.message} hint={loaded.hint} reference={loaded.reference} retryHref="/dashboard/accounts" />
       </div>
     );

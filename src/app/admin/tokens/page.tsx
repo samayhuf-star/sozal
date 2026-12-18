@@ -13,7 +13,7 @@ export default async function AdminTokensPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-normal tracking-[-0.03em]">API & Tokens</h1>
+        <h1 className="text-2xl font-semibold tracking-[-0.02em]">API & Tokens</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Named tokens are accepted as <code>Authorization: Bearer</code> on <code>/api/v1</code> and internal admin routes.
           A bootstrap superadmin token can also be set with the <code>SOZAL_SUPERADMIN_TOKEN</code> environment variable.

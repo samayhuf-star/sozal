@@ -25,7 +25,7 @@ export function SettingsForm({
   return (
     <div className="max-w-lg space-y-10">
       <div>
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Settings</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">Signed in as {email}.</p>
       </div>
       <form
@@ -50,7 +50,7 @@ export function SettingsForm({
         <Label htmlFor="name">Brand name</Label>
         <Input id="name" name="name" defaultValue={name} disabled={!canEdit} />
         <Label htmlFor="timezone">Timezone</Label>
-        <select id="timezone" name="timezone" defaultValue={timezone} disabled={!canEdit} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm">
+        <select id="timezone" name="timezone" defaultValue={timezone} disabled={!canEdit} className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm">
           {TIMEZONES.map((zone) => (
             <option key={zone} value={zone}>{zone}</option>
           ))}

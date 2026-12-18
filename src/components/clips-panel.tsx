@@ -48,22 +48,22 @@ export function ClipsPanel({ jobs, engineUp }: { jobs: Job[]; engineUp: boolean 
   return (
     <div className="space-y-6">
       {!engineUp && (
-        <p className="rounded-2xl bg-secondary/60 px-4 py-3 text-sm">
+        <p className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
           The clip engine is offline, so new videos cannot be processed. Start it on the server (ops/clipper/README.md).
         </p>
       )}
-      <div className="space-y-3 rounded-2xl p-4 ring-1 ring-foreground/10">
+      <div className="space-y-3 rounded-xl p-4 border border-border bg-card shadow-card">
         <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a YouTube or direct video link" />
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <label className="flex items-center gap-2">
             Clips
-            <select className="rounded-lg bg-secondary px-2 py-1" value={count} onChange={(e) => setCount(Number(e.target.value))}>
+            <select className="rounded-lg border border-input bg-card px-2 py-1" value={count} onChange={(e) => setCount(Number(e.target.value))}>
               {[3, 5, 8, 10, 15].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
           <label className="flex items-center gap-2">
             Max length
-            <select className="rounded-lg bg-secondary px-2 py-1" value={maxSeconds} onChange={(e) => setMaxSeconds(Number(e.target.value))}>
+            <select className="rounded-lg border border-input bg-card px-2 py-1" value={maxSeconds} onChange={(e) => setMaxSeconds(Number(e.target.value))}>
               {[30, 45, 60, 90].map((n) => <option key={n} value={n}>{n}s</option>)}
             </select>
           </label>
@@ -78,14 +78,14 @@ export function ClipsPanel({ jobs, engineUp }: { jobs: Job[]; engineUp: boolean 
       {jobs.length === 0 && <p className="text-sm text-muted-foreground">No clips yet. Paste a long video above.</p>}
 
       {jobs.map((job) => (
-        <div key={job.id} className="space-y-3 rounded-2xl p-4 ring-1 ring-foreground/10">
+        <div key={job.id} className="space-y-3 rounded-xl p-4 border border-border bg-card shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="max-w-[70%] truncate text-sm font-medium">{job.sourceUrl}</p>
             <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs">
               {job.status === "completed" ? `${job.clips.length} clips ready` : job.status === "failed" ? "Failed" : "Working…"}
             </span>
           </div>
-          {job.status === "failed" && <p className="text-sm text-red-600">{job.error ?? "Something went wrong."}</p>}
+          {job.status === "failed" && <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{job.error ?? "Something went wrong."}</p>}
           {(job.status === "processing" || job.status === "queued") && job.logTail && (
             <pre className="whitespace-pre-wrap text-xs text-muted-foreground">{job.logTail}</pre>
           )}

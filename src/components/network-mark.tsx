@@ -26,7 +26,7 @@ export function NetworkMark({
   const box = size === "sm" ? "size-5 rounded-md" : "size-8 rounded-lg";
   const icon = size === "sm" ? "size-3" : "size-4";
   const color = tone === "muted" ? "text-muted-foreground/35" : (PLATFORM_COLOR[platform] ?? "text-foreground");
-  const background = tone === "muted" ? "bg-secondary/50" : "bg-secondary";
+  const background = tone === "muted" ? "bg-secondary/50" : "bg-card ring-1 ring-border ring-inset";
   return (
     <span className={`grid shrink-0 place-items-center ${background} ${color} ${box}`} aria-hidden="true">
       <svg viewBox="0 0 24 24" className={icon} fill="currentColor">

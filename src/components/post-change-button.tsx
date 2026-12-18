@@ -18,7 +18,7 @@ type Options = {
   canUndo: boolean;
 };
 
-const btn = "inline-flex h-8 items-center rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)] disabled:opacity-50";
+const btn = "inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50";
 
 /**
  * "Change" icon on a post card or row. Opens a dialog to switch caption version, write a new caption with AI,
@@ -74,22 +74,22 @@ export function PostChangeButton({ postId, title, className }: { postId: string;
             <DialogTitle>Change this post</DialogTitle>
             <DialogDescription className="line-clamp-1">{title}. Changes save straight to the post and can be undone.</DialogDescription>
           </DialogHeader>
-          {error ? <p role="alert" className="rounded-xl bg-[var(--rose-tile)] px-3 py-2 text-sm">{error}</p> : null}
+          {error ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p> : null}
           {!options && !error ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
           {options ? (
             <div className="space-y-5 text-sm">
               <section className="space-y-2" aria-label="Caption">
-                <h3 className="font-medium">Caption</h3>
+                <h3 className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">Caption</h3>
                 {options.variants.length > 1 ? (
                   <ul className="space-y-1.5">
                     {options.variants.map((variant) => (
-                      <li key={variant.text} className="flex items-start gap-2 rounded-xl bg-secondary/60 p-2">
+                      <li key={variant.text} className={`flex items-start gap-2 rounded-lg border p-2.5 ${variant.text === options.caption.trim() ? "border-brand-300 bg-brand-50" : "border-border bg-muted"}`}>
                         <div className="min-w-0 flex-1">
                           <p className="text-xs text-muted-foreground">{variant.label}</p>
                           <p className="line-clamp-3 whitespace-pre-wrap">{variant.text}</p>
                         </div>
                         {variant.text === options.caption.trim() ? (
-                          <span className="shrink-0 text-xs text-muted-foreground">In use</span>
+                          <span className="shrink-0 rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-700">In use</span>
                         ) : (
                           <button type="button" disabled={pending} className={btn} onClick={() => act(() => applyCaptionVariant(postId, variant.text), { loading: "Switching…", success: "Caption switched", error: "Couldn't switch" })}>
                             Use this
@@ -107,7 +107,7 @@ export function PostChangeButton({ postId, title, className }: { postId: string;
               </section>
 
               <section className="space-y-2" aria-label="Media">
-                <h3 className="font-medium">Media</h3>
+                <h3 className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">Media</h3>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" disabled={pending} className={btn} onClick={() => act(() => requestCreative(postId, "regenerate"), { loading: "Queuing…", success: "Rendering a new creative. The post updates when it is ready.", error: "Couldn't start the render" }, false)}>
                     Regenerate creative
@@ -137,7 +137,7 @@ export function PostChangeButton({ postId, title, className }: { postId: string;
                           type="button"
                           disabled={pending || current}
                           aria-label={`${current ? "Current media" : "Use"}: ${asset.filename}`}
-                          className={`relative block aspect-square w-full overflow-hidden rounded-lg bg-secondary ${current ? "ring-2 ring-foreground" : ""}`}
+                          className={`relative block aspect-square w-full overflow-hidden rounded-lg border border-border bg-secondary transition-[box-shadow,border-color] hover:border-border-strong ${current ? "border-primary ring-2 ring-ring/40" : ""}`}
                           onClick={() => act(() => swapPostMediaFromLibrary(postId, [asset.id]), { loading: "Swapping…", success: "Media swapped", error: "Couldn't swap the media" })}
                         >
                           {asset.kind === "VIDEO" ? (
@@ -153,11 +153,11 @@ export function PostChangeButton({ postId, title, className }: { postId: string;
                 </ul>
               </section>
 
-              <div className="flex justify-between gap-2">
+              <div className="flex justify-between gap-2 border-t border-divider pt-4">
                 <button type="button" disabled={pending || !options.canUndo} className={btn} onClick={() => act(() => undoLastChange(postId), { loading: "Undoing…", success: "Last change undone", error: "Couldn't undo" })}>
                   Undo last change
                 </button>
-                <button type="button" className={btn} onClick={() => setOpen(false)}>Done</button>
+                <button type="button" className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary-hover" onClick={() => setOpen(false)}>Done</button>
               </div>
             </div>
           ) : null}

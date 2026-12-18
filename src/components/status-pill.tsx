@@ -2,21 +2,21 @@ import { cn } from "@/lib/utils";
 
 const tones: Record<string, string> = {
   DRAFT: "border border-dashed border-muted-foreground/60 text-muted-foreground",
-  SCHEDULED: "bg-secondary text-foreground",
-  HANDED: "bg-sky-100 text-sky-900 dark:bg-sky-900/50 dark:text-sky-100",
-  PUBLISHING: "bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100",
-  PUBLISHED: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100",
-  FAILED: "bg-[var(--rose-tile)] text-foreground",
-  PARTIAL: "bg-[var(--rose-tile)] text-foreground",
-  REMINDED: "bg-secondary text-foreground",
-  HEALTHY: "bg-secondary text-foreground",
-  EXPIRING: "bg-secondary text-foreground",
-  RECONNECT: "bg-secondary text-foreground",
+  SCHEDULED: "bg-secondary text-ink-secondary ring-1 ring-border ring-inset",
+  HANDED: "bg-brand-50 text-brand-700 ring-1 ring-brand-300 ring-inset",
+  PUBLISHING: "bg-info-soft text-info-ink ring-1 ring-info-border ring-inset",
+  PUBLISHED: "bg-success-soft text-success-ink ring-1 ring-success-border ring-inset",
+  FAILED: "bg-danger-soft text-danger-ink ring-1 ring-danger-border ring-inset",
+  PARTIAL: "bg-warning-soft text-warning-ink ring-1 ring-warning-border ring-inset",
+  REMINDED: "bg-secondary text-ink-secondary ring-1 ring-border ring-inset",
+  HEALTHY: "bg-success-soft text-success-ink ring-1 ring-success-border ring-inset",
+  EXPIRING: "bg-warning-soft text-warning-ink ring-1 ring-warning-border ring-inset",
+  RECONNECT: "bg-warning-soft text-warning-ink ring-1 ring-warning-border ring-inset",
   DISCONNECTED: "bg-secondary text-muted-foreground",
-  ERROR: "bg-[var(--rose-tile)] text-foreground",
-  TRIALING: "bg-secondary text-muted-foreground",
-  ACTIVE: "bg-secondary text-foreground",
-  PAST_DUE: "bg-[var(--rose-tile)] text-foreground",
+  ERROR: "bg-danger-soft text-danger-ink ring-1 ring-danger-border ring-inset",
+  TRIALING: "bg-brand-50 text-brand-700 ring-1 ring-brand-300 ring-inset",
+  ACTIVE: "bg-success-soft text-success-ink ring-1 ring-success-border ring-inset",
+  PAST_DUE: "bg-danger-soft text-danger-ink ring-1 ring-danger-border ring-inset",
   CANCELED: "bg-secondary text-muted-foreground",
   NONE: "bg-secondary text-muted-foreground",
   INCOMPLETE: "bg-secondary text-muted-foreground",
@@ -38,7 +38,7 @@ export function StatusPill({ status, className, label: override, scheduledAt }: 
   const raw = override ?? LABELS[key] ?? key.toLowerCase().replaceAll("_", " ");
   const label = raw.charAt(0).toUpperCase() + raw.slice(1);
   return (
-    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", tones[key] ?? "bg-secondary text-muted-foreground", className)}>
+    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", tones[key] ?? "bg-secondary text-muted-foreground", className)}>
       {label}
     </span>
   );

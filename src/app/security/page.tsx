@@ -24,7 +24,7 @@ export default function SecurityPage() {
       <ul className="mx-auto max-w-[1400px] space-y-3 px-4 pb-20 sm:px-6">
         {points.map((point) => (
           <li key={point.title} className="rounded-[20px] bg-secondary px-6 py-5">
-            <h2 className="text-lg font-normal tracking-[-0.02em]">{point.title}</h2>
+            <h2 className="text-lg font-semibold tracking-[-0.02em]">{point.title}</h2>
             <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{point.line}</p>
           </li>
         ))}

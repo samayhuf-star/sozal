@@ -21,15 +21,15 @@ export default function AboutPage() {
       />
       <div className="mx-auto grid max-w-[1400px] gap-4 px-4 pb-20 sm:px-6 lg:grid-cols-3">
         <article className="rounded-[20px] bg-secondary p-6 sm:p-8">
-          <h2 className="text-xl font-normal tracking-[-0.02em]">Who</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.02em]">Who</h2>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">{OWNER_NAME} makes Sozal. The company is {ENTITY_NAME}, {ENTITY_PLACE}.</p>
         </article>
         <article className="rounded-[20px] bg-secondary p-6 sm:p-8">
-          <h2 className="text-xl font-normal tracking-[-0.02em]">What it is for</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.02em]">What it is for</h2>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">People who post for more than one brand, and do not want a new login or a new bill for each of them.</p>
         </article>
         <article className="rounded-[20px] bg-secondary p-6 sm:p-8">
-          <h2 className="text-xl font-normal tracking-[-0.02em]">How to reach us</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.02em]">How to reach us</h2>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">
             Email only. <a className="text-foreground" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           </p>

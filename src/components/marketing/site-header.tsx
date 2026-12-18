@@ -21,7 +21,7 @@ export function SiteHeader() {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-40 bg-background">
+    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
       <div className="mx-auto flex h-[61px] max-w-[1400px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
         <BrandMark />
         <nav className="hidden items-center gap-1 md:flex">
@@ -34,7 +34,7 @@ export function SiteHeader() {
             >
               <button
                 type="button"
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium ${menu === group.label ? "bg-secondary text-foreground" : "text-foreground hover:bg-secondary"}`}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium ${menu === group.label ? "bg-secondary text-foreground" : "text-ink-secondary hover:bg-secondary hover:text-foreground"}`}
                 aria-expanded={menu === group.label}
                 onClick={() => setMenu((current) => (current === group.label ? null : group.label))}
               >
@@ -43,7 +43,7 @@ export function SiteHeader() {
               </button>
               {menu === group.label ? (
                 <div className="absolute top-full left-0 z-50 w-52 pt-2">
-                  <div className="rounded-xl bg-background p-1.5 shadow-[0_0_0_1px_#1e1d1c0f,0_8px_32px_rgba(0,0,0,0.08)]">
+                  <div className="rounded-xl border border-border bg-popover p-1.5 shadow-float">
                     {group.links.map((link) => (
                       <Link key={link.href} href={link.href} className="block rounded-lg px-3 py-2 text-sm text-foreground hover:bg-secondary" onClick={() => setMenu(null)}>
                         {link.label}
@@ -57,13 +57,13 @@ export function SiteHeader() {
         </nav>
         <div className="flex items-center gap-2 sm:gap-3">
           <ThemeToggle />
-          <Link href="/login" className="hidden text-sm font-medium text-foreground md:inline">
+          <Link href="/login" className="hidden text-sm font-medium text-ink-secondary transition-colors hover:text-foreground md:inline">
             Log in
           </Link>
           <Link
             href="/login"
             onMouseEnter={() => cueMascot("excited", 1600)}
-            className="inline-flex h-[34px] shrink-0 items-center rounded-full bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:bg-[#35332f] sm:px-4 dark:hover:bg-[#e7e0d6]"
+            className="inline-flex h-[34px] shrink-0 items-center rounded-full bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary-hover active:bg-primary-active sm:px-4"
           >
             Start trial
           </Link>
@@ -99,7 +99,7 @@ export function SiteHeader() {
               </section>
             ))}
             <div className="flex flex-wrap gap-3 pt-2 pb-10">
-              <Link href="/login" onClick={() => setOpen(false)} className="inline-flex h-[46px] items-center rounded-full bg-secondary px-6 text-[15px] font-medium text-foreground">
+              <Link href="/login" onClick={() => setOpen(false)} className="inline-flex h-[46px] items-center rounded-full border border-border bg-card px-6 text-[15px] font-medium text-foreground">
                 Log in
               </Link>
               <Link href="/login" onClick={() => setOpen(false)} className="inline-flex h-[46px] items-center rounded-full bg-primary px-6 text-[15px] font-medium text-primary-foreground">

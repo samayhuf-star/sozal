@@ -38,7 +38,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             <StatusPill status={post.status} />
             <PlatformBadges targets={post.targets.map((target) => ({ platform: target.socialAccount.platform, status: target.status, account: `@${target.socialAccount.username}` }))} />
           </div>
-          <h1 className="mt-3 text-2xl font-normal tracking-[-0.03em]">{post.title || post.caption.slice(0, 80) || "Untitled"}</h1>
+          <h1 className="mt-3 text-2xl font-semibold tracking-[-0.02em]">{post.title || post.caption.slice(0, 80) || "Untitled"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {post.scheduledAt ? formatInZone(post.scheduledAt, post.timezone) : "No schedule"} · {post.timezone}
           </p>
@@ -49,7 +49,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
               <Link href={`/dashboard/compose/${post.id}`}>Edit</Link>
             </Button>
           ) : null}
-          {canEdit && (post.status === "DRAFT" || post.status === "SCHEDULED") ? <PostChangeButton postId={post.id} title={post.title || post.caption.slice(0, 60) || "Untitled"} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm shadow-[0_0_0_1px_var(--border)]" /> : null}
+          {canEdit && (post.status === "DRAFT" || post.status === "SCHEDULED") ? <PostChangeButton postId={post.id} title={post.title || post.caption.slice(0, 60) || "Untitled"} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-foreground" /> : null}
           {canEdit ? (
             <PostActions
               postId={post.id}
@@ -59,7 +59,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
           ) : null}
         </div>
       </div>
-      {post.failureReason ? <p className="rounded-xl bg-rose-500/10 px-4 py-3 text-sm">{post.failureReason}</p> : null}
+      {post.failureReason ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-sm break-words text-danger-ink">{post.failureReason}</p> : null}
       <p className="whitespace-pre-wrap text-sm">{post.caption}</p>
       <div className="flex flex-wrap gap-3">
         {post.media.map((item) =>
@@ -71,7 +71,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
           ),
         )}
       </div>
-      <ul className="divide-y divide-border rounded-2xl ring-1 ring-foreground/10">
+      <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
         {post.targets.map((target) => (
           <li key={target.id} className="space-y-1 px-4 py-3 text-sm">
             <div className="flex items-center justify-between gap-3">
@@ -79,7 +79,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
               <StatusPill status={target.status} />
             </div>
             {target.captionOverride ? <p className="text-muted-foreground">On this account: {target.captionOverride}</p> : null}
-            {target.failureReason ? <p className="text-rose-700 dark:text-rose-300">{target.failureReason}</p> : null}
+            {target.failureReason ? <p className="mt-1 rounded-md border border-danger-border bg-danger-soft px-2 py-1 break-words text-danger-ink">{target.failureReason}</p> : null}
             {isReminderPlatform(target.socialAccount.platform) ? (
               <p className="text-muted-foreground">
                 {target.linkUrl ? (

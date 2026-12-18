@@ -44,7 +44,7 @@ export default async function UpcomingPage() {
   if (!loaded.ok) {
     return (
       <div className="space-y-6">
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Next {DAYS} days</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Next {DAYS} days</h1>
         <InlineError title="Couldn't load upcoming posts" message={loaded.message} hint={loaded.hint ?? "Try again in a moment."} reference={loaded.reference} retryHref="/dashboard/upcoming" />
       </div>
     );
@@ -61,7 +61,7 @@ export default async function UpcomingPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Next {DAYS} days{all ? " · all brands" : ` · ${scope[0]?.workspace.name ?? ""}`}</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Next {DAYS} days{all ? " · all brands" : ` · ${scope[0]?.workspace.name ?? ""}`}</h1>
         <p className="text-sm text-muted-foreground">
           {posts.length} post{posts.length === 1 ? "" : "s"} across {brands.size} brand{brands.size === 1 ? "" : "s"}.{" "}
           <Link className="underline" href="/dashboard/calendar">Back to calendar</Link>
@@ -79,19 +79,19 @@ export default async function UpcomingPage() {
         />
       ) : null}
 
-      <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
+      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
         <table className="w-full text-left text-sm">
-          <thead className="bg-secondary/50 text-xs text-muted-foreground">
+          <thead className="bg-muted text-xs text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Brand</th>
               <th className="px-4 py-3 font-medium">Posts</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-divider">
             {Array.from(brands.values()).map((brand) => (
               <tr key={brand.id}>
                 <td className="px-4 py-2 font-medium">{brand.name}</td>
-                <td className="px-4 py-2">{perBrand.get(brand.id) ?? 0}</td>
+                <td className="px-4 py-2 tabular-nums">{perBrand.get(brand.id) ?? 0}</td>
               </tr>
             ))}
           </tbody>
@@ -112,7 +112,7 @@ export default async function UpcomingPage() {
               title,
               canSelect: editableBrands.has(post.workspaceId),
               cells: [
-                <span key="when" className="whitespace-nowrap">{post.scheduledAt ? formatInZone(post.scheduledAt, zone, { weekday: "short" }) : "No date"}</span>,
+                <span key="when" className="whitespace-nowrap tabular-nums">{post.scheduledAt ? formatInZone(post.scheduledAt, zone, { weekday: "short" }) : "No date"}</span>,
                 <span key="brand" className="whitespace-nowrap">{brand?.name}</span>,
                 <PlatformBadges
                   key="accounts"
@@ -132,7 +132,7 @@ export default async function UpcomingPage() {
                 <Link key="post" className="block max-w-md truncate font-medium hover:underline" href={`/dashboard/posts/${post.id}`}>{title}</Link>,
                 <span key="status" className="inline-flex items-center gap-2">
                   <StatusPill status={post.status} scheduledAt={post.scheduledAt} />
-                  {post.status === "SCHEDULED" && editableBrands.has(post.workspaceId) ? <PostChangeButton postId={post.id} title={title} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs shadow-[0_0_0_1px_var(--border)]" /> : null}
+                  {post.status === "SCHEDULED" && editableBrands.has(post.workspaceId) ? <PostChangeButton postId={post.id} title={title} className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-card px-2 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-foreground" /> : null}
                 </span>,
               ],
             };

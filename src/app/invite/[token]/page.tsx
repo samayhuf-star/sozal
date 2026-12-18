@@ -21,7 +21,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
 
   return (
     <main className="grid min-h-screen place-items-center px-6">
-      <div className="w-full max-w-md space-y-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
+      <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-6 border border-border shadow-card">
         <h1 className="text-xl font-semibold">Workspace invite</h1>
         {invalid ? (
           <p className="text-sm text-muted-foreground">This invite has expired or was already used.</p>

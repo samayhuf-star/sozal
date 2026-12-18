@@ -16,7 +16,7 @@ export default async function AdminSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-normal tracking-[-0.03em]">Settings</h1>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em]">Settings</h1>
       <AdminSettingsForm
         appName={appName}
         tagline={tagline}

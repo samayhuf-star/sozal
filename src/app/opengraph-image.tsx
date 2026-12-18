@@ -16,17 +16,17 @@ export default function OpenGraphImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          background: "#f7f7f8",
-          color: "#141417",
+          background: "linear-gradient(135deg, #F6F9FC 0%, #FFFFFF 55%, #FFEDD5 100%)",
+          color: "#0A2540",
           padding: 72,
           fontFamily: "sans-serif",
         }}
       >
-        <div style={{ display: "flex", fontSize: 28, fontWeight: 600 }}>{APP_NAME}</div>
+        <div style={{ display: "flex", fontSize: 28, fontWeight: 600, color: "#FF5A1F" }}>{APP_NAME}</div>
         <div style={{ display: "flex", fontSize: 68, fontWeight: 600, letterSpacing: -2, maxWidth: 900, lineHeight: 1.05 }}>
           {APP_TAGLINE}
         </div>
-        <div style={{ display: "flex", fontSize: 24, color: "#555" }}>From $9 or ₹799 a month. 7-day trial.</div>
+        <div style={{ display: "flex", fontSize: 24, color: "#425466" }}>From $9 or ₹799 a month. 7-day trial.</div>
       </div>
     ),
     size,

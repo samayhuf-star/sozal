@@ -25,7 +25,7 @@ export function AdminSettingsForm({
 }) {
   return (
     <form
-      className="max-w-lg space-y-5 rounded-2xl p-5 ring-1 ring-foreground/10"
+      className="max-w-lg space-y-5 rounded-xl p-5 border border-border bg-card shadow-card"
       action={async (formData) => {
         await runAction(saveSettingsAction(formData), { success: "Settings saved", error: "Couldn't save settings" });
       }}

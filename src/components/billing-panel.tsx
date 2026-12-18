@@ -38,7 +38,7 @@ export function BillingPanel({
   return (
     <div className="min-w-0 space-y-6">
       <div>
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Billing</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Billing</h1>
         <p className="mt-1 text-sm text-muted-foreground">Current plan: {planName} · {status.toLowerCase().replaceAll("_", " ")}. The subscription belongs to the brand owner and covers every workspace that plan includes.</p>
       </div>
       {notice ? <p className="rounded-xl bg-muted px-4 py-3 text-sm">{notice}</p> : null}
@@ -47,24 +47,25 @@ export function BillingPanel({
       ) : null}
       <div className="flex max-w-full flex-wrap gap-2 text-sm">
         <span className="inline-flex rounded-full bg-secondary p-1">
-          <button type="button" className={`rounded-full px-3 py-1.5 ${currency === "usd" ? "bg-background" : "text-muted-foreground"}`} onClick={() => setCurrency("usd")}>USD</button>
-          <button type="button" className={`rounded-full px-3 py-1.5 ${currency === "inr" ? "bg-background" : "text-muted-foreground"}`} onClick={() => setCurrency("inr")}>INR</button>
+          <button type="button" className={`rounded-full px-3 py-1.5 ${currency === "usd" ? "bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(10,37,64,0.08)]" : "text-muted-foreground hover:text-foreground"}`} onClick={() => setCurrency("usd")}>USD</button>
+          <button type="button" className={`rounded-full px-3 py-1.5 ${currency === "inr" ? "bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(10,37,64,0.08)]" : "text-muted-foreground hover:text-foreground"}`} onClick={() => setCurrency("inr")}>INR</button>
         </span>
         <span className="inline-flex rounded-full bg-secondary p-1">
-          <button type="button" className={`rounded-full px-3 py-1.5 ${interval === "month" ? "bg-background" : "text-muted-foreground"}`} onClick={() => setInterval("month")}>Monthly</button>
-          <button type="button" className={`rounded-full px-3 py-1.5 ${interval === "year" ? "bg-background" : "text-muted-foreground"}`} onClick={() => setInterval("year")}>Yearly</button>
+          <button type="button" className={`rounded-full px-3 py-1.5 ${interval === "month" ? "bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(10,37,64,0.08)]" : "text-muted-foreground hover:text-foreground"}`} onClick={() => setInterval("month")}>Monthly</button>
+          <button type="button" className={`rounded-full px-3 py-1.5 ${interval === "year" ? "bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(10,37,64,0.08)]" : "text-muted-foreground hover:text-foreground"}`} onClick={() => setInterval("year")}>Yearly</button>
         </span>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         {PLAN_LIST.map((plan) => {
           const price = plan.prices[currency][interval];
           return (
-            <article key={plan.id} onMouseEnter={() => cueMascot("excited", 1600)} className={`rounded-[20px] p-6 ${plan.highlight ? "bg-primary text-primary-foreground" : "bg-secondary"}`}>
-              <h2 className="text-lg font-normal">{plan.name}</h2>
-              <p className="mt-2 text-3xl font-normal tracking-[-0.03em] break-words">{formatMoney(price.amountCents, currency)}<span className={`text-sm font-normal ${plan.highlight ? "text-primary-foreground/70" : "text-muted-foreground"}`}>/{interval === "year" ? "yr" : "mo"}</span></p>
-              <p className={`mt-2 text-sm ${plan.highlight ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{plan.workspaces} workspaces · {plan.accountsPerWorkspace} accounts · {plan.monthlyPosts} posts/mo</p>
+            <article key={plan.id} onMouseEnter={() => cueMascot("excited", 1600)} className={`relative overflow-hidden rounded-xl border p-6 ${plan.highlight ? "border-[#0A2540] bg-[#0A2540] text-white shadow-float" : "border-border bg-card shadow-card"}`}>
+              {plan.highlight ? <span aria-hidden="true" className="bg-accent-bar absolute inset-x-0 top-0 h-1" /> : null}
+              <h2 className="text-lg font-semibold">{plan.name}</h2>
+              <p className="mt-2 text-3xl font-semibold tracking-[-0.02em] break-words tabular-nums">{formatMoney(price.amountCents, currency)}<span className={`text-sm font-normal ${plan.highlight ? "text-white/70" : "text-muted-foreground"}`}>/{interval === "year" ? "yr" : "mo"}</span></p>
+              <p className={`mt-2 text-sm ${plan.highlight ? "text-white/70" : "text-muted-foreground"}`}>{plan.workspaces} workspaces · {plan.accountsPerWorkspace} accounts · {plan.monthlyPosts} posts/mo</p>
               {canBill ? (
-                <Button className="mt-4" variant={plan.highlight ? "secondary" : "default"} disabled={pending !== null} onClick={() => checkout(plan.id)}>
+                <Button className="mt-4" variant={plan.highlight ? "default" : "outline"} disabled={pending !== null} onClick={() => checkout(plan.id)}>
                   {pending === plan.id ? "Opening Checkout…" : "Choose"}
                 </Button>
               ) : null}

@@ -27,7 +27,7 @@ export function LineChart({ title, days, series }: { title: string; days: string
   const labelIdx = days.length > 1 ? [0, Math.floor((days.length - 1) / 2), days.length - 1] : [0];
 
   return (
-    <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+    <div className="rounded-xl bg-card p-5 border border-border shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium">{title}</h2>
         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
@@ -84,7 +84,7 @@ export function BarChart({ title, days, values, color }: { title: string; days: 
   const total = values.reduce((a, b) => a + b, 0);
 
   return (
-    <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+    <div className="rounded-xl bg-card p-5 border border-border shadow-card">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-medium">{title}</h2>
         <span className="text-xs text-muted-foreground">{total.toLocaleString()} total</span>

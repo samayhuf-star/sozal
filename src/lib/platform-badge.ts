@@ -30,12 +30,12 @@ export const BADGE_FULL_LABEL: Record<string, string> = {
 
 /** Per-target status: words for screen readers and the colour classes for sighted users. */
 export const TARGET_STATUS: Record<string, { text: string; className: string }> = {
-  PENDING: { text: "draft", className: "border-dashed border-muted-foreground/60 bg-background text-muted-foreground" },
-  SCHEDULED: { text: "scheduled", className: "border-border bg-secondary text-foreground" },
-  PUBLISHING: { text: "publishing", className: "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-100" },
-  PUBLISHED: { text: "published", className: "border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-100" },
-  FAILED: { text: "failed", className: "border-rose-300 bg-[var(--rose-tile)] text-foreground dark:border-rose-700" },
-  REMINDED: { text: "reminder sent", className: "border-violet-300 bg-violet-100 text-violet-900 dark:border-violet-700 dark:bg-violet-900/40 dark:text-violet-100" },
+  PENDING: { text: "draft", className: "border-dashed border-border-strong bg-card text-muted-foreground" },
+  SCHEDULED: { text: "scheduled", className: "border-border bg-card text-foreground" },
+  PUBLISHING: { text: "publishing", className: "border-info-border bg-info-soft text-info-ink" },
+  PUBLISHED: { text: "published", className: "border-success-border bg-success-soft text-success-ink" },
+  FAILED: { text: "failed", className: "border-danger-border bg-danger-soft text-danger-ink" },
+  REMINDED: { text: "reminder sent", className: "border-warning-border bg-warning-soft text-warning-ink" },
 };
 
 export function badgeShortLabel(platform: string) {

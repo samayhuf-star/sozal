@@ -49,7 +49,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-normal tracking-[-0.03em]">Analytics</h1>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">Analytics</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Views, likes, comments and shares for posts made in this window on {all ? "every brand" : current.workspace.name}: posts sent from Sozal and posts made directly on the networks. Numbers are lifetime totals as each network reported them.
           </p>
@@ -119,7 +119,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {METRICS.map((key) => (
-          <div key={key} className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10 sm:p-5">
+          <div key={key} className="rounded-xl bg-card p-4 border border-border shadow-card sm:p-5">
             <p className="text-sm text-muted-foreground">{LABELS[key]}</p>
             <p className="mt-2 text-xl font-semibold tabular-nums sm:text-2xl">{totals[key] === null ? (key === "views" ? VIEWS_LABEL_TEXT[viewsMissing] : "Not shared") : totals[key]!.toLocaleString("en-US")}</p>
           </div>
@@ -129,7 +129,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         {posts.length} post{posts.length === 1 ? "" : "s"} in {range.label.toLowerCase()} ({posts.length - external} from Sozal, {external} posted outside Sozal). {syncedText}
       </p>
 
-      <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+      <div className="rounded-xl bg-card p-5 border border-border shadow-card">
         <h2 className="text-sm font-medium">Views by account</h2>
         <ul className="mt-4 space-y-2.5">
           {bars.map(({ account, views, missing }) => (
@@ -156,7 +156,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
             <span className="text-muted-foreground">Sort by</span>
             {SORTS.map((key) => (
-              <Link key={key} href={sortHref(key)} className={`rounded-full px-2.5 py-1 capitalize ${sort === key ? "bg-foreground text-background" : "bg-secondary text-muted-foreground"}`}>
+              <Link key={key} href={sortHref(key)} className={`rounded-full px-2.5 py-1 capitalize ${sort === key ? "bg-brand-50 text-brand-700 ring-1 ring-brand-300 ring-inset" : "bg-secondary text-muted-foreground"}`}>
                 {key}
               </Link>
             ))}
@@ -165,7 +165,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
         <ul className="space-y-3 md:hidden">
           {sorted.slice(0, MAX_ROWS).map((post) => (
-            <li key={post.key} className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
+            <li key={post.key} className="rounded-xl bg-card p-4 border border-border shadow-card">
               <PostHead post={post} brand={all ? brands.get(post.workspaceId) : undefined} zone={zone} />
               <dl className="mt-3 grid grid-cols-4 gap-2 text-center text-[12px]">
                 {METRICS.map((key) => (
@@ -179,9 +179,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           ))}
         </ul>
 
-        <div className="hidden overflow-x-auto rounded-2xl ring-1 ring-foreground/10 md:block">
+        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-card md:block">
           <table className="w-full min-w-[860px] text-sm">
-            <thead className="text-left text-[12px] text-muted-foreground">
+            <thead className="bg-muted text-left text-[12px] text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-4 py-2.5 font-normal">Post</th>
                 <th className="px-3 py-2.5 font-normal">Date</th>
@@ -196,7 +196,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 <th className="px-4 py-2.5 font-normal">Link</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-divider">
               {sorted.slice(0, MAX_ROWS).map((post) => (
                 <tr key={post.key} className="align-top">
                   <td className="max-w-sm px-4 py-3">

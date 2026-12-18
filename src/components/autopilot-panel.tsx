@@ -61,7 +61,7 @@ function Chip({ active, onClick, children, disabled }: { active: boolean; onClic
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`rounded-full px-4 py-2 text-sm transition ${active ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/70"} disabled:opacity-50`}
+      className={`rounded-full px-4 py-2 text-sm transition ${active ? "bg-brand-50 font-medium text-brand-700 ring-1 ring-brand-300 ring-inset" : "bg-card text-ink-secondary ring-1 ring-border ring-inset hover:text-foreground hover:ring-border-strong"} disabled:opacity-50`}
     >
       {children}
     </button>
@@ -150,14 +150,14 @@ export function AutopilotPanel({
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-[28px] font-normal tracking-[-0.02em]">Content Autopilot</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Content Autopilot</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Sozal writes and designs a run of posts for {brand}, fits the caption and hashtags to each network, and saves them as drafts on your calendar. Nothing goes out until you press Schedule.
         </p>
       </div>
 
       {canEdit ? (
-        <section className="space-y-6 rounded-2xl p-5 ring-1 ring-foreground/10">
+        <section className="space-y-6 rounded-xl p-5 border border-border bg-card shadow-card">
           <div className="space-y-2">
             <p className="text-sm font-medium">How many posts</p>
             <div className="flex flex-wrap gap-2">
@@ -182,7 +182,7 @@ export function AutopilotPanel({
                     type="time"
                     value={times[index]}
                     onChange={(event) => setTimes((current) => current.map((value, i) => (i === index ? event.target.value || value : value)))}
-                    className="rounded-lg border border-input bg-background px-2 py-1.5 text-foreground"
+                    className="rounded-lg border border-input bg-card px-2 py-1.5 text-foreground"
                   />
                 </label>
               ))}
@@ -196,10 +196,10 @@ export function AutopilotPanel({
               min={minStart}
               value={startDate}
               onChange={(event) => setStartDate(event.target.value)}
-              className={`rounded-lg border bg-background px-3 py-2 text-sm ${errors.startDate ? "border-red-500" : "border-input"}`}
+              className={`rounded-lg border bg-card px-3 py-2 text-sm ${errors.startDate ? "border-destructive ring-2 ring-destructive/15" : "border-input"}`}
             />
             <p className="text-xs text-muted-foreground">Runs {days} day{days === 1 ? "" : "s"}, times in {timezone}.</p>
-            {errors.startDate ? <p className="text-xs text-red-600">{errors.startDate}</p> : null}
+            {errors.startDate ? <p className="text-xs text-destructive">{errors.startDate}</p> : null}
           </div>
 
           <div className="space-y-2">
@@ -249,7 +249,7 @@ export function AutopilotPanel({
             <div className="flex flex-wrap gap-4">
               {(["background", "accent", "text"] as const).map((name) => (
                 <label key={name} className="flex items-center gap-2 text-sm capitalize text-muted-foreground">
-                  <input type="color" value={colors[name]} onChange={(event) => setColors((current) => ({ ...current, [name]: event.target.value }))} className="h-9 w-12 cursor-pointer rounded border border-input bg-background" />
+                  <input type="color" value={colors[name]} onChange={(event) => setColors((current) => ({ ...current, [name]: event.target.value }))} className="h-9 w-12 cursor-pointer rounded border border-input bg-card" />
                   {name}
                 </label>
               ))}
@@ -266,7 +266,7 @@ export function AutopilotPanel({
                     key={account.id}
                     type="button"
                     onClick={() => setPicked((current) => (active ? current.filter((id) => id !== account.id) : [...current, account.id]))}
-                    className={`flex items-center gap-2 rounded-full px-3 py-2 text-sm ${active ? "bg-primary text-primary-foreground" : "bg-secondary"}`}
+                    className={`flex items-center gap-2 rounded-full px-3 py-2 text-sm ${active ? "bg-brand-50 text-brand-700 ring-1 ring-brand-300 ring-inset" : "bg-card ring-1 ring-border ring-inset"}`}
                   >
                     <NetworkMark platform={account.platform} size="sm" />
                     {platformById(account.platform)?.label} @{account.username}
@@ -274,7 +274,7 @@ export function AutopilotPanel({
                 );
               })}
             </div>
-            {errors.accounts ? <p className="text-xs text-red-600">{errors.accounts}</p> : null}
+            {errors.accounts ? <p className="text-xs text-destructive">{errors.accounts}</p> : null}
           </div>
 
           <div className="space-y-2">
@@ -284,11 +284,11 @@ export function AutopilotPanel({
               onChange={(event) => setNotes(event.target.value)}
               rows={3}
               placeholder="What the brand sells, who it is for, offers to mention, topics to avoid."
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm"
             />
           </div>
 
-          {keyProblem ? <p className="rounded-xl bg-[var(--rose-tile)] px-3 py-2 text-sm">{keyProblem}</p> : null}
+          {keyProblem ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{keyProblem}</p> : null}
           <Button onClick={create} disabled={pending || running || Boolean(keyProblem)}>
             {running ? "A batch is running" : pending ? "Starting…" : `Create ${count} posts`}
           </Button>
@@ -298,13 +298,13 @@ export function AutopilotPanel({
       )}
 
       <section className="space-y-4">
-        <h2 className="text-lg font-normal tracking-[-0.02em]">Batches</h2>
+        <h2 className="text-lg font-semibold tracking-[-0.02em]">Batches</h2>
         {batches.length === 0 ? <p className="text-sm text-muted-foreground">No batches yet.</p> : null}
         {batches.map((batch) => {
           const drafts = batch.posts.filter((post) => post.status === "DRAFT").length;
           const active = ["QUEUED", "PLANNING", "RENDERING"].includes(batch.status);
           return (
-            <div key={batch.id} className="space-y-4 rounded-2xl p-5 ring-1 ring-foreground/10">
+            <div key={batch.id} className="space-y-4 rounded-xl p-5 border border-border bg-card shadow-card">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium">{batch.summary}</p>
@@ -319,7 +319,7 @@ export function AutopilotPanel({
                   <div className="h-full bg-primary transition-all" style={{ width: `${Math.max(4, Math.round((batch.done / Math.max(1, batch.total)) * 100))}%` }} />
                 </div>
               ) : null}
-              {batch.error ? <p className="text-sm text-red-600">{batch.error}</p> : null}
+              {batch.error ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{batch.error}</p> : null}
               {batch.failedItems.length ? (
                 <ul className="list-disc pl-5 text-xs text-muted-foreground">
                   {batch.failedItems.slice(0, 5).map((item) => (
@@ -332,7 +332,7 @@ export function AutopilotPanel({
               {batch.posts.length ? (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                   {batch.posts.map((post) => (
-                    <Link key={post.id} href={`/dashboard/compose/${post.id}`} className="group space-y-2 rounded-xl p-2 ring-1 ring-foreground/10 hover:bg-secondary/50">
+                    <Link key={post.id} href={`/dashboard/compose/${post.id}`} className="group space-y-2 rounded-xl p-2 border border-border bg-card shadow-card hover:border-border-strong">
                       <div className="relative aspect-[4/5] overflow-hidden rounded-lg bg-secondary">
                         {post.thumb && post.thumbKind === "IMAGE" ? (
                           // eslint-disable-next-line @next/next/no-img-element

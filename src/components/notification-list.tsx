@@ -33,7 +33,7 @@ export function NotificationList({ items: initial, unread }: { items: Notificati
           </button>
         </div>
       ) : null}
-      <div className="divide-y divide-border rounded-2xl p-1.5 ring-1 ring-foreground/10">
+      <div className="divide-y divide-divider rounded-xl p-1.5 border border-border bg-card shadow-card">
         {items.map((item) => (
           <NotificationItem
             key={item.id}

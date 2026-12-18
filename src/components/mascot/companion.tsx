@@ -157,7 +157,7 @@ export function MascotCompanion() {
           <button
             type="button"
             aria-label="Hide Pip"
-            className="pointer-events-auto absolute -top-1 right-0 grid size-5 place-items-center rounded-full bg-background text-[11px] leading-none text-muted-foreground ring-1 ring-border"
+            className="pointer-events-auto absolute -top-1 right-0 grid size-5 place-items-center rounded-full bg-card text-[11px] leading-none text-muted-foreground ring-1 ring-border"
             onClick={() => {
               localStorage.setItem(MASCOT_KEY, "off");
               setEnabled(false);

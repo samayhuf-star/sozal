@@ -32,7 +32,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[28px] font-normal tracking-[-0.02em]">Notifications</h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Notifications</h1>
           <p className="text-sm text-muted-foreground">Publishing results, account connection problems, sync results and background job failures.</p>
         </div>
         <div className="flex rounded-full bg-secondary p-1 text-sm">
@@ -40,7 +40,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             <Link
               key={key}
               href={key === "all" ? "/dashboard/notifications" : "/dashboard/notifications?filter=unread"}
-              className={`rounded-full px-3 py-1 capitalize ${filter === key ? "bg-background font-medium" : "text-muted-foreground"}`}
+              className={`rounded-full px-3 py-1 capitalize ${filter === key ? "bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(10,37,64,0.08)]" : "text-muted-foreground hover:text-foreground"}`}
             >
               {key}
               {key === "unread" && result.ok && result.data.unread > 0 ? ` (${result.data.unread})` : ""}

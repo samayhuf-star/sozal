@@ -23,16 +23,16 @@ export function InlineError({
   className?: string;
 }) {
   return (
-    <div role="alert" className={cn("flex items-start gap-3 rounded-2xl bg-[var(--rose-tile)] px-4 py-3.5 text-sm", className)}>
+    <div role="alert" className={cn("flex items-start gap-3 rounded-lg border border-danger-border bg-danger-soft px-4 py-3.5 text-sm text-danger-ink", className)}>
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" strokeWidth={1.75} />
       <div className="min-w-0 flex-1">
         <p className="font-medium">{title}</p>
-        {message ? <p className="mt-0.5 text-muted-foreground">{message}</p> : null}
-        {hint ? <p className="mt-0.5 text-muted-foreground">{hint}</p> : null}
-        {reference ? <p className="mt-1 text-[12px] text-muted-foreground">Reference: {reference}</p> : null}
+        {message ? <p className="mt-0.5 break-words opacity-90">{message}</p> : null}
+        {hint ? <p className="mt-0.5 break-words opacity-90">{hint}</p> : null}
+        {reference ? <p className="mt-1 text-[12px] opacity-75">Reference: {reference}</p> : null}
       </div>
       {retryHref ? (
-        <Link href={retryHref} className="shrink-0 rounded-full bg-background px-3 py-1 text-[13px] font-medium shadow-[0_0_0_1px_var(--border)]">
+        <Link href={retryHref} className="shrink-0 rounded-md border border-danger-border bg-card px-3 py-1 text-[13px] font-medium text-danger-ink hover:bg-danger-soft">
           Retry
         </Link>
       ) : null}
