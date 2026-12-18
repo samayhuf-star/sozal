@@ -1,12 +1,8 @@
+import type { ScheduledItem as ServerScheduledItem } from "@/lib/youtube/channel";
 import type { ChannelVideo, ChannelPlaylist, Insights, PublicChannelInfo } from "@/lib/youtube/channel-core";
 
-export interface ScheduledItem {
-  id: string;
-  title: string;
-  caption: string;
-  status: string;
-  scheduledAt: string | null;
-}
+export type { ScheduledMedia } from "@/lib/youtube/channel";
+export type ScheduledItem = ServerScheduledItem;
 
 export interface ChannelData {
   connected: true;

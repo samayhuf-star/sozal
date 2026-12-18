@@ -3,6 +3,7 @@ import "server-only";
 import { readFile, writeFile } from "node:fs/promises";
 
 import { prisma } from "@/lib/db";
+import { probeMedia } from "@/lib/youtube/media-probe";
 import { env } from "@/lib/env";
 import { liveAdapter, readFeedRows } from "@/lib/postforme/live";
 import { loadSettings } from "@/lib/settings";
@@ -20,6 +21,7 @@ import {
   type PublicChannelInfo,
   type Visibility,
 } from "@/lib/youtube/channel-core";
+import { parseCaption } from "@/lib/youtube/schedule-meta";
 
 const PAYLOAD_TTL_MS = 15 * 60 * 1000;
 const VISIBILITY_TTL_MS = 6 * 60 * 60 * 1000;
@@ -29,12 +31,42 @@ const RSS_TIMEOUT_MS = 4000;
 const PAGE_TIMEOUT_MS = 6000;
 const VISIBILITY_BUDGET_MS = 40_000;
 
+export interface ScheduledMedia {
+  id: string;
+  kind: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  status: string;
+  url: string | null;
+  durationSec: number | null;
+  resolution: string | null;
+  /** Preview frame generated from the stored video file (null when there is no video). */
+  thumbnailUrl: string | null;
+}
+
 export interface ScheduledItem {
   id: string;
+  /** Post title as stored (for course promos this is the course name). */
   title: string;
+  /** First line of the YouTube caption: the per-video hook / episode name. */
+  episode: string | null;
+  /** Short caption preview (kept for backwards compatibility). */
   caption: string;
+  /** Full caption that will be sent to YouTube (the YouTube caption override when set, else the post caption). */
+  description: string;
+  hashtags: string[];
+  fullVideo: { title: string | null; url: string; videoId: string | null } | null;
   status: string;
   scheduledAt: string | null;
+  timezone: string;
+  createdAt: string;
+  media: ScheduledMedia[];
+  targets: Array<{ account: string; status: string; connected: boolean }>;
+  /** Visibility Sozal sends to YouTube on publish (platform_configurations.youtube.privacy_status). */
+  publishVisibility: string;
+  /** Earlier scheduled posts that use the same caption text and/or the same video file. */
+  repeats: Array<{ id: string; scheduledAt: string | null; sameCaption: boolean; sameMedia: boolean }>;
 }
 
 export interface ChannelPayload {
@@ -262,26 +294,90 @@ async function loadSchedule(workspaceId: string) {
       socialAccount: { workspaceId, platform: "YOUTUBE" },
       post: { workspaceId, dismissedAt: null, status: { in: ["DRAFT", "SCHEDULED"] } },
     },
-    select: { post: { select: { id: true, title: true, caption: true, status: true, scheduledAt: true } } },
+    select: {
+      status: true,
+      captionOverride: true,
+      socialAccount: { select: { displayName: true, username: true, disconnectedAt: true, connectedAt: true } },
+      post: {
+        select: {
+          id: true,
+          title: true,
+          caption: true,
+          status: true,
+          scheduledAt: true,
+          timezone: true,
+          createdAt: true,
+          media: {
+            orderBy: { sortOrder: "asc" },
+            select: { mediaAsset: { select: { id: true, kind: true, filename: true, contentType: true, sizeBytes: true, status: true, publicUrl: true, storageKey: true } } },
+          },
+        },
+      },
+    },
     orderBy: { post: { scheduledAt: "asc" } },
     take: 500,
   });
+  // Prefer the caption of a still-connected YouTube account (that is the text YouTube receives).
+  targets.sort((a, b) => Number(a.socialAccount.disconnectedAt !== null) - Number(b.socialAccount.disconnectedAt !== null));
   const now = Date.now();
   const seen = new Set<string>();
   const upcoming: ScheduledItem[] = [];
   const undatedDrafts: ScheduledItem[] = [];
-  for (const { post } of targets) {
+  for (const target of targets) {
+    const { post } = target;
     if (seen.has(post.id)) continue;
     seen.add(post.id);
+    const samePost = targets.filter((other) => other.post.id === post.id);
+    const ytCaption = samePost.map((other) => other.captionOverride?.trim()).find(Boolean) || post.caption;
+    const parts = parseCaption(ytCaption);
+    const title = post.title?.trim() || post.caption.split("\n")[0].slice(0, 100) || "Untitled";
+    const media: ScheduledMedia[] = [];
+    for (const { mediaAsset } of post.media) {
+      const isVideo = mediaAsset.kind === "VIDEO" || mediaAsset.contentType.startsWith("video/");
+      const probed = isVideo && mediaAsset.status === "ready" ? await probeMedia(mediaAsset.id, mediaAsset.storageKey, mediaAsset.sizeBytes).catch(() => ({ durationSec: null, resolution: null })) : { durationSec: null, resolution: null };
+      media.push({
+        id: mediaAsset.id,
+        kind: mediaAsset.kind,
+        filename: mediaAsset.filename,
+        contentType: mediaAsset.contentType,
+        sizeBytes: mediaAsset.sizeBytes,
+        status: mediaAsset.status,
+        url: mediaAsset.publicUrl,
+        durationSec: probed.durationSec,
+        resolution: probed.resolution,
+        thumbnailUrl: isVideo && mediaAsset.status === "ready" ? `/api/channel/youtube/schedule-thumb/${mediaAsset.id}` : mediaAsset.contentType.startsWith("image/") ? mediaAsset.publicUrl : null,
+      });
+    }
     const item: ScheduledItem = {
       id: post.id,
-      title: post.title?.trim() || post.caption.split("\n")[0].slice(0, 100) || "Untitled",
-      caption: post.caption.slice(0, 200),
+      title,
+      episode: parts.episode,
+      caption: ytCaption.slice(0, 200),
+      description: ytCaption,
+      hashtags: parts.hashtags,
+      fullVideo: parts.fullVideo,
       status: post.status,
       scheduledAt: post.scheduledAt ? post.scheduledAt.toISOString() : null,
+      timezone: post.timezone,
+      createdAt: post.createdAt.toISOString(),
+      media,
+      targets: samePost.map((other) => ({ account: other.socialAccount.displayName || other.socialAccount.username, status: other.status, connected: other.socialAccount.disconnectedAt === null })),
+      publishVisibility: "public",
+      repeats: [],
     };
     if (post.status === "SCHEDULED" && post.scheduledAt && post.scheduledAt.getTime() > now) upcoming.push(item);
     else undatedDrafts.push(item);
+  }
+  // Mark repeats against earlier items in the same list (read-only comparison).
+  for (const list of [upcoming, undatedDrafts]) {
+    list.forEach((item, index) => {
+      const mediaIds = new Set(item.media.map((m) => m.id));
+      for (const earlier of list.slice(0, index)) {
+        const sameCaption = earlier.description.trim() === item.description.trim();
+        const sameMedia = mediaIds.size > 0 && earlier.media.some((m) => mediaIds.has(m.id));
+        if (sameCaption || sameMedia) item.repeats.push({ id: earlier.id, scheduledAt: earlier.scheduledAt, sameCaption, sameMedia });
+      }
+    });
   }
   return { upcoming, undatedDrafts };
 }
