@@ -4,7 +4,7 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Activity, AtSign, BarChart3, Bell, Bookmark, Building2, CalendarDays, CreditCard, History, Inbox, Layers, Menu, Scissors, Sparkles, Users, Video, X } from "lucide-react";
+import { AtSign, Bookmark, CalendarDays, History, Inbox, Menu, Settings, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { AlertBanners } from "@/components/alert-banners";
@@ -17,32 +17,34 @@ import { PageEnter } from "@/components/page-enter";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandMark } from "@/components/brand-mark";
 
-const top = [
-  { href: "/dashboard/settings", label: "Business Profile", icon: Building2 },
-  { href: "/dashboard/compose", label: "Library", icon: Bookmark },
-  { href: "/dashboard/clips", label: "Clips", icon: Scissors },
-];
-
-const publish = [
+const links = [
   { href: "/dashboard", label: "Queue", icon: Inbox },
+  { href: "/dashboard/compose", label: "Library", icon: Bookmark },
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/dashboard/upcoming", label: "Next 30 days", icon: CalendarDays },
-  { href: "/dashboard/autopilot", label: "Content Autopilot", icon: Sparkles },
   { href: "/dashboard/history", label: "Post history", icon: History },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
   { href: "/dashboard/stats", label: "Stats", icon: TrendingUp },
-  { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
-  // Separate app served under the same domain: full page load, not client routing.
-  { href: "/youtube", label: "YouTube", icon: Video, external: true },
-  { href: "/dashboard/team", label: "Team", icon: Users },
-  { href: "/dashboard/billing", label: "Billing", icon: CreditCard },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
-const manage = [
-  { href: "/dashboard/brands", label: "Brands", icon: Layers },
-  { href: "/dashboard/notifications", label: "Notifications", icon: Bell },
-  { href: "/dashboard/settings/jobs", label: "Jobs & activity", icon: Activity },
+// Pages reachable from the Settings hub; Settings stays highlighted on them.
+const settingsSection = [
+  "/dashboard/settings",
+  "/dashboard/clips",
+  "/dashboard/upcoming",
+  "/dashboard/autopilot",
+  "/dashboard/analytics",
+  "/dashboard/team",
+  "/dashboard/billing",
+  "/dashboard/brands",
+  "/dashboard/notifications",
 ];
+
+function isActive(href: string, pathname: string) {
+  if (href === "/dashboard") return pathname === href;
+  if (href === "/dashboard/settings") return settingsSection.some((base) => pathname === base || pathname.startsWith(`${base}/`));
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export interface ShellMembership {
   id: string;
@@ -173,19 +175,11 @@ function NavBody({
         <BrandMark href="/dashboard" />
       </div>
       <nav className="mt-1 flex flex-col gap-0.5">
-        {top.map((link) => (
-          <NavLink key={link.href} {...link} pathname={pathname} onNavigate={onNavigate} />
-        ))}
-        <p className="mt-6 mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">Publish</p>
-        {publish.map((link) => (
-          <NavLink key={link.href} {...link} pathname={pathname} onNavigate={onNavigate} />
-        ))}
-        <p className="mt-6 mb-1.5 px-2.5 text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">Manage</p>
-        {manage.map((link) => (
+        {links.map((link) => (
           <NavLink key={link.href} {...link} pathname={pathname} onNavigate={onNavigate} />
         ))}
         {user.isAdmin ? (
-          <Link href="/admin" onClick={onNavigate} className="rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-secondary hover:text-foreground">
+          <Link href="/admin" onClick={onNavigate} className="mt-3 rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
             Admin
           </Link>
         ) : null}
@@ -208,29 +202,18 @@ function NavLink({
   href,
   label,
   icon: Icon,
-  external,
   pathname,
   onNavigate,
 }: {
   href: string;
   label: string;
   icon: typeof Inbox;
-  external?: boolean;
   pathname: string;
   onNavigate?: () => void;
 }) {
-  // Business Profile (/dashboard/settings) must not light up on /dashboard/settings/jobs.
-  const active = href === "/dashboard" || href === "/dashboard/settings" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  const active = isActive(href, pathname);
   const className = `relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors ${active ? "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:top-1.5 before:bottom-1.5 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-primary" : "text-ink-secondary hover:bg-secondary hover:text-foreground"}`;
   const iconClass = `size-4 ${active ? "text-primary" : "text-muted-foreground"}`;
-  if (external) {
-    return (
-      <a href={href} onClick={onNavigate} className={className}>
-        <Icon className={iconClass} strokeWidth={1.75} />
-        {label}
-      </a>
-    );
-  }
   return (
     <Link href={href} onClick={onNavigate} className={className} aria-current={active ? "page" : undefined}>
       <Icon className={iconClass} strokeWidth={1.75} />

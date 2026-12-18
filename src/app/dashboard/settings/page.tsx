@@ -1,27 +1,10 @@
-import Link from "next/link";
-import { Activity, ChevronRight } from "lucide-react";
-
 import { PickBrand } from "@/components/pick-brand";
+import { SettingsHub } from "@/components/settings-hub";
 import { SettingsForm } from "@/components/settings-form";
 import { BrandProfileForm } from "@/components/brand-profile-form";
 import { inferBrandType } from "@/lib/autopilot/brand-plan";
 import { prisma } from "@/lib/db";
-import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
-
-function JobsLink() {
-  return (
-    <Link href="/dashboard/settings/jobs" className="flex items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-sm border border-border shadow-card hover:border-border-strong">
-      <span className="grid size-9 place-items-center rounded-xl bg-secondary">
-        <Activity className="size-4" strokeWidth={1.75} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium">Jobs &amp; activity</span>
-        <span className="block text-[12px] text-muted-foreground">Background publishing, syncs and connection checks, with retries.</span>
-      </span>
-      <ChevronRight className="size-4 text-muted-foreground" />
-    </Link>
-  );
-}
+import { hasRole, requireUser, resolveWorkspace, userIsAdmin } from "@/lib/auth";
 
 export default async function SettingsPage() {
   const user = await requireUser();
@@ -31,7 +14,7 @@ export default async function SettingsPage() {
     return (
       <div className="space-y-6">
         <PickBrand what="Business Profile" />
-        <JobsLink />
+        <SettingsHub isAdmin={userIsAdmin(user)} />
       </div>
     );
   }
@@ -67,7 +50,7 @@ export default async function SettingsPage() {
           }}
         />
       </div>
-      <JobsLink />
+      <SettingsHub isAdmin={userIsAdmin(user)} />
     </div>
   );
 }
