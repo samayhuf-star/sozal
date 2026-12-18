@@ -4,6 +4,7 @@ import { autopilotMock, writeJson } from "@/lib/autopilot/ai";
 import type { AutopilotKind, AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
 import { alternatingKind } from "@/lib/autopilot/alternation";
 import { shiftDayKey } from "@/lib/time";
+import { ensureHashtags } from "@/lib/social-copy/generate";
 
 const SLIDES: Record<AutopilotKind, [number, number]> = {
   CAROUSEL: [5, 7],
@@ -71,7 +72,7 @@ Kinds:
 
 Rules: English. Each slide heading at most 8 words; slide body at most 22 words (GIF and VIDEO bodies at most 10 words, may be empty).
 Caption: 2-4 short sentences in the brand's voice, ending with a soft call to action, no hashtags in the caption.
-hashtags: 12 relevant hashtags without spaces, mixing broad and niche, most relevant first.
+hashtags: 8 distinct brand/topic hashtags without spaces or #: 1-2 brand tags, the rest specific to that post's topic, mixing broad and niche, most relevant first. Never generic tags like fyp or viral.
 title: a clear title under 80 characters (used for YouTube).
 imagePrompt: a vivid prompt for one photographic background picture for the post, no text or logos in the image.
 videoPrompt: for VIDEO only, a cinematic 5-second vertical clip prompt with no text; otherwise "".
@@ -131,7 +132,12 @@ export async function writePlan(input: { brand: string; settings: AutopilotSetti
         title: String(post.title ?? post.topic ?? input.brand).slice(0, 120),
         slides,
         caption: String(post.caption ?? "").trim(),
-        hashtags: asStringList(post.hashtags).slice(0, 20),
+        hashtags: ensureHashtags(asStringList(post.hashtags), {
+          brand: { name: input.brand, notes: input.settings.notes },
+          topic: String(post.topic ?? ""),
+          title: String(post.title ?? ""),
+          caption: String(post.caption ?? ""),
+        }),
         imagePrompt: String(post.imagePrompt ?? "").slice(0, 600),
         videoPrompt: String(post.videoPrompt ?? "").slice(0, 600),
         status: "planned",

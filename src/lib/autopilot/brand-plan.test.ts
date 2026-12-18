@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { countHashtags } from "@/lib/hashtags";
 import { HASHTAG_LIMITS } from "@/lib/hashtags";
+import { weightedLength } from "@/lib/social-copy/weight";
 
 import {
   brandTagFromName,
@@ -52,11 +53,11 @@ test("link selection per brand type", () => {
   assert.equal(selectLinks({ name: "A" }, "SERVICE").urls.length, 0);
 });
 
-test("hashtag limits: X <= 2, LinkedIn <= 5, Instagram <= 15, brand tag first", () => {
+test("hashtag limits: X <= 2, rich networks 8, Quora 0, brand tag first", () => {
   const topic = Array.from({ length: 30 }, (_, i) => `topic${i}`);
   assert.ok(buildHashtags("X", { brand: app, topicTags: topic }).length <= 2);
-  assert.ok(buildHashtags("LINKEDIN", { brand: app, topicTags: topic }).length <= 5);
-  assert.ok(buildHashtags("INSTAGRAM", { brand: app, topicTags: topic }).length <= 15);
+  assert.equal(buildHashtags("LINKEDIN", { brand: app, topicTags: topic }).length, 8);
+  assert.equal(buildHashtags("INSTAGRAM", { brand: app, topicTags: topic }).length, 8);
   assert.equal(buildHashtags("QUORA", { brand: app, topicTags: topic }).length, 0);
   assert.equal(buildHashtags("INSTAGRAM", { brand: app, topicTags: topic })[0], "KlenzerApps");
   assert.equal(buildHashtags("X", { brand: app, topicTags: ["cleaner"] }).join(","), "KlenzerApps,cleaner");
@@ -78,15 +79,15 @@ test("platform variants: link placement and limits", () => {
 
   const yt = platformVariant("YOUTUBE", draft, app, links);
   assert.ok(yt.caption.includes("https://apps.apple.com/app/id1"), "YouTube description has the link");
-  assert.ok(countHashtags(yt.caption) <= 3);
+  assert.ok(countHashtags(yt.caption) <= 8);
 
   const x = platformVariant("X", { ...draft, caption: draft.caption.repeat(6) }, app, links);
-  assert.ok(x.caption.length <= 280 + 23, `X caption length ${x.caption.length}`);
+  assert.ok(weightedLength(x.caption) <= 280, `X caption weight ${weightedLength(x.caption)}`);
   assert.ok(countHashtags(x.caption) <= 2);
   assert.ok(x.caption.includes("https://apps.apple.com"));
 
   const li = platformVariant("LINKEDIN", draft, app, links);
-  assert.ok(countHashtags(li.caption) <= 5);
+  assert.ok(countHashtags(li.caption) <= 8);
   const none = platformVariant("INSTAGRAM", draft, app, selectLinks({ name: "A" }, "SERVICE"));
   assert.ok(!/Link in bio/.test(none.caption) && none.firstComment === undefined);
 });

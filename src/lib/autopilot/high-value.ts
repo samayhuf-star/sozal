@@ -14,6 +14,7 @@ import {
 } from "@/lib/autopilot/brand-plan";
 import { slots } from "@/lib/autopilot/planner";
 import type { AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
+import { ensureHashtags } from "@/lib/social-copy/generate";
 
 type Written = {
   posts: { topic?: string; title?: string; hook?: string; slides?: { heading?: string; body?: string }[]; caption?: string; hashtags?: string[]; cta?: string }[];
@@ -116,6 +117,7 @@ export async function writeHighValuePlan(input: { brand: BrandProfile; settings:
       const hook = String(post.hook ?? written[0]?.heading ?? "").trim() || caption.split(/(?<=[.!?])\s/)[0].slice(0, 60);
       const scenes = written.slice(post.hook ? 0 : 1, (post.hook ? 0 : 1) + maxScenes);
       for (const extra of factScenes(input.brand, Math.max(0, minScenes - scenes.length), slot.index)) scenes.push(extra);
+      const planTags = ensureHashtags(tags(post.hashtags), { brand: input.brand, topic: String(post.topic ?? ""), title: String(post.title ?? hook), caption });
       plan.push({
         index: slot.index,
         kind: slot.kind,
@@ -124,8 +126,8 @@ export async function writeHighValuePlan(input: { brand: BrandProfile; settings:
         title: String(post.title ?? hook).slice(0, 100),
         slides: [{ heading: hook, body: input.brand.tagline ?? "" }, ...scenes],
         caption,
-        hashtags: tags(post.hashtags),
-        topicTags: tags(post.hashtags),
+        hashtags: planTags,
+        topicTags: planTags,
         hook,
         cta: String(post.cta ?? "").trim() || DEFAULT_CTA[type],
         linkText: linkText(links),
@@ -153,9 +155,10 @@ export async function regenerateCaptionText(input: { brand: BrandProfile; kind: 
       ).catch(() => ({ posts: [] }) as Written);
       const caption = String(result.posts?.[0]?.caption ?? "").trim();
       const quality = checkCaptionQuality(caption, { brand: input.brand });
-      if (quality.ok && !input.avoid.includes(caption)) return { caption, topicTags: tags(result.posts?.[0]?.hashtags), fromTemplate: false };
+      if (quality.ok && !input.avoid.includes(caption)) return { caption, topicTags: ensureHashtags(tags(result.posts?.[0]?.hashtags), { brand: input.brand, caption }), fromTemplate: false };
       retry = [{ index: 0, caption, problems: quality.problems.length ? quality.problems : ["Too similar to an earlier caption."] }];
     }
   }
-  return { caption: templateCaption(input.brand, type, links, input.seed), topicTags: [] as string[], fromTemplate: true };
+  const fallback = templateCaption(input.brand, type, links, input.seed);
+  return { caption: fallback, topicTags: ensureHashtags([], { brand: input.brand, caption: fallback }), fromTemplate: true };
 }

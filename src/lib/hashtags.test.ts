@@ -6,7 +6,8 @@ import { addHashtags, cleanTags, countHashtags, extractHashtags, hashtagLimit, l
 test("limits match the house rules", () => {
   assert.equal(hashtagLimit("X"), 2);
   assert.equal(hashtagLimit("INSTAGRAM"), 15);
-  assert.equal(hashtagLimit("LINKEDIN"), 5);
+  assert.equal(hashtagLimit("LINKEDIN"), 8);
+  assert.equal(hashtagLimit("QUORA"), 0);
 });
 
 test("extract ignores url fragments and duplicates", () => {

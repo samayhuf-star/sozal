@@ -6,12 +6,14 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { savePost } from "@/actions/posts";
+import { suggestPostCopy } from "@/actions/social-copy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/action-toast";
 import { isReminderPlatform, platformById } from "@/lib/platforms";
+import { applySuggestion, fitOverrides, needsHashtags, shouldAutoFill } from "@/lib/social-copy/composer";
 import { TIMEZONES } from "@/lib/time";
 
 /**
@@ -123,6 +125,12 @@ export function Composer({
   const submitting = useRef(false);
   const [restored, setRestored] = useState<null | "unsent" | "maybe-sent">(null);
   const restoreChecked = useRef(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const captionRef = useRef(caption);
+  const autoOverrides = useRef<Record<string, string>>({});
+  useEffect(() => {
+    captionRef.current = caption;
+  }, [caption]);
 
   // Restore an unsent new post after a reload (only for new posts; editing loads from the server).
   useEffect(() => {
@@ -160,6 +168,42 @@ export function Composer({
   const youtube = limits.some((account) => account.platform === "YOUTUBE");
   const reminders = limits.filter((account) => isReminderPlatform(account.platform));
 
+  /** Ask the server for a description and 7-8 hashtags. Never throws; null when nothing came back. */
+  async function fetchSuggestion(timeoutMs: number, filenames: string[] = media.map((item) => item.filename)) {
+    try {
+      const result = await suggestPostCopy({ title, caption: captionRef.current, mediaFilenames: filenames, platforms: limits.map((account) => account.platform), timeoutMs });
+      if (result && result.ok) return { description: result.description, hashtags: result.hashtags };
+    } catch {
+      // Suggestions are optional: saving never depends on them.
+    }
+    return null;
+  }
+
+  /** Add the suggestion to the caption (typed text stays; only missing hashtags are appended) and offer Undo. */
+  function applyToCaption(suggestion: { description: string; hashtags: string[] }, label: string) {
+    const before = captionRef.current;
+    const result = applySuggestion(before, suggestion);
+    if (!result.changed) {
+      toast.info("This caption already has its hashtags.");
+      return;
+    }
+    captionRef.current = result.text;
+    setCaption(result.text);
+    toast.success(label, { action: { label: "Undo", onClick: () => setCaption((current) => (current === result.text ? before : current)) } });
+  }
+
+  async function suggestNow() {
+    if (suggesting) return;
+    setSuggesting(true);
+    const suggestion = await fetchSuggestion(30_000);
+    setSuggesting(false);
+    if (!suggestion) {
+      toast.error("Could not suggest hashtags right now.");
+      return;
+    }
+    applyToCaption(suggestion, "Added a description and hashtags.");
+  }
+
   async function uploadFiles(files: FileList | null) {
     if (!files?.length) return;
     setUploading(true);
@@ -193,6 +237,11 @@ export function Composer({
       const videos = next.filter((item) => item.kind === "VIDEO");
       const images = next.filter((item) => item.kind === "IMAGE");
       setMedia(videos.length ? videos.slice(-1) : images);
+      if (shouldAutoFill({ caption: captionRef.current, uploadedVideo: videos.length > 0 })) {
+        const suggestion = await fetchSuggestion(20_000, videos.slice(-1).map((item) => item.filename));
+        // Typing in the meantime wins: only fill a caption that is still empty.
+        if (suggestion && !captionRef.current.trim()) applyToCaption(suggestion, "Filled in a description and hashtags for your video.");
+      }
     } catch (uploadError) {
       const message = uploadError instanceof Error ? uploadError.message : "Upload failed.";
       setError(message);
@@ -213,20 +262,47 @@ export function Composer({
     }
     startTransition(async () => {
       try {
-        const result = await savePost({
-          postId: post?.id,
+        // Auto hashtags: when the caption has fewer than 7, append the missing ones (typed text is never changed).
+        let finalCaption = caption;
+        let addedTags = false;
+        if (needsHashtags(caption)) {
+          const suggestion = await fetchSuggestion(8_000);
+          if (suggestion) {
+            const applied = applySuggestion(caption, suggestion);
+            if (applied.changed) {
+              finalCaption = applied.text;
+              addedTags = true;
+            }
+          }
+        }
+        // X and Bluesky get a fitted caption of their own unless the user wrote one; Quora gets no hashtags.
+        const fitted = fitOverrides({
+          caption: finalCaption,
+          accounts: limits.map((account) => ({ id: account.id, platform: account.platform })),
+          overrides,
+          auto: autoOverrides.current,
+        });
+        autoOverrides.current = fitted.auto;
+        setOverrides(fitted.overrides);
+        const sentOverrides = Object.entries(fitted.overrides)
+          .filter(([, value]) => value.trim())
+          .map(([accountId, value]) => ({ accountId, caption: value }));
+        const body = {
           title,
-          caption,
           timezone: zone,
           scheduledLocal: when,
           intent,
           accountIds: selected,
+          links: reminders.map((account) => ({ accountId: account.id, url: links[account.id] ?? "" })),
+          mediaIds: media.map((item) => item.id),
+        };
+        const original = {
+          caption,
           overrides: Object.entries(overrides)
             .filter(([, value]) => value.trim())
             .map(([accountId, value]) => ({ accountId, caption: value })),
-          links: reminders.map((account) => ({ accountId: account.id, url: links[account.id] ?? "" })),
-          mediaIds: media.map((item) => item.id),
-        });
+        };
+        const result = await savePost({ postId: post?.id, ...body, caption: finalCaption, overrides: sentOverrides });
         if (!result || typeof result !== "object") {
           throw new Error("No response from the server.");
         }
@@ -239,7 +315,21 @@ export function Composer({
         }
         clearUnsent();
         setRestored(null);
-        toast.success(intent === "draft" ? "Draft saved" : intent === "schedule" ? "Post scheduled" : "Sent to the networks. It shows as Publishing until each one confirms.", { id: toastId });
+        const undoTags =
+          addedTags && intent !== "now"
+            ? {
+                label: "Undo hashtags",
+                onClick: () => {
+                  void savePost({ postId: result.postId, ...body, ...original })
+                    .then((undone) => (undone.ok ? toast.success("Hashtags removed again.") : toast.error("Could not undo the hashtags.")))
+                    .catch(() => toast.error("Could not undo the hashtags."));
+                },
+              }
+            : undefined;
+        toast.success(
+          (intent === "draft" ? "Draft saved" : intent === "schedule" ? "Post scheduled" : "Sent to the networks. It shows as Publishing until each one confirms.") + (addedTags ? " Hashtags were added." : ""),
+          { id: toastId, action: undoTags },
+        );
         router.push(`/dashboard/posts/${result.postId}`);
         router.refresh();
       } catch {
@@ -307,6 +397,12 @@ export function Composer({
         <div className="space-y-2">
           <Label htmlFor="caption">Caption</Label>
           <Textarea id="caption" rows={4} className="min-h-20" value={caption} onChange={(event) => setCaption(event.target.value)} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" size="sm" disabled={suggesting || uploading} onClick={() => void suggestNow()}>
+              {suggesting ? "Writing…" : "Auto hashtags & description"}
+            </Button>
+            <span className="text-xs text-muted-foreground">Adds 7-8 hashtags for this brand. Your own words stay as they are.</span>
+          </div>
           <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
             {limits.map((account) => (
               <span key={account.id} className={caption.length > account.limit ? "text-destructive" : ""}>

@@ -12,6 +12,9 @@ import { captionVariants, currentFormat, formatSwitch, isChangeable, lastUndoabl
 import { brandProfileOf } from "@/lib/post-creative";
 import { swapPostMedia } from "@/lib/post-media";
 import { platformById } from "@/lib/platforms";
+import { extractHashtags } from "@/lib/hashtags";
+import { ensureHashtags } from "@/lib/social-copy/generate";
+import { platformCopy, withHashtags } from "@/lib/social-copy/platform";
 
 /** Load a post the caller may edit (editor or above in its brand). requireUser applies the email allowlist. */
 async function changeContext(postId: string) {
@@ -77,10 +80,20 @@ export async function regenerateCaption(postId: string) {
     const brand = await brandProfileOf(post.workspaceId);
     const format = currentFormat(post.media.map((item) => item.mediaAsset));
     const result = await regenerateCaptionText({ brand, kind: format === "GIF" ? "GIF" : "VIDEO", avoid: [post.caption], seed: Date.now() % 997 });
-    await prisma.post.update({ where: { id: post.id }, data: { caption: result.caption } });
-    await audit({ actorId: user.id, action: "post.change", entityType: "post", entityId: post.id, metadata: { kind: "caption", ai: true, fromTemplate: result.fromTemplate, before: { caption: post.caption }, after: { caption: result.caption } } });
+    // Keep the post's own hashtags when it has 7 or more; otherwise use the new 7-8 (existing ones first).
+    const kept = extractHashtags(post.caption);
+    const tags = kept.length >= 7 ? kept.slice(0, 8) : ensureHashtags([...kept, ...result.topicTags], { brand, caption: result.caption });
+    const caption = withHashtags(result.caption, tags);
+    // Re-apply the per-network captions: accounts that had their own text, plus X, Bluesky and Quora (which need fitting).
+    const redo = post.targets.filter((target) => target.captionOverride || ["X", "BLUESKY", "QUORA"].includes(target.socialAccount.platform));
+    const newOverrides = redo.map((target) => ({ id: target.id, captionOverride: platformCopy(target.socialAccount.platform, { description: result.caption, hashtags: tags }) }));
+    await prisma.$transaction([
+      prisma.post.update({ where: { id: post.id }, data: { caption } }),
+      ...newOverrides.map((item) => prisma.postTarget.update({ where: { id: item.id }, data: { captionOverride: item.captionOverride } })),
+    ]);
+    await audit({ actorId: user.id, action: "post.change", entityType: "post", entityId: post.id, metadata: { kind: "caption", ai: true, fromTemplate: result.fromTemplate, before: { caption: post.caption, overrides: redo.map((target) => ({ id: target.id, captionOverride: target.captionOverride })) }, after: { caption } } });
     refresh(post.id);
-    return { ok: true as const, caption: result.caption };
+    return { ok: true as const, caption };
   });
 }
 
@@ -123,8 +136,12 @@ export async function undoLastChange(postId: string) {
     const history = await prisma.auditLog.findMany({ where: { entityType: "post", entityId: post.id, action: { in: ["post.change", "post.change.undo"] } }, orderBy: { createdAt: "desc" }, take: 50 });
     const last = lastUndoableChange(history);
     if (!last) return actionError("NOT_FOUND", "Nothing to undo.");
-    const before = ((last.metadata ?? {}) as { before?: { caption?: string; mediaIds?: string[] } }).before ?? {};
+    const before = ((last.metadata ?? {}) as { before?: { caption?: string; mediaIds?: string[]; overrides?: { id: string; captionOverride: string | null }[] } }).before ?? {};
     if (typeof before.caption === "string") await prisma.post.update({ where: { id: post.id }, data: { caption: before.caption } });
+    for (const item of before.overrides ?? []) {
+      // Only targets of this post (ids come from our own audit log).
+      if (post.targets.some((target) => target.id === item.id)) await prisma.postTarget.update({ where: { id: item.id }, data: { captionOverride: item.captionOverride } });
+    }
     if (Array.isArray(before.mediaIds)) {
       const result = await swapPostMedia({ postId: post.id, mediaIds: before.mediaIds, allowedWorkspaceIds: [post.workspaceId], actorId: user.id });
       if (!result.ok) return actionError("VALIDATION", result.error);

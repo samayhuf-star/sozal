@@ -6,6 +6,8 @@ import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { clipperHealthy, downloadClip, engineStatus, startEngineJob, type EngineClip } from "@/lib/clipper";
 import { prisma } from "@/lib/db";
 import { storeApiMedia } from "@/lib/api-media";
+import { clipCopyInput, clipDraftFields } from "@/lib/social-copy/clip";
+import { generateSocialCopy } from "@/lib/social-copy/generate";
 
 async function editorContext() {
   const user = await requireUser();
@@ -109,12 +111,17 @@ export async function draftFromClip(jobId: string, clipIndex: number) {
 
   const job = await prisma.clipJob.findFirst({ where: { id: jobId, workspaceId: current.workspaceId } });
   const clip = ((job?.result ?? []) as unknown as EngineClip[])[clipIndex];
+  // Relevant description + 7-8 hashtags. generateSocialCopy never throws: on AI trouble it returns the clip's own
+  // description with brand/keyword tags.
+  const workspace = await prisma.workspace.findUnique({ where: { id: current.workspaceId } });
+  const copy = await generateSocialCopy(clipCopyInput({ ...(workspace ?? { name: current.workspace.name }), notes: "" }, clip));
+  const fields = clipDraftFields(clip, copy);
   const post = await prisma.post.create({
     data: {
       workspaceId: current.workspaceId,
       authorId: user.id,
-      title: clip?.title ?? null,
-      caption: clip?.description ?? "",
+      title: fields.title,
+      caption: fields.caption,
       status: "DRAFT",
       timezone: current.workspace.timezone,
       media: { create: { mediaAssetId: imported.mediaId, sortOrder: 0 } },

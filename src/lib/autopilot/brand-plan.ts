@@ -6,6 +6,8 @@
 import { fitText } from "@/lib/autopilot/captions";
 import { cleanTags, hashtagLimit, normalizeTag } from "@/lib/hashtags";
 import { PLATFORMS } from "@/lib/platforms";
+import { fitCaptionForPlatform } from "@/lib/social-copy/platform";
+import { truncateWeighted, weightedLength } from "@/lib/social-copy/weight";
 
 export const BRAND_TYPES = ["YOUTUBE_CHANNEL", "VIDEO_SERIES", "COURSE", "SAAS", "MOBILE_APP", "GYM", "HOSTEL", "VILLA", "SERVICE", "OTHER"] as const;
 export type BrandType = (typeof BRAND_TYPES)[number];
@@ -130,15 +132,15 @@ export function selectLinks(profile: BrandProfile, type: BrandType = inferBrandT
 
 /** How many hashtags read well on each network (never above the house limit in hashtags.ts). */
 export const RECOMMENDED_TAGS: Record<string, number> = {
-  INSTAGRAM: 10,
+  INSTAGRAM: 8,
   X: 2,
-  LINKEDIN: 4,
-  FACEBOOK: 3,
-  YOUTUBE: 3,
-  TIKTOK: 5,
-  TIKTOK_BUSINESS: 5,
-  THREADS: 1,
-  PINTEREST: 5,
+  LINKEDIN: 8,
+  FACEBOOK: 8,
+  YOUTUBE: 8,
+  TIKTOK: 8,
+  TIKTOK_BUSINESS: 8,
+  THREADS: 8,
+  PINTEREST: 8,
   BLUESKY: 2,
   QUORA: 0,
 };
@@ -153,8 +155,8 @@ export function buildHashtags(platform: string, input: { brand: BrandProfile; to
   if (limit === 0) return [];
   const brandTags = cleanTags([...(input.brand.brandHashtags ?? []), brandTagFromName(input.brand.name)]);
   const topic = cleanTags(input.topicTags);
-  // Keep room for topic tags: at most half of the slots (rounded up for tiny limits) go to the brand.
-  const brandSlots = limit <= 2 ? 1 : Math.ceil(limit / 2);
+  // Keep room for topic tags: one brand tag on the short networks, two on the others.
+  const brandSlots = limit <= 2 ? 1 : 2;
   const picked = [...brandTags.slice(0, brandSlots), ...topic];
   return cleanTags([...picked, ...brandTags.slice(brandSlots)]).slice(0, limit);
 }
@@ -212,9 +214,12 @@ export function platformVariant(platform: string, draft: CaptionDraft, brand: Br
     case "THREADS": {
       const inline = tags.join(" ");
       const link = links.urls[0]?.url ?? "";
-      const reserve = (link ? URL_COST + 1 : 0) + (inline ? inline.length + 1 : 0);
-      const text = fitText(body, Math.max(40, limit - reserve - 2));
-      return { caption: [text, link, inline].filter(Boolean).join(platform === "X" ? " " : "\n").trim() };
+      const micro = platform !== "THREADS";
+      const weigh = micro ? weightedLength : (value: string) => value.length;
+      const reserve = (link ? URL_COST + 1 : 0) + (inline ? weigh(inline) + 1 : 0);
+      const text = micro ? truncateWeighted(body, Math.max(40, limit - reserve - 2)) : fitText(body, Math.max(40, limit - reserve - 2));
+      const caption = [text, link, inline].filter(Boolean).join(platform === "X" ? " " : "\n").trim();
+      return { caption: micro && weightedLength(caption) > limit ? fitCaptionForPlatform(platform, caption) : caption };
     }
     case "LINKEDIN":
     case "FACEBOOK":
@@ -368,6 +373,7 @@ Every caption must:
 - state one specific benefit taken from the facts above, and name ${brand.name} or the product;
 - end with one clear call to action that fits the link (${links.label});
 - be 2-4 short sentences, plain English, no hashtags, no links, no emoji spam.
+hashtags: exactly 7-8 distinct hashtags per post, CamelCase, no spaces, no # sign: 1-2 brand tags (${brand.brandHashtags?.length ? brand.brandHashtags.map((tag) => `#${tag.replace(/^#/, "")}`).join(" ") : `#${brandTagFromName(brand.name)}`}) and the rest specific to that post's topic, mixing broad and niche, most relevant first. No generic tags like fyp or viral.
 Never use stock phrases such as "unlock the power", "game-changer", "take it to the next level", "in today's fast-paced world".
 Never invent statistics, prices, discounts, awards, ratings or customer quotes.
 Each scene: heading up to 8 words, body up to 10 words (may be empty). Scene 1 is the hook shown as the thumbnail.
