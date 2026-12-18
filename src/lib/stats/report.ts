@@ -5,11 +5,13 @@ import { prisma } from "@/lib/db";
 import type { DateRange } from "@/lib/date-range";
 import { platformById } from "@/lib/platforms";
 import { FOLLOWER_GAPS } from "@/lib/stats/followers";
+import { broaderRangeHint, emptyPeriodLabel, mergeHistory, postHistoryByAccount, NO_HISTORY } from "@/lib/stats/period-label";
+import { resolveDateRange } from "@/lib/date-range";
 import { viewsLabelKind, VIEWS_LABEL_TEXT, type ViewsLabelKind } from "@/lib/views-label";
 import { METRIC_GAP_REASON, METRICS, type Metric, type StoredPost } from "@/lib/stats/notes";
 
 const DAY = 86_400_000;
-/** Up to this many days, numbers are always "posts made in this window" (weekly readings can't bracket a short window). */
+/** Up to this many days, numbers are always "posts made in this window" (daily readings can't show day-by-day gains for a short window). */
 const SHORT_RANGE_DAYS = 14;
 /** A reading counts as the window's baseline when it was taken at most this long before the window starts. */
 const BASELINE_SLACK_MS = 1.5 * DAY;
@@ -50,6 +52,8 @@ export type AccountStatsRow = {
   postsRead: number;
   /** Why views are missing, when they are: distinct from "the platform doesn't share them". */
   viewsLabel: { kind: ViewsLabelKind; text: string } | null;
+  /** Text for "0 posts in this window": names the window and the last post date (see period-label.ts). */
+  emptyLabel: string;
   trend: (number | null)[];
 };
 
@@ -70,6 +74,8 @@ export async function statsReport(input: { workspaceIds: string[]; brands: Map<s
   const latest = await latestReadings(ids);
   const collected = await collectPosts(accounts, latest.ok);
   const windowPosts = postsInRange(collected, range);
+  const histories = postHistoryByAccount(collected);
+  const emptyLabelFor = (history: Parameters<typeof emptyPeriodLabel>[0]["history"]) => emptyPeriodLabel({ from: range.from, to: range.to, start: range.start, timeZone: range.timeZone, history });
 
   // Light list of readings (no per-post JSON) for trends and finding the window's baseline/end readings.
   const lightSince = new Date(Math.min(range.start.getTime() - 2 * DAY, Date.now() - 120 * DAY));
@@ -123,6 +129,7 @@ export async function statsReport(input: { workspaceIds: string[]; brands: Map<s
       postsInWindow: mine.length,
       postsRead: reading?.postsRead ?? 0,
       viewsLabel: null,
+      emptyLabel: emptyLabelFor(histories.get(account.id) ?? NO_HISTORY),
       trend: light.filter((item) => item.socialAccountId === account.id).slice(-12).map((item) => item.views),
     };
 
@@ -164,7 +171,11 @@ export async function statsReport(input: { workspaceIds: string[]; brands: Map<s
   const lastReading = rows.reduce<Date | null>((last, row) => (row.capturedAt && (!last || row.capturedAt > last) ? row.capturedAt : last), null);
   const gainedCount = rows.filter((row) => row.basis === "gained").length;
   top.sort((a, b) => b.value - a.value);
+  const wholeHistory = mergeHistory(rows.map((row) => histories.get(row.accountId) ?? NO_HISTORY));
+  const wider = (["30d", "90d"] as const).map((key) => ({ ...resolveDateRange({ range: key }, range.timeZone), key }));
   return {
+    emptyLabel: emptyLabelFor(wholeHistory),
+    broaderRange: windowPosts.length === 0 ? broaderRangeHint({ currentKey: range.key, currentDays: range.days, ranges: wider, postDates: collected.map((post) => post.postedAt) }) : null,
     rows,
     totals,
     totalsLabelKinds: rows.filter((row) => row.connected && row.viewsLabel).map((row) => row.viewsLabel!.kind),
@@ -185,7 +196,7 @@ function viewsLabelFor(row: AccountStatsRow, hasReading: boolean) {
     postsInWindow: row.postsInWindow,
     gainedBasis: row.basis === "gained",
   });
-  return kind === "value" ? null : { kind, text: VIEWS_LABEL_TEXT[kind] };
+  return kind === "value" ? null : { kind, text: kind === "no_posts" ? row.emptyLabel : VIEWS_LABEL_TEXT[kind] };
 }
 
 function asTop(post: StoredPost, account: { id: string; workspaceId: string; platform: string; username: string }): AnalyticsPost {
@@ -241,8 +252,8 @@ function fillCells(row: AccountStatsRow, context: { hasReading: boolean; followe
   if (row.basis !== "gained" && row.postsInWindow === 0) {
     row.mergedStatus =
       row.platform === "PINTEREST" && row.postsRead === 0
-        ? { text: VIEWS_LABEL_TEXT.no_posts, tone: "muted", note: METRIC_GAP_REASON.PINTEREST }
-        : { text: VIEWS_LABEL_TEXT.no_posts, tone: "muted" };
+        ? { text: row.emptyLabel, tone: "muted", note: METRIC_GAP_REASON.PINTEREST }
+        : { text: row.emptyLabel, tone: "muted" };
     return;
   }
   for (const key of METRICS) {

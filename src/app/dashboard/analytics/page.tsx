@@ -7,6 +7,7 @@ import { InlineError } from "@/components/inline-error";
 import { NetworkMark } from "@/components/network-mark";
 import { StatsRefreshButton } from "@/components/stats-refresh-button";
 import { addNumber, collectPosts, emptyNumbers, latestReadings, postsInRange, scopeAccounts, type AnalyticsPost } from "@/lib/analytics";
+import { broaderRangeHint, emptyPeriodLabel, mergeHistory, NO_HISTORY, postHistoryByAccount } from "@/lib/stats/period-label";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { rangeQuery, resolveDateRange } from "@/lib/date-range";
 import { load } from "@/lib/load";
@@ -40,9 +41,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const loaded = await load("analytics", async () => {
     const accounts = await scopeAccounts(workspaceIds);
     const latest = await latestReadings(accounts.map((account) => account.id));
-    const posts = postsInRange(await collectPosts(accounts, latest.ok), range);
+    const collected = await collectPosts(accounts, latest.ok);
+    const posts = postsInRange(collected, range);
+    const histories = postHistoryByAccount(collected);
+    const wider = (["30d", "90d"] as const).map((key) => ({ ...resolveDateRange({ range: key }, range.timeZone), key }));
+    const broaderRange = posts.length === 0 ? broaderRangeHint({ currentKey: range.key, currentDays: range.days, ranges: wider, postDates: collected.map((post) => post.postedAt) }) : null;
     const lastSynced = [...latest.any.values()].reduce<Date | null>((last, row) => (!last || row.capturedAt > last ? row.capturedAt : last), null);
-    return { accounts, posts, lastSynced, latestOk: new Set(latest.ok.keys()), latestAny: new Map(latest.any) };
+    return { accounts, posts, histories, broaderRange, lastSynced, latestOk: new Set(latest.ok.keys()), latestAny: new Map(latest.any) };
   });
 
   const header = (
@@ -69,7 +74,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     );
   }
 
-  const { accounts, posts, lastSynced, latestOk, latestAny } = loaded.data;
+  const { accounts, posts, histories, broaderRange, lastSynced, latestOk, latestAny } = loaded.data;
+  const emptyLabelFor = (history: Parameters<typeof emptyPeriodLabel>[0]["history"]) => emptyPeriodLabel({ from: range.from, to: range.to, start: range.start, timeZone: range.timeZone, history });
   const syncedText = lastSynced ? `Stats last synced ${formatInZone(lastSynced, zone)}.` : "Stats haven't been synced yet.";
 
   if (accounts.length === 0 || posts.length === 0) {
@@ -78,10 +84,16 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         {header}
         <EmptyState
           icon={BarChart3}
-          title={accounts.length === 0 ? "No connected accounts" : "No posts in this window"}
-          description={accounts.length === 0 ? "Connect an account to see numbers for its posts." : `${syncedText} Try a longer range, or sync to read the latest posts.`}
+          title={accounts.length === 0 ? "No connected accounts" : emptyLabelFor(mergeHistory(accounts.map((account) => histories.get(account.id) ?? NO_HISTORY)))}
+          description={accounts.length === 0 ? "Connect an account to see numbers for its posts." : `${syncedText} Stats sync daily at 8:30 AM BDT. Try a longer range, or sync to read the latest posts.`}
           action={accounts.length === 0 ? { label: "Connect an account", href: "/dashboard/accounts" } : canSync ? <StatsRefreshButton label="Sync now" variant="default" /> : undefined}
-          secondaryAction={accounts.length > 0 && range.key !== "90d" ? { label: "Show last 90 days", href: `/dashboard/analytics?${rangeQuery({ key: "90d" }, { sort })}` } : undefined}
+          secondaryAction={
+            accounts.length > 0 && range.key !== "90d"
+              ? broaderRange === "30d"
+                ? { label: "Show last 30 days", href: `/dashboard/analytics?${rangeQuery({ key: "30d" }, { sort })}` }
+                : { label: "Show last 90 days", href: `/dashboard/analytics?${rangeQuery({ key: "90d" }, { sort })}` }
+              : undefined
+          }
         />
       </div>
     );
@@ -102,7 +114,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     .map((account) => {
       const mine = posts.filter((post) => post.accountId === account.id);
       const kind = viewsLabelKind({ views: mine.some((post) => post.views !== null) ? 1 : null, hasReading: latestOk.has(account.id), readFailed: readFailedFor.has(account.id), postsInWindow: mine.length });
-      return { account, views: viewsBy.get(account.id) ?? 0, count: mine.length, missing: kind === "value" ? null : VIEWS_LABEL_TEXT[kind] };
+      return { account, views: viewsBy.get(account.id) ?? 0, count: mine.length, missing: kind === "value" ? null : kind === "no_posts" ? emptyLabelFor(histories.get(account.id) ?? NO_HISTORY) : VIEWS_LABEL_TEXT[kind] };
     })
     .sort((a, b) => b.views - a.views);
   const max = Math.max(1, ...bars.map((bar) => bar.views));
@@ -144,7 +156,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               <span className="h-2.5 rounded-full bg-secondary">
                 <span className="block h-full rounded-full bg-primary/80" style={{ width: `${Math.round((views / max) * 100)}%` }} />
               </span>
-              <span className="w-44 text-right text-[12px] text-muted-foreground tabular-nums">{missing ?? views.toLocaleString("en-US")}</span>
+              <span className="w-44 text-right text-[12px] leading-snug text-muted-foreground tabular-nums">{missing ?? views.toLocaleString("en-US")}</span>
             </li>
           ))}
         </ul>

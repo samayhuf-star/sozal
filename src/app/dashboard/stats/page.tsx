@@ -78,9 +78,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const { rows, totals, totalsLabelKinds, followers, topPosts, basis, postsInWindow, disconnected } = loaded.data;
+  const { rows, totals, totalsLabelKinds, followers, topPosts, basis, postsInWindow, disconnected, emptyLabel, broaderRange } = loaded.data;
   const totalsLabelKind = aggregateViewsLabel(totalsLabelKinds);
-  const totalsMissing = totalsLabelKind ? VIEWS_LABEL_TEXT[totalsLabelKind] : postsInWindow === 0 ? VIEWS_LABEL_TEXT.no_posts : VIEWS_LABEL_TEXT.not_shared;
+  const totalsMissing = totalsLabelKind ? VIEWS_LABEL_TEXT[totalsLabelKind] : postsInWindow === 0 ? emptyLabel : VIEWS_LABEL_TEXT.not_shared;
   const maxViews = Math.max(1, ...rows.map((row) => row.numbers.views ?? 0));
   const basisText =
     basis === "gained"
@@ -121,8 +121,8 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
               <Tile
                 key={key}
                 label={LABELS[key]}
-                value={totals[key] !== null ? fmt(totals[key]) : key === "views" ? totalsMissing : postsInWindow === 0 ? VIEWS_LABEL_TEXT.no_posts : "Not shared"}
-                hint={basisText}
+                value={totals[key] !== null ? fmt(totals[key]) : postsInWindow === 0 ? "No posts" : key === "views" ? totalsMissing : "Not shared"}
+                hint={totals[key] === null && postsInWindow === 0 ? emptyLabel : basisText}
               />
             ))}
           </div>
@@ -131,8 +131,16 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             {basis === "gained"
               ? "Totals are what posts gained between the reading at the start of the window and the latest reading in it."
               : range.days <= 14
-                ? "For short windows Sozal counts posts made in the window with their lifetime numbers (weekly readings can't show day-by-day gains)."
+                ? "For short windows Sozal counts posts made in the window with their lifetime numbers (Daily stats sync at 8:30 AM BDT)."
                 : "There's no reading from the start of this window, so totals are the lifetime numbers of posts made in it. Gains show once two readings bracket the window."}
+            {broaderRange ? (
+              <>
+                {" "}
+                <Link href={`/dashboard/stats?${rangeQuery({ key: broaderRange })}`} className="whitespace-nowrap underline underline-offset-2 hover:text-foreground">
+                  Show last {broaderRange === "30d" ? "30" : "90"} days
+                </Link>
+              </>
+            ) : null}
           </p>
 
           <div className="rounded-xl bg-card p-5 border border-border shadow-card">
@@ -147,7 +155,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                   <span className="h-2.5 rounded-full bg-secondary">
                     <span className="block h-full rounded-full bg-primary/80" style={{ width: `${Math.round(((row.numbers.views ?? 0) / maxViews) * 100)}%` }} />
                   </span>
-                  <span className="w-44 text-right text-[12px] text-muted-foreground tabular-nums">
+                  <span className="w-44 text-right text-[12px] leading-snug text-muted-foreground tabular-nums">
                     {!row.connected ? <span className="text-destructive">Not connected</span> : row.numbers.views === null ? (row.viewsLabel?.text ?? VIEWS_LABEL_TEXT.not_shared) : fmt(row.numbers.views)}
                   </span>
                 </li>
