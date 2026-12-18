@@ -12,6 +12,7 @@ import {
   parsePlaylists,
   parseRssViews,
   parseVideoIds,
+  pickYoutubeWorkspaceId,
   summarizeVideos,
   watchHtmlUnlisted,
   type ChannelPlaylist,
@@ -286,6 +287,16 @@ async function loadSchedule(workspaceId: string) {
 }
 
 // ---------- main ----------
+
+/** The workspace (among those in scope) that owns the connected YouTube channel. Single-id scope returns that id. */
+export async function resolveYoutubeWorkspaceId(workspaceIds: string[]): Promise<string | null> {
+  if (workspaceIds.length <= 1) return workspaceIds[0] ?? null;
+  const candidates = await prisma.socialAccount.findMany({
+    where: { workspaceId: { in: workspaceIds }, platform: "YOUTUBE", disconnectedAt: null, postformeAccountId: { not: null } },
+    select: { workspaceId: true, health: true, connectedAt: true },
+  });
+  return pickYoutubeWorkspaceId(workspaceIds, candidates);
+}
 
 async function pickAccount(workspaceId: string, accountId?: string) {
   const accounts = await prisma.socialAccount.findMany({

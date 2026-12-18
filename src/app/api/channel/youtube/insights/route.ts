@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { apiError, withApi } from "@/lib/api-error";
 import { getCurrentUser, resolveWorkspace } from "@/lib/auth";
 import { writeJson } from "@/lib/autopilot/ai";
-import { getChannelData } from "@/lib/youtube/channel";
+import { getChannelData, resolveYoutubeWorkspaceId } from "@/lib/youtube/channel";
 import { fallbackInsights, sanitizeInsights, sortVideos, summarizeVideos, type ChannelVideo, type Insights } from "@/lib/youtube/channel-core";
 
 export const dynamic = "force-dynamic";
@@ -40,13 +40,14 @@ function buildPrompt(videos: ChannelVideo[], subset: boolean) {
 export const POST = withApi(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return apiError("UNAUTHENTICATED", "Sign in to analyze your channel.");
-  const { current } = await resolveWorkspace(user.id);
+  const { current, scope } = await resolveWorkspace(user.id);
   if (!current) return apiError("NOT_FOUND", "No brand selected.");
+  const workspaceId = (await resolveYoutubeWorkspaceId(scope.map((m) => m.workspaceId))) ?? current.workspaceId;
 
   const body = (await request.json().catch(() => ({}))) as { videoIds?: unknown };
   const videoIds = Array.isArray(body.videoIds) ? body.videoIds.filter((id): id is string => typeof id === "string").slice(0, 500) : [];
 
-  const data = await getChannelData(current.workspaceId);
+  const data = await getChannelData(workspaceId);
   if (!data.connected) return apiError("NOT_FOUND", "Connect a YouTube channel first.");
   const wanted = new Set(videoIds);
   const subset = wanted.size > 0;

@@ -469,3 +469,22 @@ export function sanitizeInsights(raw: unknown, validIds: ReadonlySet<string>): I
   if (!good.length && !bad.length && !steps.length) return null;
   return { summary: summary.slice(0, 600), doingGood: good, doingBad: bad, nextSteps: steps };
 }
+
+export interface YoutubeAccountCandidate {
+  workspaceId: string;
+  health: string;
+  connectedAt: Date | string | number;
+}
+
+/**
+ * Which workspace's YouTube channel to show for the workspaces in scope (membership order).
+ * Prefers a HEALTHY account, then the most recently connected. With no YouTube account at all,
+ * falls back to the first workspace id (null when the scope is empty).
+ */
+export function pickYoutubeWorkspaceId(workspaceIds: string[], candidates: YoutubeAccountCandidate[]): string | null {
+  if (workspaceIds.length <= 1) return workspaceIds[0] ?? null;
+  const inScope = candidates.filter((c) => workspaceIds.includes(c.workspaceId));
+  const time = (c: YoutubeAccountCandidate) => new Date(c.connectedAt).getTime();
+  const ranked = [...inScope].sort((a, b) => Number(b.health === "HEALTHY") - Number(a.health === "HEALTHY") || time(b) - time(a));
+  return ranked[0]?.workspaceId ?? workspaceIds[0];
+}

@@ -128,3 +128,24 @@ test("fallback and AI insight shaping", () => {
   assert.equal(cleaned.nextSteps[0].priority, "medium");
   assert.equal(sanitizeInsights({ nope: true }, new Set()), null);
 });
+
+import { pickYoutubeWorkspaceId } from "./channel-core";
+
+test("pickYoutubeWorkspaceId: single id, empty, none connected", () => {
+  assert.equal(pickYoutubeWorkspaceId(["a"], [{ workspaceId: "b", health: "HEALTHY", connectedAt: 1 }]), "a");
+  assert.equal(pickYoutubeWorkspaceId([], []), null);
+  assert.equal(pickYoutubeWorkspaceId(["a", "b"], []), "a");
+});
+
+test("pickYoutubeWorkspaceId: finds the brand with YouTube, prefers healthy then newest", () => {
+  assert.equal(pickYoutubeWorkspaceId(["a", "b", "c"], [{ workspaceId: "c", health: "HEALTHY", connectedAt: 5 }]), "c");
+  assert.equal(
+    pickYoutubeWorkspaceId(["a", "b", "c"], [
+      { workspaceId: "a", health: "NEEDS_RECONNECT", connectedAt: 9 },
+      { workspaceId: "b", health: "HEALTHY", connectedAt: 1 },
+      { workspaceId: "c", health: "HEALTHY", connectedAt: 3 },
+    ]),
+    "c",
+  );
+  assert.equal(pickYoutubeWorkspaceId(["a", "b"], [{ workspaceId: "z", health: "HEALTHY", connectedAt: 1 }]), "a");
+});
