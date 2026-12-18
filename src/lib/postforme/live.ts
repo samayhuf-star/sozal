@@ -2,6 +2,7 @@ import "server-only";
 
 import { env } from "@/lib/env";
 import { failureText, GENERIC_FAILURE, redactUpstream } from "@/lib/postforme/error-text";
+import { nextCursor } from "@/lib/postforme/cursor";
 import { loadSettings } from "@/lib/settings";
 import type {
   AccountFeed,
@@ -29,7 +30,7 @@ export class PostForMeError extends Error {
   }
 }
 
-export { redactUpstream };
+export { redactUpstream, nextCursor };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // The admin-saved key lives in the database. Load it before every call so a
@@ -132,15 +133,6 @@ async function authUrl(body: Record<string, unknown>) {
   const url = response.url ?? response.auth_url;
   if (!url) throw new PostForMeError(200, "The network did not return a connect link.");
   return { url };
-}
-
-function nextCursor(body: unknown) {
-  if (!body || typeof body !== "object") return null;
-  const record = body as Record<string, unknown>;
-  const meta = record.meta && typeof record.meta === "object" ? (record.meta as Record<string, unknown>) : {};
-  const paging = record.paging && typeof record.paging === "object" ? (record.paging as Record<string, unknown>) : {};
-  const value = record.next_cursor ?? record.nextCursor ?? meta.next_cursor ?? paging.next;
-  return typeof value === "string" && value ? value : null;
 }
 
 /** Networks whose connect flow needs extra data from us. */
@@ -346,27 +338,50 @@ export function feedPost(value: unknown, index: number): FeedPost | null {
   };
 }
 
-async function readAccountFeed(accountId: string, maxPages: number): Promise<AccountFeed> {
-  const posts: FeedPost[] = [];
+const FEED_PAGE_DELAY_MS = 200;
+const FEED_MAX_PAGES_CAP = 20;
+
+function rowsOf(body: unknown): unknown[] {
+  const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  return Array.isArray(body) ? body : Array.isArray(root.data) ? root.data : Array.isArray(root.posts) ? root.posts : [];
+}
+
+/**
+ * Walks every page of an account feed (cursor + has_more), de-duplicating rows by platform_post_id / id.
+ * Waits ~200ms between pages to stay well under Post for Me's 5 requests/second limit.
+ */
+export async function readFeedRows(
+  accountId: string,
+  options?: { maxPages?: number; delayMs?: number },
+): Promise<{ rows: Record<string, unknown>[]; complete: boolean }> {
+  const maxPages = Math.max(1, Math.min(options?.maxPages ?? 10, FEED_MAX_PAGES_CAP));
+  const delayMs = options?.delayMs ?? FEED_PAGE_DELAY_MS;
+  const rows: Record<string, unknown>[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
   for (let page = 0; page < maxPages; page += 1) {
+    if (page > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     const query = new URLSearchParams({ expand: "metrics", limit: "50" });
     if (cursor) query.set("cursor", cursor);
     const body = await request<unknown>(`/v1/social-account-feeds/${encodeURIComponent(accountId)}?${query.toString()}`);
-    const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-    const rows = Array.isArray(body) ? body : Array.isArray(root.data) ? root.data : Array.isArray(root.posts) ? root.posts : [];
     let added = 0;
-    rows.forEach((row, index) => {
-      const post = feedPost(row, posts.length + index);
+    rowsOf(body).forEach((row, index) => {
+      if (!row || typeof row !== "object") return;
+      const post = feedPost(row, rows.length + index);
       if (!post || seen.has(post.id)) return;
       seen.add(post.id);
-      posts.push(post);
+      rows.push(row as Record<string, unknown>);
       added += 1;
     });
     cursor = nextCursor(body);
     // Stop when there is no next page, or a page brought nothing new (a cursor we can't follow).
-    if (!cursor || added === 0) return { posts, complete: true };
+    if (!cursor || added === 0) return { rows, complete: true };
   }
-  return { posts, complete: false };
+  return { rows, complete: false };
+}
+
+async function readAccountFeed(accountId: string, maxPages: number): Promise<AccountFeed> {
+  const { rows, complete } = await readFeedRows(accountId, { maxPages });
+  const posts = rows.map((row, index) => feedPost(row, index)).filter((post): post is FeedPost => Boolean(post));
+  return { posts, complete };
 }

@@ -4,7 +4,7 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { AtSign, History, Inbox, Menu, Settings, Sparkles, X } from "lucide-react";
+import { AtSign, History, Inbox, Menu, PlaySquare, Settings, Sparkles, X } from "lucide-react";
 
 import { logout } from "@/actions/auth";
 import { AlertBanners } from "@/components/alert-banners";
@@ -22,6 +22,7 @@ const links = [
   { href: "/dashboard/autopilot", label: "Content Autopilot", icon: Sparkles },
   { href: "/dashboard/history", label: "Post history", icon: History },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
+  { href: "/dashboard/channel", label: "My Channel", icon: PlaySquare },
   { href: "/dashboard/analytics", label: "Analytics", icon: TrendingUp },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
