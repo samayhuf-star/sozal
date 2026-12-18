@@ -24,9 +24,9 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       { source: "/dashboard/queue", destination: "/dashboard", permanent: false },
-      // The old sidebar "YouTube" link pointed at /youtube, a separate app that is not served here (404).
-      { source: "/youtube", destination: "/dashboard/accounts", permanent: false },
-      { source: "/youtube/:path*", destination: "/dashboard/accounts", permanent: false },
+      // The old sidebar "YouTube" link pointed at /youtube, a separate app that is not served here (404). My Channel replaces it.
+      { source: "/youtube", destination: "/dashboard/channel", permanent: false },
+      { source: "/youtube/:path*", destination: "/dashboard/channel", permanent: false },
     ];
   },
   allowedDevOrigins: ["127.0.0.1"],

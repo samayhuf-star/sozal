@@ -1,0 +1,374 @@
+import "server-only";
+
+import { readFile, writeFile } from "node:fs/promises";
+
+import { prisma } from "@/lib/db";
+import { env } from "@/lib/env";
+import { liveAdapter, readFeedRows } from "@/lib/postforme/live";
+import { loadSettings } from "@/lib/settings";
+import {
+  normalizeFeedRows,
+  parseChannelAbout,
+  parsePlaylists,
+  parseRssViews,
+  parseVideoIds,
+  summarizeVideos,
+  watchHtmlUnlisted,
+  type ChannelPlaylist,
+  type ChannelVideo,
+  type PublicChannelInfo,
+  type Visibility,
+} from "@/lib/youtube/channel-core";
+
+const PAYLOAD_TTL_MS = 15 * 60 * 1000;
+const VISIBILITY_TTL_MS = 6 * 60 * 60 * 1000;
+const OEMBED_TIMEOUT_MS = 3500;
+const WATCH_TIMEOUT_MS = 4000;
+const RSS_TIMEOUT_MS = 4000;
+const PAGE_TIMEOUT_MS = 6000;
+const VISIBILITY_BUDGET_MS = 40_000;
+
+export interface ScheduledItem {
+  id: string;
+  title: string;
+  caption: string;
+  status: string;
+  scheduledAt: string | null;
+}
+
+export interface ChannelPayload {
+  connected: true;
+  account: { id: string; displayName: string; username: string; health: string };
+  channelId: string | null;
+  channel: PublicChannelInfo;
+  channelUrl: string;
+  studioUrl: string;
+  kpis: ReturnType<typeof summarizeVideos> & {
+    visibility: { public: number; unlisted: number; private: number; unknown: number };
+    playlistCount: number;
+    playlistViews: number;
+  };
+  videos: ChannelVideo[];
+  playlists: ChannelPlaylist[];
+  feedComplete: boolean;
+  schedule: { upcoming: ScheduledItem[]; undatedDrafts: ScheduledItem[]; hasNativeOAuth: false; hasYouTubeApiKey: boolean };
+  syncedAt: string;
+}
+
+export type ChannelResult = { connected: false } | ChannelPayload;
+
+const payloadCache = new Map<string, { at: number; value: ChannelPayload }>();
+const inflight = new Map<string, Promise<ChannelPayload>>();
+
+// ---------- low-level YouTube fetching (never hangs) ----------
+
+async function ytFetch(url: string, timeoutMs: number): Promise<{ status: number; text: string } | null> {
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: "no-store",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9",
+        Cookie: "CONSENT=YES+1; SOCS=CAI",
+      },
+    });
+    return { status: response.status, text: await response.text() };
+  } catch {
+    return null;
+  }
+}
+
+async function mapLimit<T, R>(items: T[], limit: number, deadline: number, fn: (item: T) => Promise<R>): Promise<Array<R | undefined>> {
+  const results: Array<R | undefined> = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length && Date.now() < deadline) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+async function youtubeApiKey() {
+  await loadSettings();
+  return env("YOUTUBE_API_KEY") ?? null;
+}
+
+// ---------- public channel info ----------
+
+async function publicChannelInfo(base: string, channelId: string | null, apiKey: string | null): Promise<PublicChannelInfo> {
+  if (apiKey && channelId) {
+    const response = await ytFetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${encodeURIComponent(channelId)}&key=${encodeURIComponent(apiKey)}`, PAGE_TIMEOUT_MS);
+    if (response?.status === 200) {
+      try {
+        const item = (JSON.parse(response.text) as { items?: Array<{ snippet?: { title?: string; customUrl?: string; thumbnails?: Record<string, { url?: string }> }; statistics?: Record<string, unknown> }> }).items?.[0];
+        if (item) {
+          const stats = item.statistics ?? {};
+          const toNum = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null);
+          const subs = stats.hiddenSubscriberCount === true ? null : toNum(stats.subscriberCount);
+          return {
+            channelName: item.snippet?.title ?? null,
+            handle: item.snippet?.customUrl ?? null,
+            subscribers: subs,
+            subscribersText: subs === null ? null : `${subs.toLocaleString("en-US")} subscribers`,
+            publicViews: toNum(stats.viewCount),
+            publicViewsText: toNum(stats.viewCount) === null ? null : `${toNum(stats.viewCount)!.toLocaleString("en-US")} views`,
+            publicVideoCount: toNum(stats.videoCount),
+            publicVideoCountText: toNum(stats.videoCount) === null ? null : `${toNum(stats.videoCount)!.toLocaleString("en-US")} videos`,
+            avatarUrl: item.snippet?.thumbnails?.high?.url ?? item.snippet?.thumbnails?.default?.url ?? null,
+          };
+        }
+      } catch {
+        // fall through to scraping
+      }
+    }
+  }
+  const page = await ytFetch(`${base}/about`, PAGE_TIMEOUT_MS);
+  if (page?.status === 200) return parseChannelAbout(page.text);
+  return { channelName: null, handle: null, subscribers: null, subscribersText: null, publicViews: null, publicViewsText: null, publicVideoCount: null, publicVideoCountText: null, avatarUrl: null };
+}
+
+async function publicListing(base: string, channelId: string | null) {
+  const [shorts, videos, rss] = await Promise.all([
+    ytFetch(`${base}/shorts`, PAGE_TIMEOUT_MS),
+    ytFetch(`${base}/videos`, PAGE_TIMEOUT_MS),
+    channelId ? ytFetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`, RSS_TIMEOUT_MS) : Promise.resolve(null),
+  ]);
+  return {
+    shortIds: new Set(shorts?.status === 200 ? parseVideoIds(shorts.text) : []),
+    listedIds: new Set([
+      ...(shorts?.status === 200 ? parseVideoIds(shorts.text) : []),
+      ...(videos?.status === 200 ? parseVideoIds(videos.text) : []),
+      ...(rss?.status === 200 ? parseVideoIds(rss.text) : []),
+    ]),
+  };
+}
+
+// ---------- playlists ----------
+
+async function loadPlaylists(base: string): Promise<ChannelPlaylist[]> {
+  const page = await ytFetch(`${base}/playlists`, PAGE_TIMEOUT_MS);
+  if (!page || page.status !== 200) return [];
+  const playlists = parsePlaylists(page.text).slice(0, 60);
+  const deadline = Date.now() + 20_000;
+  const views = await mapLimit(playlists, 6, deadline, async (playlist) => {
+    const rss = await ytFetch(`https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(playlist.id)}`, RSS_TIMEOUT_MS);
+    return rss?.status === 200 ? parseRssViews(rss.text) : null;
+  });
+  return playlists.map((playlist, index) => ({ ...playlist, playlistViews: views[index] ?? null }));
+}
+
+// ---------- visibility (cached 6h in memory + /tmp) ----------
+
+type VisibilityEntry = { at: number; map: Record<string, Visibility> };
+const visibilityMemory = new Map<string, VisibilityEntry>();
+
+function visibilityFile(key: string) {
+  return `/tmp/sozal-yt-vis-${key.replace(/[^\w-]/g, "_")}.json`;
+}
+
+async function readVisibilityCache(key: string): Promise<VisibilityEntry | null> {
+  const memory = visibilityMemory.get(key);
+  if (memory && Date.now() - memory.at < VISIBILITY_TTL_MS) return memory;
+  try {
+    const parsed = JSON.parse(await readFile(visibilityFile(key), "utf8")) as VisibilityEntry;
+    if (parsed && typeof parsed.at === "number" && Date.now() - parsed.at < VISIBILITY_TTL_MS && parsed.map && typeof parsed.map === "object") {
+      visibilityMemory.set(key, parsed);
+      return parsed;
+    }
+  } catch {
+    // no usable file cache
+  }
+  return null;
+}
+
+async function writeVisibilityCache(key: string, entry: VisibilityEntry) {
+  visibilityMemory.set(key, entry);
+  try {
+    await writeFile(visibilityFile(key), JSON.stringify(entry));
+  } catch {
+    // /tmp not writable: memory cache only
+  }
+}
+
+async function classifyWithApi(ids: string[], apiKey: string): Promise<Record<string, Visibility>> {
+  const out: Record<string, Visibility> = {};
+  for (let i = 0; i < ids.length; i += 50) {
+    const batch = ids.slice(i, i + 50);
+    const response = await ytFetch(`https://www.googleapis.com/youtube/v3/videos?part=status&id=${batch.join(",")}&key=${encodeURIComponent(apiKey)}`, PAGE_TIMEOUT_MS);
+    if (response?.status !== 200) continue; // leave unknown rather than mislabel everything private
+    try {
+      const items = (JSON.parse(response.text) as { items?: Array<{ id: string; status?: { privacyStatus?: string } }> }).items ?? [];
+      const found = new Map(items.map((item) => [item.id, item.status?.privacyStatus]));
+      for (const id of batch) {
+        const status = found.get(id);
+        out[id] = status === "public" || status === "unlisted" ? status : "private";
+      }
+    } catch {
+      // leave batch unknown
+    }
+  }
+  return out;
+}
+
+async function classifyWithoutApi(ids: string[], listedIds: Set<string>): Promise<Record<string, Visibility>> {
+  const out: Record<string, Visibility> = {};
+  const deadline = Date.now() + VISIBILITY_BUDGET_MS;
+  const embedded = await mapLimit(ids, 12, deadline, async (id) => {
+    const response = await ytFetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`, OEMBED_TIMEOUT_MS);
+    return response?.status ?? 0;
+  });
+  const needWatch: string[] = [];
+  ids.forEach((id, index) => {
+    const status = embedded[index];
+    if (status === 401 || status === 403 || status === 404) out[id] = "private";
+    else if (status === 200) {
+      if (listedIds.has(id)) out[id] = "public";
+      else needWatch.push(id);
+    } else out[id] = "unknown";
+  });
+  const watched = await mapLimit(needWatch, 8, deadline, async (id) => {
+    const response = await ytFetch(`https://www.youtube.com/watch?v=${id}`, WATCH_TIMEOUT_MS);
+    return response?.status === 200 ? (watchHtmlUnlisted(response.text) ? "unlisted" : "public") : "public";
+  });
+  needWatch.forEach((id, index) => {
+    out[id] = (watched[index] as Visibility | undefined) ?? "public";
+  });
+  return out;
+}
+
+async function visibilityFor(cacheKey: string, ids: string[], listedIds: Set<string>, apiKey: string | null): Promise<Map<string, Visibility>> {
+  const cached = await readVisibilityCache(cacheKey);
+  const map: Record<string, Visibility> = { ...(cached?.map ?? {}) };
+  // Re-check ids that are new, or that earlier came back unknown.
+  const missing = ids.filter((id) => !map[id] || map[id] === "unknown");
+  if (missing.length) {
+    const fresh = apiKey ? await classifyWithApi(missing, apiKey) : await classifyWithoutApi(missing, listedIds);
+    Object.assign(map, fresh);
+    await writeVisibilityCache(cacheKey, { at: cached?.at ?? Date.now(), map });
+  }
+  return new Map(ids.filter((id) => map[id]).map((id) => [id, map[id]]));
+}
+
+// ---------- Sozal schedule ----------
+
+async function loadSchedule(workspaceId: string) {
+  const targets = await prisma.postTarget.findMany({
+    where: {
+      socialAccount: { workspaceId, platform: "YOUTUBE" },
+      post: { workspaceId, dismissedAt: null, status: { in: ["DRAFT", "SCHEDULED"] } },
+    },
+    select: { post: { select: { id: true, title: true, caption: true, status: true, scheduledAt: true } } },
+    orderBy: { post: { scheduledAt: "asc" } },
+    take: 500,
+  });
+  const now = Date.now();
+  const seen = new Set<string>();
+  const upcoming: ScheduledItem[] = [];
+  const undatedDrafts: ScheduledItem[] = [];
+  for (const { post } of targets) {
+    if (seen.has(post.id)) continue;
+    seen.add(post.id);
+    const item: ScheduledItem = {
+      id: post.id,
+      title: post.title?.trim() || post.caption.split("\n")[0].slice(0, 100) || "Untitled",
+      caption: post.caption.slice(0, 200),
+      status: post.status,
+      scheduledAt: post.scheduledAt ? post.scheduledAt.toISOString() : null,
+    };
+    if (post.status === "SCHEDULED" && post.scheduledAt && post.scheduledAt.getTime() > now) upcoming.push(item);
+    else undatedDrafts.push(item);
+  }
+  return { upcoming, undatedDrafts };
+}
+
+// ---------- main ----------
+
+async function pickAccount(workspaceId: string) {
+  const accounts = await prisma.socialAccount.findMany({
+    where: { workspaceId, platform: "YOUTUBE", disconnectedAt: null, postformeAccountId: { not: null } },
+    orderBy: { connectedAt: "desc" },
+  });
+  return accounts.find((account) => account.health === "HEALTHY") ?? accounts[0] ?? null;
+}
+
+function asChannelId(value: unknown): string | null {
+  return typeof value === "string" && /^UC[\w-]{22}$/.test(value) ? value : null;
+}
+
+async function build(workspaceId: string, account: NonNullable<Awaited<ReturnType<typeof pickAccount>>>): Promise<ChannelPayload> {
+  const apiKey = await youtubeApiKey();
+  const { rows, complete } = await readFeedRows(account.postformeAccountId!, { maxPages: 20 });
+
+  const fromRows = rows
+    .map((row) => (row.platform_data && typeof row.platform_data === "object" ? (row.platform_data as Record<string, unknown>) : {}))
+    .map((data) => asChannelId(data.channel_id) ?? asChannelId(data.channelId))
+    .find(Boolean);
+  const remote = fromRows ? null : await liveAdapter.getAccount(account.postformeAccountId!).catch(() => null);
+  const channelId = fromRows ?? asChannelId(remote?.platformUserId) ?? asChannelId(remote?.externalId) ?? null;
+  const handle = account.username.replace(/^@/, "");
+  const base = channelId ? `https://www.youtube.com/channel/${channelId}` : `https://www.youtube.com/@${encodeURIComponent(handle)}`;
+  const cacheKey = channelId ?? `handle-${handle}`;
+
+  const [channel, listing, playlists, schedule] = await Promise.all([
+    publicChannelInfo(base, channelId, apiKey),
+    publicListing(base, channelId),
+    loadPlaylists(base).catch(() => [] as ChannelPlaylist[]),
+    loadSchedule(workspaceId).catch(() => ({ upcoming: [], undatedDrafts: [] })),
+  ]);
+
+  const ids = [...new Set(rows.map((row) => String(row.platform_post_id ?? row.id ?? "")).filter(Boolean))];
+  const visibility = await visibilityFor(cacheKey, ids, listing.listedIds, apiKey).catch(() => new Map<string, Visibility>());
+  const videos = normalizeFeedRows(rows, { shortIds: listing.shortIds, visibility });
+
+  const summary = summarizeVideos(videos);
+  const vis = { public: 0, unlisted: 0, private: 0, unknown: 0 };
+  for (const video of videos) vis[video.visibility] += 1;
+  const channelPath = channelId ? `https://www.youtube.com/channel/${channelId}` : channel.handle ? `https://www.youtube.com/${channel.handle}` : base;
+
+  return {
+    connected: true,
+    account: { id: account.id, displayName: account.displayName, username: account.username, health: account.health },
+    channelId,
+    channel: { ...channel, handle: channel.handle ?? `@${handle}`, channelName: channel.channelName ?? account.displayName, avatarUrl: channel.avatarUrl ?? account.avatarUrl },
+    channelUrl: channelPath,
+    studioUrl: channelId ? `https://studio.youtube.com/channel/${channelId}` : "https://studio.youtube.com",
+    kpis: {
+      ...summary,
+      visibility: vis,
+      playlistCount: playlists.length,
+      playlistViews: playlists.reduce((total, playlist) => total + (playlist.playlistViews ?? 0), 0),
+    },
+    videos,
+    playlists,
+    feedComplete: complete,
+    schedule: { ...schedule, hasNativeOAuth: false, hasYouTubeApiKey: Boolean(apiKey) },
+    syncedAt: new Date().toISOString(),
+  };
+}
+
+/** The workspace's YouTube channel hub data. Cached 15 minutes per workspace/account; `refresh` re-syncs. */
+export async function getChannelData(workspaceId: string, options: { refresh?: boolean } = {}): Promise<ChannelResult> {
+  await loadSettings();
+  if (!env("POSTFORME_API_KEY")) return { connected: false };
+  const account = await pickAccount(workspaceId);
+  if (!account) return { connected: false };
+  const key = `${workspaceId}:${account.id}`;
+  if (!options.refresh) {
+    const hit = payloadCache.get(key);
+    if (hit && Date.now() - hit.at < PAYLOAD_TTL_MS) return hit.value;
+  }
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const job = build(workspaceId, account)
+    .then((value) => {
+      payloadCache.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => inflight.delete(key));
+  inflight.set(key, job);
+  return job;
+}

@@ -1,0 +1,43 @@
+import type { ChannelVideo, ChannelPlaylist, Insights, PublicChannelInfo } from "@/lib/youtube/channel-core";
+
+export interface ScheduledItem {
+  id: string;
+  title: string;
+  caption: string;
+  status: string;
+  scheduledAt: string | null;
+}
+
+export interface ChannelData {
+  connected: true;
+  account: { id: string; displayName: string; username: string; health: string };
+  channel: PublicChannelInfo;
+  channelUrl: string;
+  studioUrl: string;
+  kpis: {
+    totalVideos: number;
+    totalViews: number;
+    totalLikes: number;
+    totalComments: number;
+    shortsCount: number;
+    shortsViews: number;
+    visibility: { public: number; unlisted: number; private: number; unknown: number };
+    playlistCount: number;
+    playlistViews: number;
+  };
+  videos: ChannelVideo[];
+  playlists: ChannelPlaylist[];
+  feedComplete: boolean;
+  schedule: { upcoming: ScheduledItem[]; undatedDrafts: ScheduledItem[]; hasNativeOAuth: false; hasYouTubeApiKey: boolean };
+  syncedAt: string;
+}
+
+export type InsightsResult = Insights & { source: "ai" | "fallback"; analyzed: number; scope: "selected" | "channel" };
+
+export const fmt = (value: number | null | undefined) => (value === null || value === undefined ? "–" : value.toLocaleString("en-US"));
+
+export function fmtDate(value: string | null) {
+  if (!value) return "–";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "–" : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}

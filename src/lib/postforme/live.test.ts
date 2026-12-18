@@ -169,3 +169,22 @@ test("retweet/quote null stays shares null", () => {
   assert.equal(result.metrics.comments, 2);
   assert.equal(result.metrics.shares, null); // both retweet and quote are null
 });
+
+import { nextCursor } from "./cursor";
+
+test("nextCursor prefers meta.next_cursor", () => {
+  assert.equal(nextCursor({ meta: { next_cursor: "abc", cursor: "zzz", has_more: true } }), "abc");
+  assert.equal(nextCursor({ next_cursor: "top" }), "top");
+});
+
+test("nextCursor follows meta.cursor while meta.has_more is true", () => {
+  assert.equal(nextCursor({ data: [], meta: { cursor: "c2", has_more: true } }), "c2");
+  assert.equal(nextCursor({ data: [], meta: { cursor: 42, has_more: true } }), "42");
+});
+
+test("nextCursor stops when has_more is false or cursor is missing", () => {
+  assert.equal(nextCursor({ meta: { cursor: "c9", has_more: false } }), null);
+  assert.equal(nextCursor({ meta: { has_more: true } }), null);
+  assert.equal(nextCursor({ meta: {} }), null);
+  assert.equal(nextCursor(null), null);
+});
