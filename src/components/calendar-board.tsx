@@ -306,17 +306,18 @@ function DayOverflow({ day, open, onOpenChange }: { day: CalendarDay; open: bool
         </PopoverAnchor>
         <PopoverContent
           align="start"
+          collisionPadding={12}
           aria-label={heading}
-          className="w-80 gap-0 p-0"
+          className="max-h-[min(60vh,var(--radix-popover-content-available-height))] w-80 gap-0 overflow-hidden p-0"
           onInteractOutside={(event) => {
             if ((event.target as HTMLElement | null)?.closest("[data-more-trigger]")) event.preventDefault();
           }}
         >
-          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
             <p className="truncate text-sm font-semibold text-foreground">{heading}</p>
             {closeButton}
           </div>
-          <div className="max-h-[60vh] overflow-y-auto p-2">
+          <div className="min-h-0 flex-1 overflow-y-auto p-2">
             <OverflowList day={day} onClose={close} />
           </div>
         </PopoverContent>
