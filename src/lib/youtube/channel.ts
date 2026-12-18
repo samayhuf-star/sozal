@@ -287,11 +287,13 @@ async function loadSchedule(workspaceId: string) {
 
 // ---------- main ----------
 
-async function pickAccount(workspaceId: string) {
+async function pickAccount(workspaceId: string, accountId?: string) {
   const accounts = await prisma.socialAccount.findMany({
     where: { workspaceId, platform: "YOUTUBE", disconnectedAt: null, postformeAccountId: { not: null } },
     orderBy: { connectedAt: "desc" },
   });
+  const chosen = accountId ? accounts.find((account) => account.id === accountId) : undefined;
+  if (chosen) return chosen;
   return accounts.find((account) => account.health === "HEALTHY") ?? accounts[0] ?? null;
 }
 
@@ -350,11 +352,21 @@ async function build(workspaceId: string, account: NonNullable<Awaited<ReturnTyp
   };
 }
 
+/** Connected YouTube accounts of a workspace (cheap DB read, no network). */
+export async function listYoutubeAccounts(workspaceId: string) {
+  const accounts = await prisma.socialAccount.findMany({
+    where: { workspaceId, platform: "YOUTUBE", disconnectedAt: null, postformeAccountId: { not: null } },
+    orderBy: { connectedAt: "desc" },
+    select: { id: true, displayName: true, username: true, health: true },
+  });
+  return accounts;
+}
+
 /** The workspace's YouTube channel hub data. Cached 15 minutes per workspace/account; `refresh` re-syncs. */
-export async function getChannelData(workspaceId: string, options: { refresh?: boolean } = {}): Promise<ChannelResult> {
+export async function getChannelData(workspaceId: string, options: { refresh?: boolean; accountId?: string } = {}): Promise<ChannelResult> {
   await loadSettings();
   if (!env("POSTFORME_API_KEY")) return { connected: false };
-  const account = await pickAccount(workspaceId);
+  const account = await pickAccount(workspaceId, options.accountId);
   if (!account) return { connected: false };
   const key = `${workspaceId}:${account.id}`;
   if (!options.refresh) {

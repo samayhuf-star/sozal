@@ -599,9 +599,13 @@ model ClipJob {
   engineJobId  String?
   status       String    @default("queued")
   targetClips  Int       @default(5)
-  minSeconds   Int       @default(20)
-  maxSeconds   Int       @default(60)
+  minSeconds   Int       @default(12)
+  maxSeconds   Int       @default(29)
   captions     Boolean   @default(true)
+  /// Post-processing applied by src/lib/clipper-enhance.ts (all on by default).
+  fastMusic     Boolean  @default(true)
+  hypergraphics Boolean  @default(true)
+  autoThumbnail Boolean  @default(true)
   logTail      String?
   result       Json?
   error        String?

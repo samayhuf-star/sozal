@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
 import { getCurrentUser, resolveWorkspace } from "@/lib/auth";
-import { clipperBase, type EngineClip } from "@/lib/clipper";
+import { enhancedClipPath } from "@/lib/clipper-enhance";
+import { serveFile } from "@/lib/serve-file";
+import { clipperBase, downloadClip, type EngineClip } from "@/lib/clipper";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +20,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ jobI
   if (!clip?.videoPath.startsWith("/videos/")) return new NextResponse("Not found", { status: 404 });
 
   const range = request.headers.get("range");
+  if (job && (job.fastMusic || job.hypergraphics)) {
+    const file = await enhancedClipPath(
+      { jobId: job.id, index: clip.index, title: clip.title, brand: current.workspace.name, fetchRaw: () => downloadClip(clip.videoPath) },
+      job,
+    );
+    if (file) {
+      const served = await serveFile(file, "video/mp4", range).catch(() => null);
+      if (served) return served;
+    }
+  }
+  // Enhancement off or failed: stream the engine's original clip.
   const upstream = await fetch(`${clipperBase()}${clip.videoPath}`, { headers: range ? { range } : {} }).catch(() => null);
   if (!upstream || !upstream.body) return new NextResponse("Clip engine unavailable", { status: 502 });
   const headers = new Headers();
