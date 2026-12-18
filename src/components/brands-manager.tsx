@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 
 import { deleteBrand, switchWorkspace, updateBrand } from "@/actions/workspace";
 import { BrandAvatar } from "@/components/brand-avatar";
+import { useDeleteGuard } from "@/lib/use-delete-guard";
 import { NetworkMark } from "@/components/network-mark";
 import { NewBrandDialog } from "@/components/new-brand-dialog";
 import { Button } from "@/components/ui/button";
@@ -63,6 +64,20 @@ export function BrandsManager({
   const [deleting, setDeleting] = useState<BrandRow | null>(null);
   const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [error, setError] = useState<string | null>(null);
+
+  const deleteGuard = useDeleteGuard(async () => {
+    if (!deleting) return false;
+    const name = deleting.name;
+    const result = await runAction(deleteBrand(deleting.id, name), { loading: "Deleting brand…", success: `${name} deleted`, error: "Couldn't delete brand" });
+    if (!result?.ok) {
+      if (result) setError(result.error);
+      return false;
+    }
+    setDeleting(null);
+    router.refresh();
+    router.push("/dashboard");
+    return true;
+  });
 
   function canManage(role: string) {
     return role === "OWNER" || role === "ADMIN";
@@ -138,7 +153,7 @@ export function BrandsManager({
                   </Button>
                 ) : null}
                 {brand.role === "OWNER" ? (
-                  <Button type="button" variant="outline" size="sm" onClick={() => { setDeleting(brand); setDeleteStep(1); setError(null); }}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { deleteGuard.reset(); setDeleting(brand); setDeleteStep(1); setError(null); }}>
                     Delete
                   </Button>
                 ) : null}
@@ -219,23 +234,10 @@ export function BrandsManager({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
+      <Dialog open={!!deleting} onOpenChange={(open) => { if (!open) { deleteGuard.reset(); setDeleting(null); } }}>
         <DialogContent className="max-w-md rounded-2xl">
           {deleting ? (
-            <form
-              className="space-y-4"
-              action={async () => {
-                const name = deleting.name;
-                const result = await runAction(deleteBrand(deleting.id, name), { loading: "Deleting brand…", success: `${name} deleted`, error: "Couldn't delete brand" });
-                if (!result?.ok) {
-                  if (result) setError(result.error);
-                  return;
-                }
-                setDeleting(null);
-                router.refresh();
-                router.push("/dashboard");
-              }}
-            >
+            <div className="space-y-4">
               <DialogHeader>
                 <DialogTitle>{deleteStep === 1 ? `Are you sure you want to delete ${deleting.name}?` : `Click again to permanently delete ${deleting.name}`}</DialogTitle>
                 <DialogDescription>
@@ -244,20 +246,20 @@ export function BrandsManager({
               </DialogHeader>
               {error ? <p className="text-sm text-destructive">{error}</p> : null}
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setDeleting(null)}>
+                <Button type="button" variant="outline" onClick={() => { deleteGuard.reset(); setDeleting(null); }}>
                   Cancel
                 </Button>
                 {deleteStep === 1 ? (
-                  <Button type="button" variant="destructive" onClick={() => setDeleteStep(2)}>
+                  <Button key="delete-step-1" type="button" variant="destructive" onClick={() => { deleteGuard.arm(); setDeleteStep(2); }}>
                     Yes, continue
                   </Button>
                 ) : (
-                  <Button type="submit" variant="destructive">
+                  <Button key="delete-step-2" variant="destructive" {...deleteGuard.buttonProps}>
                     Delete brand
                   </Button>
                 )}
               </DialogFooter>
-            </form>
+            </div>
           ) : null}
         </DialogContent>
       </Dialog>
