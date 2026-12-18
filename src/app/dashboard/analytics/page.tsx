@@ -7,6 +7,7 @@ import { InlineError } from "@/components/inline-error";
 import { NetworkMark } from "@/components/network-mark";
 import { StatsRefreshButton } from "@/components/stats-refresh-button";
 import { addNumber, collectPosts, emptyNumbers, latestReadings, postsInRange, scopeAccounts, type AnalyticsPost } from "@/lib/analytics";
+import { nextDir, parsePostSort, POST_SORT_KEYS, POST_SORT_LABELS, sortAnalyticsPosts } from "@/lib/analytics-sort";
 import { broaderRangeHint, emptyPeriodLabel, mergeHistory, NO_HISTORY, postHistoryByAccount } from "@/lib/stats/period-label";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { rangeQuery, resolveDateRange } from "@/lib/date-range";
@@ -18,25 +19,27 @@ import { aggregateViewsLabel, viewsLabelKind, VIEWS_LABEL_TEXT } from "@/lib/vie
 
 export const dynamic = "force-dynamic";
 
-const SORTS = ["views", "likes", "comments", "shares", "date"] as const;
-type Sort = (typeof SORTS)[number];
+const SORTS = POST_SORT_KEYS;
 const LABELS = { views: "Views", likes: "Likes", comments: "Comments", shares: "Shares" } as const;
 const MAX_ROWS = 500;
 
 const num = (value: number | null) => (value === null ? "n/a" : value.toLocaleString("en-US"));
 
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string; sort?: string }> }) {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string; sort?: string; dir?: string }> }) {
   const user = await requireUser();
   const { current, all, scope } = await resolveWorkspace(user.id);
   if (!current) return null;
   const params = await searchParams;
   const zone = current.workspace.timezone;
   const range = resolveDateRange(params, zone);
-  const sort: Sort = (SORTS as readonly string[]).includes(params.sort ?? "") ? (params.sort as Sort) : "views";
+  const active = parsePostSort(params.sort, params.dir);
+  const sort = active.key;
+  const dir = active.dir;
+  const sortExtra = { sort, dir };
   const workspaceIds = scope.map((member) => member.workspaceId);
   const brands = new Map(scope.map((member) => [member.workspaceId, member.workspace.name]));
   const canSync = scope.some((member) => hasRole(member.role, "ADMIN"));
-  const selfHref = `/dashboard/analytics?${rangeQuery(range, { sort })}`;
+  const selfHref = `/dashboard/analytics?${rangeQuery(range, sortExtra)}`;
 
   const loaded = await load("analytics", async () => {
     const accounts = await scopeAccounts(workspaceIds);
@@ -61,7 +64,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </div>
         {canSync ? <StatsRefreshButton label="Sync now" /> : null}
       </div>
-      <DateRangePicker range={range} basePath="/dashboard/analytics" extra={{ sort }} />
+      <DateRangePicker range={range} basePath="/dashboard/analytics" extra={sortExtra} />
     </div>
   );
 
@@ -90,8 +93,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           secondaryAction={
             accounts.length > 0 && range.key !== "90d"
               ? broaderRange === "30d"
-                ? { label: "Show last 30 days", href: `/dashboard/analytics?${rangeQuery({ key: "30d" }, { sort })}` }
-                : { label: "Show last 90 days", href: `/dashboard/analytics?${rangeQuery({ key: "90d" }, { sort })}` }
+                ? { label: "Show last 30 days", href: `/dashboard/analytics?${rangeQuery({ key: "30d" }, { sort, dir })}` }
+                : { label: "Show last 90 days", href: `/dashboard/analytics?${rangeQuery({ key: "90d" }, { sort, dir })}` }
               : undefined
           }
         />
@@ -119,11 +122,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     .sort((a, b) => b.views - a.views);
   const max = Math.max(1, ...bars.map((bar) => bar.views));
 
-  const sorted = [...posts].sort((a, b) =>
-    sort === "date" ? (b.postedAt?.getTime() ?? 0) - (a.postedAt?.getTime() ?? 0) : (b[sort] ?? -1) - (a[sort] ?? -1),
-  );
+  const sorted = sortAnalyticsPosts(posts, sort, dir);
+  const rows = sorted.slice(0, MAX_ROWS);
+  const arrow = dir === "asc" ? "↑" : "↓";
   const external = posts.filter((post) => post.source === "external").length;
-  const sortHref = (key: Sort) => `/dashboard/analytics?${rangeQuery(range, { sort: key })}`;
+  // Clicking a column sorts it in its default direction; clicking the active column flips the direction.
+  const sortHref = (key: (typeof SORTS)[number]) => `/dashboard/analytics?${rangeQuery(range, { sort: key, dir: nextDir(active, key) })}`;
+  const ariaSort = (key: (typeof SORTS)[number]) => (sort === key ? (dir === "asc" ? "ascending" : "descending") : "none");
 
   return (
     <div className="space-y-8">
@@ -168,16 +173,18 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
             <span className="text-muted-foreground">Sort by</span>
             {SORTS.map((key) => (
-              <Link key={key} href={sortHref(key)} className={`rounded-full px-2.5 py-1 capitalize ${sort === key ? "bg-brand-50 text-brand-700 ring-1 ring-brand-300 ring-inset" : "bg-secondary text-muted-foreground"}`}>
-                {key}
+              <Link key={key} href={sortHref(key)} aria-current={sort === key ? "true" : undefined} title={sort === key ? `Sorted by ${POST_SORT_LABELS[key]} (${dir === "asc" ? "ascending" : "descending"}). Click to reverse.` : `Sort by ${POST_SORT_LABELS[key]}`} className={`rounded-full px-2.5 py-1 ${sort === key ? "bg-brand-50 text-brand-700 ring-1 ring-brand-300 ring-inset" : "bg-secondary text-muted-foreground"}`}>
+                {POST_SORT_LABELS[key]}
+                {sort === key ? ` ${arrow}` : ""}
               </Link>
             ))}
           </div>
         </div>
 
         <ul className="space-y-3 md:hidden">
-          {sorted.slice(0, MAX_ROWS).map((post) => (
+          {rows.map((post, idx) => (
             <li key={post.key} className="rounded-xl bg-card p-4 border border-border shadow-card">
+              <p className="mb-1.5 text-[11px] font-medium text-muted-foreground tabular-nums">#{idx + 1}</p>
               <PostHead post={post} brand={all ? brands.get(post.workspaceId) : undefined} zone={zone} />
               <dl className="mt-3 grid grid-cols-4 gap-2 text-center text-[12px]">
                 {METRICS.map((key) => (
@@ -196,13 +203,20 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <table className="w-full min-w-[860px] text-sm">
             <thead className="bg-muted text-left text-[12px] text-muted-foreground">
               <tr className="border-b border-border">
-                <th className="px-4 py-2.5 font-normal">Post</th>
-                <th className="px-3 py-2.5 font-normal">Date</th>
+                <th scope="col" className="w-12 px-3 py-2.5 text-right font-normal">S.No.</th>
+                {(["post", "date"] as const).map((key) => (
+                  <th key={key} scope="col" aria-sort={ariaSort(key)} className={`${key === "post" ? "px-4" : "px-3"} py-2.5 font-normal`}>
+                    <Link href={sortHref(key)} title={`Sort by ${POST_SORT_LABELS[key]}`} className={`inline-flex items-center gap-1 hover:text-foreground ${sort === key ? "font-medium text-foreground" : ""}`}>
+                      {POST_SORT_LABELS[key]}
+                      <span aria-hidden="true" className={sort === key ? "" : "opacity-40"}>{sort === key ? arrow : "↕"}</span>
+                    </Link>
+                  </th>
+                ))}
                 {METRICS.map((key) => (
-                  <th key={key} className="px-3 py-2.5 text-right font-normal">
-                    <Link href={sortHref(key)} className={sort === key ? "font-medium text-foreground" : "hover:text-foreground"}>
+                  <th key={key} scope="col" aria-sort={ariaSort(key)} className="px-3 py-2.5 text-right font-normal">
+                    <Link href={sortHref(key)} title={`Sort by ${LABELS[key]}`} className={`inline-flex items-center justify-end gap-1 hover:text-foreground ${sort === key ? "font-medium text-foreground" : ""}`}>
                       {LABELS[key]}
-                      {sort === key ? " ↓" : ""}
+                      <span aria-hidden="true" className={sort === key ? "" : "opacity-40"}>{sort === key ? arrow : "↕"}</span>
                     </Link>
                   </th>
                 ))}
@@ -210,8 +224,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               </tr>
             </thead>
             <tbody className="divide-y divide-divider">
-              {sorted.slice(0, MAX_ROWS).map((post) => (
+              {rows.map((post, idx) => (
                 <tr key={post.key} className="align-top">
+                  <td className="w-12 px-3 py-3 text-right text-muted-foreground tabular-nums">{idx + 1}</td>
                   <td className="max-w-sm px-4 py-3">
                     <PostHead post={post} brand={all ? brands.get(post.workspaceId) : undefined} zone={zone} hideDate />
                   </td>
