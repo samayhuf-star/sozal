@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { feedPost } from "./feedPost";
+import Module from "node:module";
+import { before } from "node:test";
+
+// live.ts imports "server-only", which throws outside a React Server Component. Stub it for the test.
+const loader = Module as unknown as { _load: (request: string, ...rest: unknown[]) => unknown };
+const originalLoad = loader._load;
+loader._load = function (request: string, ...rest: unknown[]) {
+  if (request === "server-only") return {};
+  return originalLoad.call(this, request, ...rest);
+};
+let feedPost: typeof import("./live").feedPost;
+before(async () => {
+  feedPost = (await import("./live")).feedPost;
+});
 
 test("nested X public_metrics are parsed correctly", () => {
   const row = {

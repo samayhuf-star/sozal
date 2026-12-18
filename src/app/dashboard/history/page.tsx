@@ -99,7 +99,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const otherCount = total === 0 && !filtered && !all ? await upcomingOnOtherBrands(memberships.map((member) => member.workspaceId), scopeIds) : 0;
 
   const perAccount = new Map<string, { published: number; failed: number; pending: number; views: number; likes: number; comments: number; shares: number; hasViews: boolean; hasLikes: boolean; hasComments: boolean; hasShares: boolean; last: Date | null }>();
-  const PUBLISHED_OR_REMINDED = ["PUBLISHED", "REMINDED"] as const;
   for (const row of targetRows) {
     const entry = perAccount.get(row.socialAccountId) ?? { 
       published: 0, failed: 0, pending: 0, views: 0, likes: 0, comments: 0, shares: 0, 
@@ -169,22 +168,22 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <td className="px-3 py-2">{stat?.failed ? <span className="font-medium text-destructive">{stat.failed}</span> : 0}</td>
                     <td className="px-3 py-2">{stat?.pending ?? 0}</td>
                     <td className="px-3 py-2">
-                      {metricValue(stat?.views, stat?.hasViews ?? false) ?? (
+                      {metricValue(stat?.views, (stat?.hasViews ?? false) || !stat?.published) ?? (
                         <span className="text-muted-foreground" title={METRIC_GAP_REASON[account.platform] ?? "Platform doesn't share stats"}>—</span>
                       )}
                     </td>
                     <td className="px-3 py-2">
-                      {metricValue(stat?.likes, stat?.hasLikes ?? false) ?? (
+                      {metricValue(stat?.likes, (stat?.hasLikes ?? false) || !stat?.published) ?? (
                         <span className="text-muted-foreground" title={METRIC_GAP_REASON[account.platform] ?? "Platform doesn't share stats"}>—</span>
                       )}
                     </td>
                     <td className="px-3 py-2">
-                      {metricValue(stat?.comments, stat?.hasComments ?? false) ?? (
+                      {metricValue(stat?.comments, (stat?.hasComments ?? false) || !stat?.published) ?? (
                         <span className="text-muted-foreground" title={METRIC_GAP_REASON[account.platform] ?? "Platform doesn't share stats"}>—</span>
                       )}
                     </td>
                     <td className="px-3 py-2">
-                      {metricValue(stat?.shares, stat?.hasShares ?? false) ?? (
+                      {metricValue(stat?.shares, (stat?.hasShares ?? false) || !stat?.published) ?? (
                         <span className="text-muted-foreground" title={METRIC_GAP_REASON[account.platform] ?? "Platform doesn't share stats"}>—</span>
                       )}
                     </td>

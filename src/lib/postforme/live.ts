@@ -2,7 +2,6 @@ import "server-only";
 
 import { env } from "@/lib/env";
 import { failureText, GENERIC_FAILURE, redactUpstream } from "@/lib/postforme/error-text";
-import { firstNumber, textOf } from "@/lib/postforme/live-helpers";
 import { loadSettings } from "@/lib/settings";
 import type {
   AccountFeed,
@@ -60,6 +59,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new PostForMeError(response.status, text);
   }
   return body as T;
+}
+
+function textOf(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
 }
 
 function asAccount(value: unknown): RemoteAccount | null {
@@ -272,37 +279,39 @@ function numberOrNull(value: unknown) {
   return typeof value === "number" ? value : null;
 }
 
+/** First key that holds a real number (some networks send numbers as strings). */
+function firstNumber(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && /^\d+$/.test(value.trim())) return Number(value.trim());
+  }
+  return null;
+}
+
 export function feedPost(value: unknown, index: number): FeedPost | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   const info = record.post_info && typeof record.post_info === "object" ? (record.post_info as Record<string, unknown>) : {};
   const metrics = record.metrics && typeof record.metrics === "object" ? (record.metrics as Record<string, unknown>) : {};
+  // X (Twitter) nests its numbers under metrics.public_metrics; used only where the flat keys are missing.
+  const pub = metrics.public_metrics && typeof metrics.public_metrics === "object" ? (metrics.public_metrics as Record<string, unknown>) : {};
   const url = textOf(record, ["platform_url", "url", "permalink"]) ?? textOf(info, ["url", "platform_url", "permalink"]);
   const id = textOf(record, ["platform_post_id", "id", "post_id"]) ?? textOf(info, ["id", "platform_post_id"]) ?? url ?? `row-${index}`;
-  const pubMetrics = (metrics.public_metrics && typeof metrics.public_metrics === "object" ? (metrics.public_metrics as Record<string, unknown>) : {}) as Record<string, unknown>;
-  const flatViews = firstNumber(metrics, ["views", "video_views", "impressions", "media_views", "plays", "impression_count", "view_count"]);
-  const flatLikes = firstNumber(metrics, ["likes", "like_count", "reactions_like", "favorite_count", "reactions"]);
-  const flatComments = firstNumber(metrics, ["comments", "comment_count", "replies", "reply_count"]);
-  const flatShares = firstNumber(metrics, ["shares", "share_count", "reposts", "repost_count", "retweets", "retweet_count", "quotes"]);
-  const pubViews = firstNumber(pubMetrics, ["impression_count", "views", "view_count"]);
-  const pubLikes = firstNumber(pubMetrics, ["like_count", "reactions_like", "favorite_count", "reactions"]);
-  const pubComments = firstNumber(pubMetrics, ["reply_count", "comments", "comment_count", "replies"]);
-  const pubRetweets = firstNumber(pubMetrics, ["retweet_count", "repost_count", "reposts"]);
-  const pubQuotes = firstNumber(pubMetrics, ["quote_count", "quotes"]);
-  let pubShares: number | null = null;
-  if (pubRetweets !== null || pubQuotes !== null) {
-    pubShares = (pubRetweets ?? 0) + (pubQuotes ?? 0);
-  }
+  const shares = firstNumber(metrics, ["shares", "share_count", "reposts", "repost_count", "retweets", "retweet_count", "quotes"]);
+  const retweets = firstNumber(pub, ["retweet_count"]);
+  const quotes = firstNumber(pub, ["quote_count"]);
+  const pubShares = retweets === null && quotes === null ? null : (retweets ?? 0) + (quotes ?? 0);
   return {
     id,
     url,
     caption: (textOf(record, ["caption", "text", "title", "description"]) ?? "").slice(0, 140),
     postedAt: textOf(record, ["posted_at", "published_at", "created_at", "timestamp"]) ?? textOf(info, ["posted_at", "published_at", "created_at"]),
     metrics: {
-      views: flatViews ?? pubViews,
-      likes: flatLikes ?? pubLikes,
-      comments: flatComments ?? pubComments,
-      shares: flatShares ?? pubShares,
+      views: firstNumber(metrics, ["views", "video_views", "impressions", "media_views", "plays", "impression_count", "view_count"]) ?? firstNumber(pub, ["impression_count"]),
+      likes: firstNumber(metrics, ["likes", "like_count", "reactions_like", "favorite_count", "reactions"]) ?? firstNumber(pub, ["like_count"]),
+      comments: firstNumber(metrics, ["comments", "comment_count", "replies", "reply_count"]) ?? firstNumber(pub, ["reply_count"]),
+      shares: shares ?? pubShares,
     },
   };
 }
