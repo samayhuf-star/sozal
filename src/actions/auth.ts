@@ -8,9 +8,11 @@ import { sendOtpEmail } from "@/lib/email";
 import { isEmailAllowed, NOT_ALLOWED_MESSAGE } from "@/lib/allowlist";
 import { signupsEnabled } from "@/lib/settings";
 import { consumeRateLimit } from "@/lib/limits";
+import { NOT_ADMIN_MESSAGE } from "@/lib/login-errors";
 import {
   clearSessionCookie,
   hashValue,
+  userIsAdmin,
   newOtpCode,
   newToken,
   safeEqual,
@@ -67,7 +69,7 @@ export async function requestOtp(emailInput: string) {
   return { ok: true as const };
 }
 
-export async function verifyOtp(emailInput: string, codeInput: string, nextPath?: string) {
+export async function verifyOtp(emailInput: string, codeInput: string, nextPath?: string, adminMode = false) {
   const email = cleanEmail(emailInput);
   const code = codeInput.replace(/\D/g, "");
   if (!EMAIL.test(email) || code.length !== 6) {
@@ -98,6 +100,9 @@ export async function verifyOtp(emailInput: string, codeInput: string, nextPath?
   if (user?.suspendedAt) return { ok: false as const, error: "This account is suspended." };
   if (!user) user = await prisma.user.create({ data: { email } });
 
+  // Admin sign-in: a non-admin may still sign in as a normal user, but is never sent to /admin.
+  const notAdmin = adminMode && !userIsAdmin(user);
+
   const token = newToken();
   await prisma.session.create({
     data: {
@@ -107,7 +112,8 @@ export async function verifyOtp(emailInput: string, codeInput: string, nextPath?
     },
   });
   await setSessionCookie(token);
-  redirect(safeNext(nextPath));
+  if (notAdmin) return { ok: false as const, error: NOT_ADMIN_MESSAGE, notAdmin: true as const };
+  redirect(adminMode ? "/admin" : safeNext(nextPath));
 }
 
 export async function logout() {
