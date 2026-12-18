@@ -87,6 +87,7 @@ model User {
   name         String?
   platformRole PlatformRole @default(USER)
   suspendedAt  DateTime?
+  passwordHash String?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 

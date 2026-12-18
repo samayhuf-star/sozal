@@ -66,3 +66,11 @@ export async function checkQuota(workspaceId: string) {
   }
   return { used, limit, ratio };
 }
+
+/** Read-only check: true when `key` already has `limit` hits inside the window. Does not count a hit. */
+export async function isRateLimited(key: string, limit: number, windowMs: number) {
+  const bucket = await prisma.rateLimitBucket.findUnique({ where: { key } });
+  if (!bucket) return false;
+  if (Date.now() - bucket.windowStart.getTime() > windowMs) return false;
+  return bucket.count >= limit;
+}
