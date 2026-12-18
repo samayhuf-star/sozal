@@ -37,6 +37,8 @@ export async function publishPost(postId: string) {
     where: {
       id: postId,
       postformePostId: null,
+      // A dismissed post must never go out until someone approves or retries it (which clears dismissedAt).
+      dismissedAt: null,
       status: { in: ["SCHEDULED", "FAILED", "PARTIAL"] },
       OR: [{ scheduledAt: null }, { scheduledAt: { lte: new Date(Date.now() + EARLY_PUBLISH_TOLERANCE_MS) } }],
     },
@@ -247,7 +249,7 @@ async function notifyPostOutcome(
 
 export async function sweepDuePosts() {
   const due = await prisma.post.findMany({
-    where: { status: "SCHEDULED", postformePostId: null, scheduledAt: { lte: new Date() } },
+    where: { status: "SCHEDULED", postformePostId: null, dismissedAt: null, scheduledAt: { lte: new Date() } },
     select: { id: true },
     take: 20,
   });

@@ -14,6 +14,8 @@ export async function upcomingOnOtherBrands(workspaceIds: string[], exclude: str
     .count({
       where: {
         workspaceId: { in: others },
+        dismissedAt: null,
+        scheduledAt: { gt: new Date() },
         OR: [{ status: { in: ["SCHEDULED", "PUBLISHING"] } }, { status: "DRAFT", scheduledAt: { not: null } }],
       },
     })

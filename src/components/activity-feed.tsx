@@ -8,10 +8,12 @@ import { LayoutGrid, List, SlidersHorizontal, Star } from "lucide-react";
 
 import { approveAllQueuePosts, approveQueuePosts, deletePost, replacePostMedia, skipQueuePosts } from "@/actions/posts";
 import { BulkActions, StickyBulkBar, bulkBarButton, bulkBarPrimary, type BulkAccount } from "@/components/bulk-actions";
+import { ViewAllBrandsButton } from "@/components/view-all-brands-button";
 import { PostChangeButton } from "@/components/post-change-button";
 import { PlatformBadge } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
 import { errorMessage, runAction } from "@/lib/action-toast";
+import type { QueueSection } from "@/lib/post-queue";
 
 /**
  * pending: dated draft waiting for approval · scheduled: approved, waiting in Sozal ·
@@ -37,10 +39,6 @@ const SELECTABLE: FeedKind[] = ["pending", "scheduled", "failed", "draft"];
 type ErrorValue = string | { code?: string; message: string; hint?: string | null } | null | undefined;
 type BulkResult = { ok: boolean; error?: ErrorValue; failed?: { id: string; error?: ErrorValue }[] } | null | undefined;
 
-function failedIdsOf(result: BulkResult) {
-  return Array.isArray(result?.failed) ? result.failed.map((item) => item.id) : [];
-}
-
 function bulkErrorOf(result: BulkResult, fallback: string) {
   const first = result?.error ?? result?.failed?.[0]?.error;
   return errorMessage(first, fallback);
@@ -58,6 +56,24 @@ export interface FeedCard {
   kind: FeedKind;
   media: PostMediaItem[];
   workspaceId?: string;
+  section: QueueSection;
+  /** Part of the post is live or it was handed to Post for Me: it can be dismissed but not deleted. */
+  sent?: boolean;
+}
+
+const SECTION_TITLE: Record<QueueSection, string> = { upcoming: "Upcoming / Needs approval", undated: "Undated drafts", past: "Failed / Past" };
+const SECTION_ORDER: QueueSection[] = ["upcoming", "undated", "past"];
+
+/** Only a post the server actually changed counts as done. */
+function strict<R>(result: R): R {
+  const value = result as unknown as { ok?: boolean; unchanged?: boolean } | null | undefined;
+  if (value && value.ok && value.unchanged) return { ok: false, error: "The server did not save that change. Try again." } as unknown as R;
+  return result;
+}
+
+function persisted(result: unknown): boolean {
+  const value = result as { ok?: boolean; unchanged?: boolean } | null | undefined;
+  return Boolean(value && value.ok === true && value.unchanged !== true);
 }
 
 const MANAGEABLE: FeedKind[] = ["pending", "scheduled", "draft", "failed"];
@@ -101,6 +117,7 @@ function PostControls({ card }: { card: FeedCard }) {
   }
 
   async function remove() {
+    if (card.sent) return;
     if (!window.confirm("Delete this post? It has not been sent yet and this can't be undone.")) return;
     setBusy("delete");
     const result = (await runAction<{ ok: boolean }>(() => deletePost(card.id) as Promise<{ ok: boolean }>, {
@@ -109,7 +126,7 @@ function PostControls({ card }: { card: FeedCard }) {
       error: "Could not delete the post",
     })) as { ok: boolean } | undefined;
     setBusy(null);
-    if (result?.ok) router.refresh();
+    if (persisted(result)) router.refresh();
   }
 
   const chip = "inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground disabled:opacity-50";
@@ -121,22 +138,21 @@ function PostControls({ card }: { card: FeedCard }) {
         {busy === "replace" ? "Uploading…" : "Replace video"}
         <input type="file" className="sr-only" disabled={busy !== null} accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" onChange={(event) => { void replaceFile(event.target.files); event.target.value = ""; }} />
       </label>
-      <button type="button" disabled={busy !== null} onClick={remove} className={`${chip} text-destructive hover:border-danger-border hover:bg-danger-soft hover:text-danger-ink`}>Delete</button>
+      {card.sent ? null : <button type="button" disabled={busy !== null} onClick={remove} className={`${chip} text-destructive hover:border-danger-border hover:bg-danger-soft hover:text-danger-ink`}>Delete</button>}
     </div>
   );
 }
 
-export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: { cards: FeedCard[]; canEdit: boolean; network?: string; empty?: React.ReactNode; accounts?: BulkAccount[] }) {
+export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], brandName, otherBrandUpcoming = 0 }: { brandName?: string; otherBrandUpcoming?: number; cards: FeedCard[]; canEdit: boolean; network?: string; empty?: React.ReactNode; accounts?: BulkAccount[] }) {
   const router = useRouter();
-  const [hidden, setHidden] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
   const [filterOpen, setFilterOpen] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
 
-  const visible = cards.filter((card) => !hidden.includes(card.id) && (!network || card.network === network));
-  const days = [...new Set(visible.map((card) => card.day))];
+  const visible = cards.filter((card) => (!network || card.network === network));
+  const sections = SECTION_ORDER.map((key) => ({ key, cards: visible.filter((card) => card.section === key) })).filter((section) => section.cards.length > 0);
   const actionable = visible.filter((card) => canEdit && SELECTABLE.includes(card.kind));
   const approvableCount = visible.filter((card) => canEdit && APPROVABLE.includes(card.kind)).length;
   const actionableIds = actionable.map((card) => card.id);
@@ -156,8 +172,8 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
     setSelected(allSelected ? selected.filter((id) => !actionableIds.includes(id)) : [...new Set([...selected, ...actionableIds])]);
   }
 
-  function toggleDay(day: string) {
-    const ids = visible.filter((card) => card.day === day && SELECTABLE.includes(card.kind) && canEdit).map((card) => card.id);
+  function toggleGroup(group: QueueSection) {
+    const ids = visible.filter((card) => card.section === group && SELECTABLE.includes(card.kind) && canEdit).map((card) => card.id);
     const allOn = ids.length > 0 && ids.every((id) => selected.includes(id));
     setSelected(allOn ? selected.filter((id) => !ids.includes(id)) : [...new Set([...selected, ...ids])]);
   }
@@ -170,20 +186,17 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
       return;
     }
     setBulkError(null);
-    setHidden((current) => [...current, ...ids]);
-    setSelected((current) => current.filter((id) => !ids.includes(id)));
     const many = ids.length > 1;
     startTransition(async () => {
-      const result = (await runAction<BulkResult>(() => (kind === "approve" ? approveQueuePosts(ids) : skipQueuePosts(ids)) as Promise<BulkResult>, {
-        loading: kind === "approve" ? (many ? `Approving ${ids.length} posts…` : "Approving…") : many ? `Skipping ${ids.length} posts…` : "Skipping…",
-        success: kind === "approve" ? (many ? `${ids.length} posts approved` : "Post approved") : many ? `${ids.length} posts skipped` : "Post skipped",
-        error: kind === "approve" ? "Couldn't approve" : "Couldn't skip",
+      const result = (await runAction<BulkResult>(() => (kind === "approve" ? approveQueuePosts(ids) : skipQueuePosts(ids)).then(strict) as Promise<BulkResult>, {
+        loading: kind === "approve" ? (many ? `Approving ${ids.length} posts…` : "Approving…") : many ? `Dismissing ${ids.length} posts…` : "Dismissing…",
+        success: kind === "approve" ? (many ? `${ids.length} posts approved` : "Post approved") : many ? `${ids.length} posts dismissed` : "Post dismissed",
+        error: kind === "approve" ? "Couldn't approve" : "Couldn't dismiss",
       })) as BulkResult;
-      if (!result || !result.ok) {
-        const failedIds = result ? failedIdsOf(result) : ids;
-        const restore = failedIds.length ? failedIds : ids;
-        setHidden((current) => current.filter((id) => !restore.includes(id)));
+      if (!persisted(result)) {
         setBulkError(bulkErrorOf(result, "Those posts could not be updated."));
+      } else {
+        setSelected((current) => current.filter((id) => !ids.includes(id)));
       }
       router.refresh();
     });
@@ -192,8 +205,6 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
   function approveAll() {
     setConfirmAll(false);
     setBulkError(null);
-    const ids = visible.filter((card) => canEdit && APPROVABLE.includes(card.kind)).map((card) => card.id);
-    setHidden((current) => [...current, ...ids]);
     setSelected([]);
     startTransition(async () => {
       const result = (await runAction<BulkResult>(() => approveAllQueuePosts(network) as Promise<BulkResult>, {
@@ -201,12 +212,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
         success: "All posts approved",
         error: "Couldn't approve every post",
       })) as BulkResult;
-      if (!result || !result.ok) {
-        const failedIds = result ? failedIdsOf(result) : ids;
-        const restore = failedIds.length ? failedIds : ids;
-        setHidden((current) => current.filter((id) => !restore.includes(id)));
-        setBulkError(bulkErrorOf(result, "Those posts could not be approved."));
-      }
+      if (!persisted(result)) setBulkError(bulkErrorOf(result, "Those posts could not be approved."));
       router.refresh();
     });
   }
@@ -302,29 +308,42 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
           </div>
         </div>
       ) : null}
+      {brandName && cards.length > 0 && otherBrandUpcoming > 0 && !visible.some((card) => card.section === "upcoming") ? (
+        <p className="mb-5 rounded-lg border border-border bg-card px-4 py-3 text-sm text-ink-secondary">
+          No upcoming posts for {brandName}. {otherBrandUpcoming} upcoming on other brands.{" "}
+          <ViewAllBrandsButton label="Switch to All brands" primary={false} compact />
+        </p>
+      ) : null}
       <div className="space-y-8">
-        {days.map((day) => {
-          const dayCards = visible.filter((card) => card.day === day);
+        {sections.map(({ key: group, cards: dayCards }) => {
+          const title = SECTION_TITLE[group];
           const dayIds = dayCards.filter((card) => canEdit && SELECTABLE.includes(card.kind)).map((card) => card.id);
           const dayAll = dayIds.length > 0 && dayIds.every((id) => selected.includes(id));
+          const Wrapper = group === "past" ? "details" : "div";
           return (
-            <section key={day}>
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-medium tracking-normal text-muted-foreground">
-                {dayIds.length > 0 ? (
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="size-4 rounded border-input accent-primary"
-                      checked={dayAll}
-                      onChange={() => toggleDay(day)}
-                      aria-label={`Select all posts on ${day}`}
-                    />
-                    <span>{day}</span>
-                  </label>
-                ) : (
-                  day
-                )}
-              </h2>
+            <Wrapper key={group} data-section={group} className="group/section">
+              {group === "past" ? (
+                <summary className="mb-3 cursor-pointer text-sm font-medium tracking-normal text-muted-foreground">
+                  {title} ({dayCards.length}) · click to show
+                </summary>
+              ) : (
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-medium tracking-normal text-muted-foreground">
+                  {dayIds.length > 0 ? (
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="size-4 rounded border-input accent-primary"
+                        checked={dayAll}
+                        onChange={() => toggleGroup(group)}
+                        aria-label={`Select all: ${title}`}
+                      />
+                      <span>{title} ({dayCards.length})</span>
+                    </label>
+                  ) : (
+                    `${title} (${dayCards.length})`
+                  )}
+                </h2>
+              )}
               <div className="space-y-3">
                 {dayCards.map((card) => {
                   const canSelect = canEdit && SELECTABLE.includes(card.kind);
@@ -376,7 +395,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                                 onClick={() => act([card.id], "skip")}
                                 className="h-8 rounded-full border border-border bg-card px-3 text-sm font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-foreground"
                               >
-                                Skip
+                                Dismiss
                               </button>
                               <Link href={`/dashboard/compose/${card.id}`} className="inline-flex h-8 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">
                                 Add a date
@@ -391,7 +410,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                                 onClick={() => act([card.id], "skip")}
                                 className="h-8 rounded-full border border-border bg-card px-3 text-sm font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-foreground"
                               >
-                                {card.kind === "failed" ? "Dismiss" : "Skip"}
+                                Dismiss
                               </button>
                               <button
                                 type="button"
@@ -409,7 +428,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
                   );
                 })}
               </div>
-            </section>
+            </Wrapper>
           );
         })}
       </div>
@@ -420,7 +439,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [] }: 
           onDone={() => setSelected([])}
         />
         <button type="button" disabled={pending} onClick={() => act(selectedVisible, "skip")} className={bulkBarButton}>
-          Skip selected
+          Dismiss selected
         </button>
         <button type="button" disabled={pending} onClick={() => act(selectedVisible, "approve")} className={bulkBarPrimary}>
           Approve selected

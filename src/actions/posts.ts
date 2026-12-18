@@ -7,6 +7,7 @@ import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rollUsagePeriod } from "@/lib/limits";
 import { cancelPublish } from "@/lib/jobs/queue";
+import { canDismiss, deleteMode, dismissData, reconnectBlock } from "@/lib/post-queue";
 import { isReminderPlatform, normalizeQuoraLink, platformById } from "@/lib/platforms";
 import { swapPostMedia } from "@/lib/post-media";
 import { publishPost, schedulePostJob } from "@/lib/publishing";
@@ -228,20 +229,39 @@ async function reschedulePostInner(postId: string, day: string) {
     return { ok: false as const, error: "Published posts stay on the day they went out." };
   }
   const scheduledAt = replaceDateKeepTime(post.scheduledAt, day, post.timezone);
-  const nextStatus = post.status === "FAILED" ? "SCHEDULED" : post.status;
+  const revive = post.status === "FAILED" || post.status === "PARTIAL";
+  const nextStatus = revive ? "SCHEDULED" : post.status;
   await prisma.post.update({
     where: { id: post.id },
     data: {
       scheduledAt,
       status: nextStatus,
       failureReason: nextStatus === "SCHEDULED" ? null : post.failureReason,
+      dismissedAt: null,
       // A failed post moved to a new day must be sendable again: publishPost skips posts that still carry a Post for Me id.
-      ...(post.status === "FAILED" ? { postformePostId: null } : {}),
+      ...(revive ? { postformePostId: null } : {}),
     },
   });
-  if (nextStatus === "SCHEDULED") await schedulePostJob(post.id, scheduledAt);
+  if (revive) {
+    // Only the failed/pending accounts go again; targets that already published stay as they are.
+    await prisma.postTarget.updateMany({
+      where: { postId: post.id, status: { in: ["FAILED", "PENDING"] } },
+      data: { status: "SCHEDULED", failureReason: null },
+    });
+  }
+  if (nextStatus === "SCHEDULED") {
+    await cancelPublish(post.jobId);
+    await schedulePostJob(post.id, scheduledAt);
+  }
+  revalidatePath("/dashboard");
   revalidatePath("/dashboard/calendar");
   return { ok: true as const };
+}
+
+/** For a failed/partial post: a clear error when every failed or pending target is on a DISCONNECTED account. */
+async function reconnectMessage(postId: string) {
+  const targets = await prisma.postTarget.findMany({ where: { postId }, include: { socialAccount: true } });
+  return reconnectBlock(targets, (platform) => platformById(platform)?.label ?? platform);
 }
 
 export async function retryPost(postId: string) {
@@ -254,11 +274,13 @@ async function retryPostInner(postId: string) {
   if (post.status !== "FAILED" && post.status !== "PARTIAL") {
     return { ok: false as const, error: "Only a failed post can be retried." };
   }
+  const blocked = await reconnectMessage(post.id);
+  if (blocked) return { ok: false as const, error: blocked };
   const when = new Date();
   await cancelPublish(post.jobId);
   await prisma.post.update({
     where: { id: post.id },
-    data: { status: "SCHEDULED", scheduledAt: when, failureReason: null, postformePostId: null, jobId: null },
+    data: { status: "SCHEDULED", scheduledAt: when, failureReason: null, postformePostId: null, jobId: null, dismissedAt: null },
   });
   await prisma.postTarget.updateMany({
     where: { postId: post.id, status: "FAILED" },
@@ -279,6 +301,7 @@ export async function approveQueuePost(postId: string) {
   // Approving keeps a scheduled post on its date. It used to publish straight away,
   // which put a whole month of scheduled posts live at once.
   if (post.status === "SCHEDULED" && futureDate) {
+    if (post.dismissedAt) await prisma.post.update({ where: { id: post.id }, data: { dismissedAt: null } });
     await schedulePostJob(post.id, futureDate);
     await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "kept_schedule", scheduledAt: futureDate.toISOString() } });
     revalidatePath("/dashboard");
@@ -288,10 +311,12 @@ export async function approveQueuePost(postId: string) {
 
   if (post.status === "FAILED" || post.status === "PARTIAL" || post.status === "SCHEDULED") {
     if (post.status !== "SCHEDULED") {
+      const blocked = await reconnectMessage(post.id);
+      if (blocked) return { ok: false as const, error: blocked };
       // A failed post whose date is still ahead goes back on its date; one whose date has passed is retried now.
       await prisma.post.update({
         where: { id: post.id },
-        data: { status: "SCHEDULED", scheduledAt: futureDate ?? new Date(), failureReason: null, postformePostId: null, jobId: null },
+        data: { status: "SCHEDULED", scheduledAt: futureDate ?? new Date(), failureReason: null, postformePostId: null, jobId: null, dismissedAt: null },
       });
       if (futureDate) {
         await schedulePostJob(post.id, futureDate);
@@ -301,6 +326,7 @@ export async function approveQueuePost(postId: string) {
         return { ok: true as const };
       }
     }
+    if (post.dismissedAt) await prisma.post.update({ where: { id: post.id }, data: { dismissedAt: null } });
     await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "published_now", from: post.status } });
     await publishPost(post.id);
     revalidatePath("/dashboard");
@@ -310,7 +336,7 @@ export async function approveQueuePost(postId: string) {
 
   if (post.status === "DRAFT") {
     const when = futureDate ?? new Date(now + 60 * 60 * 1000);
-    await prisma.post.update({ where: { id: post.id }, data: { status: "SCHEDULED", scheduledAt: when, failureReason: null } });
+    await prisma.post.update({ where: { id: post.id }, data: { status: "SCHEDULED", scheduledAt: when, failureReason: null, dismissedAt: null } });
     await schedulePostJob(post.id, when);
     await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "scheduled_draft", scheduledAt: when.toISOString() } });
     revalidatePath("/dashboard");
@@ -327,21 +353,12 @@ export async function skipQueuePost(postId: string) {
   if (post.status === "PUBLISHED" || post.status === "PUBLISHING") {
     return { ok: false as const, error: "That post has already gone out." };
   }
-  if (post.status === "PARTIAL") {
-    return { ok: false as const, error: "Part of this post is already live. Retry it instead of skipping." };
-  }
-  // Skip means one thing for every status: take the post out of the queue and unschedule it,
-  // leaving an undated DRAFT. A draft that is already undated has nothing to skip, so it is
-  // reported as unchanged and no misleading "post.skip" event is written.
-  if (post.status === "DRAFT" && !post.scheduledAt && !post.jobId) {
-    return { ok: true as const, unchanged: true as const };
-  }
+  if (!canDismiss(post.status)) return { ok: false as const, error: "That post can't be dismissed." };
+  // Dismiss hides the post from the Queue and keeps it in Post history. The status, schedule and any
+  // published targets stay as they are; only pending publish jobs are cancelled.
   await cancelPublish(post.jobId);
-  await prisma.post.update({
-    where: { id: post.id },
-    data: { status: "DRAFT", scheduledAt: null, jobId: null, failureReason: null, ...(post.status === "FAILED" ? { postformePostId: null } : {}) },
-  });
-  await audit({ actorId: user.id, action: "post.skip", entityType: "post", entityId: post.id, metadata: { from: post.status, to: "DRAFT", scheduledAt: post.scheduledAt?.toISOString() ?? null } });
+  await prisma.post.update({ where: { id: post.id }, data: dismissData(new Date()) });
+  await audit({ actorId: user.id, action: "post.skip", entityType: "post", entityId: post.id, metadata: { from: post.status, dismissed: true, scheduledAt: post.scheduledAt?.toISOString() ?? null } });
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/calendar");
   return { ok: true as const };
@@ -444,10 +461,20 @@ async function markReminderPostedInner(targetId: string, url?: string) {
 /** Delete a post that hasn't been handed to Post for Me yet (draft, scheduled or failed). */
 export async function deletePost(postId: string) {
   return safeAction("deletePost", async () => {
-    const { post } = await postContext(postId);
+    const { user, post } = await postContext(postId);
     if (!post) return actionError("NOT_FOUND", "That post is no longer here.", "Refresh the page.");
-    if (post.postformePostId || post.status === "PUBLISHED" || post.status === "PUBLISHING" || post.status === "PARTIAL") {
+    const mode = deleteMode(post);
+    if (mode === "blocked") {
       return actionError("VALIDATION", "This post was already sent to the networks, so it can't be deleted here.", "Delete it on the network itself.");
+    }
+    if (mode === "dismiss") {
+      // Part of this post is live: keep its history and targets, just take it out of the Queue.
+      await cancelPublish(post.jobId);
+      await prisma.post.update({ where: { id: post.id }, data: dismissData(new Date()) });
+      await audit({ actorId: user.id, action: "post.skip", entityType: "post", entityId: post.id, metadata: { from: post.status, dismissed: true, via: "delete" } });
+      revalidatePath("/dashboard");
+      revalidatePath("/dashboard/calendar");
+      return { ok: true as const, dismissed: true as const };
     }
     await cancelPublish(post.jobId);
     await prisma.post.delete({ where: { id: post.id } });

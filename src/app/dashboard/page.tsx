@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { bulkAccountsFor } from "@/lib/bulk-accounts";
 import { load } from "@/lib/load";
 import { platformById } from "@/lib/platforms";
+import { queueSection, queueWhere, sortQueue } from "@/lib/post-queue";
 import { dayKey, formatInZone } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -32,11 +33,11 @@ async function QueueContent({ searchParams }: { searchParams: Promise<{ network?
 
   const loaded = await load("queue", () =>
     prisma.post.findMany({
-      // Everything not yet finished, plus recent published/failed ones. PUBLISHING stays visible:
+      // Not dismissed and not published (published posts live in Post history). PUBLISHING stays visible:
       // future-dated posts already handed to Post for Me sit in PUBLISHING until they're due.
-      where: { workspaceId: { in: scopeIds } },
+      where: queueWhere(scopeIds),
       orderBy: { updatedAt: "desc" },
-      take: 250,
+      take: 500,
       include: {
         targets: { include: { socialAccount: true } },
         media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
@@ -57,7 +58,8 @@ async function QueueContent({ searchParams }: { searchParams: Promise<{ network?
   }
 
   const now = nowMs();
-  const cards: FeedCard[] = loaded.data.map((post) => {
+  const ordered = sortQueue(loaded.data, now);
+  const cards: FeedCard[] = ordered.map((post) => {
     const workspace = zones.get(post.workspaceId) ?? current.workspace;
     const today = dayKey(new Date(), workspace.timezone);
     const when = post.publishedAt ?? post.scheduledAt ?? post.updatedAt;
@@ -111,7 +113,9 @@ async function QueueContent({ searchParams }: { searchParams: Promise<{ network?
       title,
       subline,
       network,
-      brand: all ? workspace.name : undefined,
+      brand: workspace.name,
+      section: queueSection(post, now),
+      sent: post.status === "PARTIAL" || Boolean(post.postformePostId),
       destinations,
       time: post.status === "DRAFT" && !post.scheduledAt ? "no date" : relative(when),
       day: kind === "draft" ? "Needs a date" : day === today ? "Today" : formatInZone(when, workspace.timezone, { hour: undefined, minute: undefined, month: "short", day: "numeric" }),
@@ -125,11 +129,9 @@ async function QueueContent({ searchParams }: { searchParams: Promise<{ network?
     };
   });
 
-  // Waiting/in-flight first, undated drafts next, finished last.
-  const rank: Record<FeedKind, number> = { failed: 0, pending: 1, scheduled: 1, handed: 1, publishing: 1, draft: 2, published: 3 };
-  cards.sort((a, b) => rank[a.kind] - rank[b.kind]);
-
-  const otherCount = cards.length === 0 && !all ? await upcomingOnOtherBrands(memberships.map((member) => member.workspaceId), scopeIds) : 0;
+  // sortQueue already put Upcoming first (soonest first), then undated drafts, then Failed / Past.
+  const hasUpcoming = cards.some((card) => card.section === "upcoming");
+  const otherCount = !hasUpcoming && !all ? await upcomingOnOtherBrands(memberships.map((member) => member.workspaceId), scopeIds) : 0;
 
   return (
     <ActivityFeed
@@ -137,6 +139,8 @@ async function QueueContent({ searchParams }: { searchParams: Promise<{ network?
       canEdit={scope.some((member) => hasRole(member.role, "EDITOR"))}
       accounts={await bulkAccountsFor(scope.filter((member) => hasRole(member.role, "EDITOR")).map((member) => member.workspaceId))}
       network={params.network}
+      brandName={current.workspace.name}
+      otherBrandUpcoming={otherCount}
       empty={<ScopedEmptyState icon={Inbox} brandName={current.workspace.name} all={all} otherCount={otherCount} description="New posts show up here before they go out." />}
     />
   );

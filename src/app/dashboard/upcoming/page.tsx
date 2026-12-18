@@ -34,6 +34,7 @@ export default async function UpcomingPage() {
       // Only items still waiting to go out. Posts that already went out (even early, with a future scheduledAt) are excluded.
       status: { in: [...UPCOMING_STATUSES] },
       publishedAt: null,
+      dismissedAt: null,
     },
     include: {
       targets: { include: { socialAccount: true } },

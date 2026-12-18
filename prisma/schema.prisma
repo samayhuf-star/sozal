@@ -291,6 +291,8 @@ model Post {
   postformePostId  String?
   jobId            String?
   failureReason    String?
+  /// Set when the user dismisses the post from the Queue. It stays in Post history.
+  dismissedAt      DateTime?
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
   targets          PostTarget[]
@@ -303,6 +305,7 @@ model Post {
   @@index([autopilotBatchId])
   @@index([status, scheduledAt])
   @@index([postformePostId])
+  @@index([workspaceId, dismissedAt])
 }
 
 model PostTarget {
