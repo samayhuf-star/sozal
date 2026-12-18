@@ -302,7 +302,7 @@ function DayOverflow({ day, open, onOpenChange }: { day: CalendarDay; open: bool
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverAnchor asChild>
-          <div className="contents">{buttons}</div>
+          <div className="inline-flex max-w-full self-start">{buttons}</div>
         </PopoverAnchor>
         <PopoverContent
           align="start"
