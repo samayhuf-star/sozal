@@ -29,8 +29,7 @@ function ChannelVideos({ accounts, disabled, onMake }: { accounts: YoutubeAccoun
   const [sort, setSort] = useState<VideoSort>("newest");
   const [showAll, setShowAll] = useState(false);
 
-  async function fetchVideos(id: string, refresh: boolean) {
-    const res = await loadChannelVideos({ accountId: id || undefined, refresh }).catch(() => null);
+  function apply(res: Awaited<ReturnType<typeof loadChannelVideos>> | null) {
     if (!res || !res.ok || !res.connected) { setVideos([]); setState(res && res.ok ? "ready" : "error"); return; }
     setVideos(res.videos);
     setChannelName(res.channelName);
@@ -39,9 +38,13 @@ function ChannelVideos({ accounts, disabled, onMake }: { accounts: YoutubeAccoun
   }
   function load(id: string, refresh: boolean) {
     setState("loading");
-    return fetchVideos(id, refresh);
+    return loadChannelVideos({ accountId: id || undefined, refresh }).catch(() => null).then(apply);
   }
-  useEffect(() => { void fetchVideos(accountId, false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let live = true;
+    loadChannelVideos({ accountId: accountId || undefined }).catch(() => null).then((res) => { if (live) apply(res); });
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = filterVideos(videos, { showAll, query, sort });
   return (
