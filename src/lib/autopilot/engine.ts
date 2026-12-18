@@ -13,6 +13,7 @@ import { writePost } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
 import { inferBrandType, platformVariant, selectLinks, type BrandProfile } from "@/lib/autopilot/brand-plan";
 import { writeHighValuePlan } from "@/lib/autopilot/high-value";
+import { ensureHashtags } from "@/lib/social-copy/generate";
 import { buildCreativeSpec, hashSeed } from "@/lib/creative/spec";
 import { renderCreative } from "@/lib/creative/render";
 
@@ -186,7 +187,7 @@ async function makeCreativePost(input: {
     seed: hashSeed(`${brand.name}|${post.index}|${post.scheduledLocal}`),
   });
   const rendered = await renderCreative(spec);
-  const draftCaption = { caption: post.caption, topicTags: post.topicTags ?? post.hashtags, title: post.title };
+  const draftCaption = { caption: post.caption, topicTags: ensureHashtags(post.topicTags ?? post.hashtags, { brand, topic: post.topic, title: post.title, caption: post.caption }), title: post.title };
   const captionFor = (account: Account) => platformVariant(account.platform, draftCaption, brand, links).caption;
   post.firstComment = platformVariant("INSTAGRAM", draftCaption, brand, links).firstComment;
 

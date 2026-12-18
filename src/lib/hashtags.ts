@@ -1,16 +1,20 @@
 /** Pure hashtag helpers shared by bulk edit, the generator and the quality gate (unit tested). */
 
-/** Most hashtags a caption should carry on each network (house limits, not network rules). */
+/**
+ * Most hashtags a caption should carry on each network (house limits, not network rules).
+ * Every network except the short ones (X, Bluesky) and Quora takes the full 7-8 auto tags.
+ * Instagram keeps room for 15 so hand-written tags are not cut.
+ */
 export const HASHTAG_LIMITS: Record<string, number> = {
   X: 2,
-  LINKEDIN: 5,
+  LINKEDIN: 8,
   INSTAGRAM: 15,
-  FACEBOOK: 3,
-  YOUTUBE: 3,
-  TIKTOK: 5,
-  TIKTOK_BUSINESS: 5,
-  THREADS: 1,
-  PINTEREST: 5,
+  FACEBOOK: 8,
+  YOUTUBE: 8,
+  TIKTOK: 8,
+  TIKTOK_BUSINESS: 8,
+  THREADS: 8,
+  PINTEREST: 8,
   BLUESKY: 2,
   QUORA: 0,
 };

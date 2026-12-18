@@ -11,6 +11,7 @@ import { postForMe } from "@/lib/postforme";
 import { GENERIC_FAILURE } from "@/lib/postforme/error-text";
 import { judgeStuckTarget, STUCK_GRACE_MS, type RemoteResultLike } from "@/lib/stuck-targets";
 import { sendDueReminders } from "@/lib/reminders";
+import { publishOverrides } from "@/lib/social-copy/platform";
 
 export async function schedulePostJob(postId: string, when: Date) {
   const post = await prisma.post.findUnique({ where: { id: postId } });
@@ -98,12 +99,13 @@ export async function publishPost(postId: string) {
       title: post.title,
       accountIds: accounts.map((account) => account.postformeAccountId!),
       mediaUrls: post.media.map((item) => item.mediaAsset.publicUrl).filter((url): url is string => Boolean(url)),
-      captionOverrides: usable
-        .filter((target) => target.captionOverride && target.socialAccount.postformeAccountId)
-        .map((target) => ({
-          accountId: target.socialAccount.postformeAccountId!,
-          caption: target.captionOverride!,
-        })),
+      // Safety net: an X or Bluesky caption over the limit is fitted in memory for this send only (nothing is saved).
+      captionOverrides: publishOverrides(
+        post.caption,
+        usable
+          .filter((target) => target.socialAccount.postformeAccountId)
+          .map((target) => ({ platform: target.socialAccount.platform, accountId: target.socialAccount.postformeAccountId!, override: target.captionOverride })),
+      ),
     });
 
     await cancelPublish(post.jobId);

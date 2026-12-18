@@ -1,28 +1,11 @@
 import type { SocialPlatform } from "@prisma/client";
 
+import { platformCopy } from "@/lib/social-copy/platform";
+
 /**
- * How each network wants a caption: its length limit and how many hashtags read well there.
- * Limits follow src/lib/platforms.ts; hashtag counts are house style, not network rules.
+ * How each network wants a caption: its length limit. Hashtag counts (7-8 on rich networks, fit-based on
+ * X and Bluesky, none on Quora) live in src/lib/social-copy/platform.ts.
  */
-const RULES: Record<SocialPlatform, { limit: number; tags: number; hashtagsInline: boolean }> = {
-  INSTAGRAM: { limit: 2200, tags: 12, hashtagsInline: false },
-  FACEBOOK: { limit: 5000, tags: 3, hashtagsInline: false },
-  X: { limit: 280, tags: 2, hashtagsInline: true },
-  LINKEDIN: { limit: 3000, tags: 4, hashtagsInline: false },
-  TIKTOK: { limit: 2200, tags: 5, hashtagsInline: false },
-  TIKTOK_BUSINESS: { limit: 2200, tags: 5, hashtagsInline: false },
-  YOUTUBE: { limit: 5000, tags: 3, hashtagsInline: false },
-  THREADS: { limit: 500, tags: 1, hashtagsInline: true },
-  PINTEREST: { limit: 500, tags: 4, hashtagsInline: true },
-  BLUESKY: { limit: 300, tags: 2, hashtagsInline: true },
-  QUORA: { limit: 10000, tags: 0, hashtagsInline: false },
-};
-
-function cleanTag(tag: string) {
-  const bare = tag.replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "");
-  return bare ? `#${bare}` : "";
-}
-
 /** Cut text to fit, at a sentence or word boundary, adding an ellipsis when it had to cut. */
 export function fitText(text: string, max: number) {
   const clean = text.trim();
@@ -35,15 +18,9 @@ export function fitText(text: string, max: number) {
   return `${(space > max * 0.5 ? window.slice(0, space) : window).trim()}…`;
 }
 
+/** Caption for one network: the text plus its hashtags (7-8 on rich networks, fitted on X and Bluesky). */
 export function captionFor(platform: SocialPlatform, caption: string, hashtags: string[]) {
-  const rule = RULES[platform];
-  const tags = Array.from(new Set(hashtags.map(cleanTag).filter(Boolean))).slice(0, rule.tags);
-  const tagLine = tags.join(" ");
-  const separator = rule.hashtagsInline ? " " : "\n\n";
-  const room = tagLine ? rule.limit - tagLine.length - separator.length : rule.limit;
-  if (room < 40) return fitText(caption, rule.limit);
-  const body = fitText(caption, room);
-  return tagLine ? `${body}${separator}${tagLine}` : body;
+  return platformCopy(platform, { description: caption, hashtags });
 }
 
 /** YouTube titles are capped at 100 characters. */
