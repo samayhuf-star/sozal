@@ -1,6 +1,7 @@
 import "server-only";
 
 import { env } from "@/lib/env";
+import { parseGeminiKeys } from "@/lib/gemini-keys";
 
 /**
  * Engine adapter for OpenShorts (MIT, https://github.com/mutonby/openshorts).
@@ -13,7 +14,8 @@ export function clipperBase() {
 
 function headers(extra?: Record<string, string>) {
   const h: Record<string, string> = { ...extra };
-  const gemini = env("GEMINI_API_KEY");
+  // The clipper takes one key; send the first key of the pool.
+  const gemini = parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS"))[0];
   if (gemini) h["X-Gemini-Key"] = gemini;
   return h;
 }

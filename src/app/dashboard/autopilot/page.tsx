@@ -4,6 +4,7 @@ import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ollamaReady } from "@/lib/autopilot/ai";
 import { env } from "@/lib/env";
+import { parseGeminiKeys } from "@/lib/gemini-keys";
 import { isReminderPlatform } from "@/lib/platforms";
 import { loadSettings } from "@/lib/settings";
 import { dayKey, formatInZone, shiftDayKey } from "@/lib/time";
@@ -77,7 +78,7 @@ export default async function AutopilotPage() {
       minStart={today}
       timezone={zone}
       keys={{
-        gemini: Boolean(env("GEMINI_API_KEY")),
+        gemini: parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS")).length > 0,
         fal: Boolean(env("FAL_KEY")),
         ollama: await ollamaReady(),
         mock: process.env.AUTOPILOT_MOCK === "1",

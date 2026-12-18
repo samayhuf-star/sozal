@@ -2,6 +2,7 @@ import "server-only";
 
 import { request as httpRequest } from "node:http";
 import { env } from "@/lib/env";
+import { parseGeminiKeys, shouldTryNextGeminiKey } from "@/lib/gemini-keys";
 import { loadSettings } from "@/lib/settings";
 import { isModelMissing, ollamaModelCandidates, ollamaNumCtx, DEFAULT_OLLAMA_MODEL } from "@/lib/autopilot/ollama-config";
 import type { CaptionProvider } from "@/lib/autopilot/types";
@@ -49,11 +50,12 @@ function redact(text: string) {
   return text.replace(/key=[^&\s"]+/gi, "key=[redacted]").slice(0, 300);
 }
 
-async function geminiKey() {
+/** All configured Gemini keys, in priority order (GEMINI_API_KEY may hold one key or a comma separated pool). */
+async function geminiKeys() {
   await loadSettings();
-  const key = env("GEMINI_API_KEY");
-  if (!key) throw new AutopilotSetupError("Add a Gemini API key in Admin > Integrations to write posts.");
-  return key;
+  const keys = parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS"));
+  if (!keys.length) throw new AutopilotSetupError("Add a Gemini API key in Admin > Integrations to write posts.");
+  return keys;
 }
 
 /** True when this server is set to write sample posts without calling any AI service. */
@@ -104,15 +106,26 @@ function geminiHttpError(status: number, body: string) {
 }
 
 async function gemini(model: string, body: Record<string, unknown>) {
-  const key = await geminiKey();
-  const response = await fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(120_000),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(geminiHttpError(response.status, text));
+  const keys = await geminiKeys();
+  let status = 0;
+  let text = "";
+  for (let i = 0; i < keys.length; i++) {
+    const response = await fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": keys[i] },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120_000),
+    });
+    status = response.status;
+    text = await response.text();
+    if (response.ok) break;
+    // Key pool: on quota/rate limit or a rejected key, rotate to the next configured key.
+    if (i < keys.length - 1 && shouldTryNextGeminiKey(status, text)) {
+      console.warn(`[sozal] Gemini key #${i + 1} of ${keys.length} failed with ${status}, trying the next key`);
+      continue;
+    }
+    throw new Error(geminiHttpError(status, text));
+  }
   const json = JSON.parse(text) as { candidates?: { content?: { parts?: GeminiPart[] } }[] };
   return json.candidates?.[0]?.content?.parts ?? [];
 }
@@ -180,7 +193,7 @@ async function writeJsonOllama<T>(prompt: string): Promise<T> {
   }
   // Optional graceful fallback to Gemini when a key is configured; otherwise a clear, handled setup error (never a crash).
   await loadSettings();
-  if (env("GEMINI_API_KEY") && env("AUTOPILOT_OLLAMA_FALLBACK_TO_GEMINI") !== "0") {
+  if (parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS")).length && env("AUTOPILOT_OLLAMA_FALLBACK_TO_GEMINI") !== "0") {
     console.warn("[sozal] Ollama failed, falling back to Gemini:", lastError);
     return writeJsonGemini<T>(prompt);
   }
