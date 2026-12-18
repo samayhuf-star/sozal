@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const selectClass = "h-11 rounded-full border border-input bg-card px-3 text-sm";
 const PLANS = ["TRIAL", "INDIVIDUAL", "AGENCY", "ENTERPRISE"];
@@ -41,6 +42,7 @@ export function AdminBrandPanel({ brand, timezones }: { brand: AdminBrand; timez
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [editingPost, setEditingPost] = useState<string | null>(null);
+  const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
   const say = (result: { ok: boolean; error?: string }, okText: string) => {
     setMessage(result.ok ? okText : (result.error ?? "Something went wrong."));
     if (result.ok) router.refresh();
@@ -245,19 +247,36 @@ export function AdminBrandPanel({ brand, timezones }: { brand: AdminBrand; timez
       <section className="space-y-3 rounded-2xl p-4 ring-1 ring-destructive/40">
         <h2 className="text-lg font-medium text-destructive">Delete brand</h2>
         <p className="text-sm text-muted-foreground">Removes the brand with its accounts, posts, media and members. This cannot be undone.</p>
-        <Button
-          type="button"
-          variant="destructive"
-          onClick={async () => {
-            const typed = window.prompt(`Type the brand name "${brand.name}" to delete it permanently.`);
-            if (!typed) return;
-            const result = await adminDeleteBrandAction({ brandId: brand.id, confirmName: typed });
-            if (result.ok) router.push("/admin/workspaces");
-            else setMessage(result.error ?? "Could not delete.");
-          }}
-        >
+        <Button type="button" variant="destructive" onClick={() => setDeleteStep(1)}>
           Delete brand
         </Button>
+        <Dialog open={deleteStep > 0} onOpenChange={(open) => !open && setDeleteStep(0)}>
+          <DialogContent className="max-w-md rounded-2xl">
+            <DialogHeader>
+              <DialogTitle>{deleteStep === 1 ? `Are you sure you want to delete ${brand.name}?` : `Click again to permanently delete ${brand.name}`}</DialogTitle>
+              <DialogDescription>Removes the brand with its accounts, posts, media and members. This cannot be undone.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDeleteStep(0)}>Cancel</Button>
+              {deleteStep === 1 ? (
+                <Button type="button" variant="destructive" onClick={() => setDeleteStep(2)}>Yes, continue</Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={async () => {
+                    const result = await adminDeleteBrandAction({ brandId: brand.id, confirmName: brand.name });
+                    setDeleteStep(0);
+                    if (result.ok) router.push("/admin/workspaces");
+                    else setMessage(result.error ?? "Could not delete.");
+                  }}
+                >
+                  Delete brand
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </section>
     </div>
   );

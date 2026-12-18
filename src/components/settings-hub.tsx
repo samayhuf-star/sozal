@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { Activity, BarChart3, Bell, Bookmark, CalendarClock, CalendarDays, ChevronRight, CreditCard, Layers, Scissors, ShieldCheck, Sparkles, TrendingUp, Users } from "lucide-react";
 
@@ -82,23 +85,40 @@ function HubCard({ link }: { link: HubLink }) {
 }
 
 export function SettingsHub({ isAdmin }: { isAdmin: boolean }) {
+  const visible = sections
+    .map((section) => ({ ...section, links: section.links.filter((link) => !link.adminOnly || isAdmin) }))
+    .filter((section) => section.links.length > 0);
+  const [activeTitle, setActiveTitle] = useState(visible[0]?.title);
+  const active = visible.find((section) => section.title === activeTitle) ?? visible[0];
+  if (!active) return null;
+  const tabId = (title: string) => `tools-tab-${title.toLowerCase()}`;
   return (
-    <section className="space-y-5" aria-labelledby="more-tools-heading">
+    <section className="space-y-3" aria-labelledby="more-tools-heading">
       <h2 id="more-tools-heading" className="text-base font-semibold text-foreground">All tools</h2>
-      {sections.map((section) => {
-        const links = section.links.filter((link) => !link.adminOnly || isAdmin);
-        if (links.length === 0) return null;
-        return (
-          <div key={section.title} className="space-y-2">
-            <h3 className="px-1 text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{section.title}</h3>
-            <div className="grid gap-2 md:grid-cols-2">
-              {links.map((link) => (
-                <HubCard key={link.href} link={link} />
-              ))}
-            </div>
-          </div>
-        );
-      })}
+      <div role="tablist" aria-label="All tools" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {visible.map((section) => {
+          const selected = section.title === active.title;
+          return (
+            <button
+              key={section.title}
+              type="button"
+              role="tab"
+              id={tabId(section.title)}
+              aria-selected={selected}
+              aria-controls="tools-tabpanel"
+              onClick={() => setActiveTitle(section.title)}
+              className={`-mb-px shrink-0 border-b-2 px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors ${selected ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            >
+              {section.title}
+            </button>
+          );
+        })}
+      </div>
+      <div role="tabpanel" id="tools-tabpanel" aria-labelledby={tabId(active.title)} className="grid gap-2 pt-1 md:grid-cols-2">
+        {active.links.map((link) => (
+          <HubCard key={link.href} link={link} />
+        ))}
+      </div>
     </section>
   );
 }
