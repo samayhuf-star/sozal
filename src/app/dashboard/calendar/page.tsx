@@ -42,6 +42,8 @@ export default async function CalendarPage({
       prisma.post.findMany({
         where: {
           workspaceId: { in: scopeIds },
+          // Dismissed posts stay out of every view (same rule as the Queue).
+          dismissedAt: null,
           // Published posts sit on the day they went out (publishedAt), everything else on its scheduled day.
           ...effectiveDateWhere(rangeStart, rangeEnd),
         },
@@ -52,7 +54,7 @@ export default async function CalendarPage({
         orderBy: [{ scheduledAt: "asc" }, { createdAt: "asc" }],
       }),
       prisma.socialAccount.findMany({ where: { workspaceId: { in: scopeIds } }, orderBy: { username: "asc" } }),
-      prisma.post.count({ where: { workspaceId: { in: scopeIds } } }),
+      prisma.post.count({ where: { workspaceId: { in: scopeIds }, dismissedAt: null } }),
     ]);
     return { posts, accounts, totalInScope };
   });
