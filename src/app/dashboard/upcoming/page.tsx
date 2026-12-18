@@ -79,8 +79,9 @@ export default async function UpcomingPage() {
         />
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
-        <table className="w-full text-left text-sm">
+      <div className="rounded-xl border border-border bg-card shadow-card">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
           <thead className="bg-muted text-xs text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Brand</th>
@@ -96,6 +97,7 @@ export default async function UpcomingPage() {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {posts.length === 0 ? null : (

@@ -163,8 +163,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           </ul>
 
           {/* Desktop: table */}
-          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-card md:block">
-            <table className="w-full min-w-[820px] text-sm">
+          <div className="hidden rounded-xl border border-border bg-card shadow-card md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] text-sm">
               <thead className="bg-muted text-left text-[12px] text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-4 py-2.5 font-normal">Account</th>
@@ -182,6 +183,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           {topPosts.length > 0 ? (

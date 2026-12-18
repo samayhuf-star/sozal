@@ -179,8 +179,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           ))}
         </ul>
 
-        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-card md:block">
-          <table className="w-full min-w-[860px] text-sm">
+        <div className="hidden rounded-xl border border-border bg-card shadow-card md:block">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px] text-sm">
             <thead className="bg-muted text-left text-[12px] text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-4 py-2.5 font-normal">Post</th>
@@ -219,6 +220,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               ))}
             </tbody>
           </table>
+          </div>
         </div>
         {sorted.length > MAX_ROWS ? <p className="text-[12px] text-muted-foreground">Showing the top {MAX_ROWS} of {sorted.length} posts. Narrow the range to see the rest.</p> : null}
         <p className="text-[12px] text-muted-foreground">&quot;n/a&quot; means the network doesn&apos;t share that number through Post for Me (see Stats for why).</p>

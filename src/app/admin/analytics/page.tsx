@@ -180,8 +180,9 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 function DataTable({ head, rows, empty }: { head: string[]; rows: React.ReactNode[][]; empty: string }) {
   if (rows.length === 0) return <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{empty}</p>;
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
-      <table className="w-full text-sm">
+    <div className="rounded-xl border border-border bg-card shadow-card">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
         <thead className="bg-muted">
           <tr className="border-b border-border text-left text-muted-foreground">
             {head.map((label, i) => (
@@ -199,6 +200,7 @@ function DataTable({ head, rows, empty }: { head: string[]; rows: React.ReactNod
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

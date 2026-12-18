@@ -26,8 +26,9 @@ export function SelectablePostTable({ headers, rows, accounts }: { headers: stri
 
   return (
     <div className="pb-28">
-      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
-        <table className="w-full text-left text-sm">
+      <div className="rounded-xl border border-border bg-card shadow-card">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-muted text-xs text-muted-foreground">
             <tr>
               <th className="w-10 px-4 py-3">
@@ -67,6 +68,7 @@ export function SelectablePostTable({ headers, rows, accounts }: { headers: stri
             ))}
           </tbody>
         </table>
+        </div>
       </div>
       <StickyBulkBar count={picked.length} onClear={() => setSelected([])}>
         <BulkActions items={picked.map((row) => ({ id: row.id, workspaceId: row.workspaceId }))} accounts={accounts} onDone={() => setSelected([])} />

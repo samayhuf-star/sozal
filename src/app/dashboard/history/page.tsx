@@ -121,12 +121,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
       <section className="space-y-3">
         <h2 className="text-sm font-medium">Connected accounts</h2>
-        <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
             <thead className="bg-muted text-xs text-muted-foreground">
               <tr>
                 {["Network", "Account", "Brand", "Health", "Posted", "Failed", "Waiting", "Views", "Likes", "Comments", "Shares", "Last post"].map((head) => (
-                  <th key={head} className="whitespace-nowrap px-3 py-3 font-medium">{head}</th>
+                  <th key={head} className="whitespace-nowrap px-2.5 py-2.5 font-medium last:pr-4">{head}</th>
                 ))}
               </tr>
             </thead>
@@ -153,12 +154,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <td className="px-3 py-2">{num(stat?.likes)}</td>
                     <td className="px-3 py-2">{num(stat?.comments)}</td>
                     <td className="px-3 py-2">{num(stat?.shares)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{stat?.last ? stat.last.toISOString().slice(0, 10) : "No posts yet"}</td>
+                    <td className="whitespace-nowrap px-2.5 py-2 pr-4 tabular-nums text-muted-foreground">{stat?.last ? stat.last.toISOString().slice(0, 10) : "No posts yet"}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          </div>
         </div>
       </section>
 
@@ -248,8 +250,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     ) : null}
                   </div>
                 </div>
-                <div className="mt-3 overflow-x-auto rounded-xl border border-border bg-card shadow-card">
-                  <table className="w-full text-left text-xs">
+                <div className="mt-3 rounded-xl border border-border bg-card shadow-card">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
                     <thead className="bg-muted text-muted-foreground">
                       <tr>
                         {["Network", "Account", "Result", "Link", "Views", "Likes", "Comments", "Shares", "Stats updated"].map((head) => (
@@ -282,6 +285,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               </li>
             );
