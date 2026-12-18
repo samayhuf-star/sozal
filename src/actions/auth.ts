@@ -7,7 +7,8 @@ import { prisma } from "@/lib/db";
 import { sendOtpEmail } from "@/lib/email";
 import { isEmailAllowed, NOT_ALLOWED_MESSAGE } from "@/lib/allowlist";
 import { signupsEnabled } from "@/lib/settings";
-import { consumeRateLimit } from "@/lib/limits";
+import { consumeRateLimit, isRateLimited } from "@/lib/limits";
+import { ADMIN_LOGIN_ERROR, authenticateAdminPassword } from "@/lib/auth/admin-password-login";
 import { NOT_ADMIN_MESSAGE } from "@/lib/login-errors";
 import {
   clearSessionCookie,
@@ -114,6 +115,36 @@ export async function verifyOtp(emailInput: string, codeInput: string, nextPath?
   await setSessionCookie(token);
   if (notAdmin) return { ok: false as const, error: NOT_ADMIN_MESSAGE, notAdmin: true as const };
   redirect(adminMode ? "/admin" : safeNext(nextPath));
+}
+
+/** Admin email + password sign-in. All failures return the same generic error. */
+export async function adminPasswordLogin(input: { email: string; password: string } | FormData) {
+  const email = String(input instanceof FormData ? input.get("email") ?? "" : input?.email ?? "");
+  const password = String(input instanceof FormData ? input.get("password") ?? "" : input?.password ?? "");
+
+  const result = await authenticateAdminPassword(
+    {
+      findUserByEmail: (value) => prisma.user.findFirst({ where: { email: { equals: value, mode: "insensitive" } } }),
+      isAdmin: userIsAdmin,
+      isBlocked: isRateLimited,
+      recordFailure: async (key, limit, windowMs) => {
+        await consumeRateLimit(key, limit, windowMs);
+      },
+    },
+    { email, password, ip: await clientIp() },
+  );
+  if (!result.ok) return { ok: false as const, error: ADMIN_LOGIN_ERROR };
+
+  const token = newToken();
+  await prisma.session.create({
+    data: {
+      userId: result.userId,
+      tokenHash: hashValue(token),
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    },
+  });
+  await setSessionCookie(token);
+  redirect("/admin");
 }
 
 export async function logout() {

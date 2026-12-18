@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { logout, requestOtp, verifyOtp } from "@/actions/auth";
+import { adminPasswordLogin, logout, requestOtp, verifyOtp } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +21,9 @@ export function LoginForm({ nextPath, devHint, admin = false }: { nextPath?: str
   const [notice, setNotice] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const lastSentAt = useRef(0);
+  const [useCode, setUseCode] = useState(!admin);
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     const id = window.setTimeout(() => cueMascot("excited", 2800), 400);
@@ -107,18 +110,63 @@ export function LoginForm({ nextPath, devHint, admin = false }: { nextPath?: str
     }
   }
 
+  async function signInWithPassword(event: React.FormEvent) {
+    event.preventDefault();
+    setPending(true);
+    setError(null);
+    try {
+      const result = await adminPasswordLogin({ email, password });
+      if (result && !result.ok) {
+        setPending(false);
+        setError(result.error);
+      }
+    } catch (err) {
+      // A successful sign-in redirects by throwing NEXT_REDIRECT; never treat that as a failure.
+      if (isRedirectError(err)) throw err;
+      setPending(false);
+      handleActionFailure(err);
+    }
+  }
+
+  const passwordMode = admin && !useCode;
+
   return (
     <div className="relative w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-card px-6 pt-9 pb-7 shadow-[0_15px_35px_rgba(10,37,64,0.08),0_5px_15px_rgba(10,37,64,0.06)] sm:px-9">
       <span aria-hidden="true" className="bg-accent-bar absolute inset-x-0 top-0 h-1" />
       <p className="text-sm font-semibold text-primary">{APP_NAME}</p>
       <h1 className="mt-3 text-[28px] leading-tight font-semibold tracking-[-0.02em]">{admin ? "Admin sign in" : "Sign in with email"}</h1>
-      <p className="mt-2 text-sm leading-6 text-ink-secondary">{admin ? "Admin accounts only. " : ""}We email a 6-digit code. It expires in 10 minutes. There is no password.</p>
+      <p className="mt-2 text-sm leading-6 text-ink-secondary">{passwordMode ? "Admin accounts only." : `${admin ? "Admin accounts only. " : ""}We email a 6-digit code. It expires in 10 minutes. There is no password.`}</p>
       {notAdmin ? (
         <div className="mt-7 space-y-4">
           <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p>
           <Button asChild size="lg" className="w-full"><Link href="/dashboard">Go to dashboard</Link></Button>
           <form action={logout}><Button type="submit" variant="outline" size="lg" className="w-full">Sign out</Button></form>
         </div>
+      ) : passwordMode ? (
+        <form onSubmit={signInWithPassword} className="mt-7 space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="admin-email">Email</Label>
+            <Input id="admin-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="admin-password">Password</Label>
+            <div className="relative">
+              <Input id="admin-password" type={showPassword ? "text" : "password"} autoComplete="current-password" required className="pr-16" value={password} onChange={(event) => setPassword(event.target.value)} />
+              <button
+                type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-3 text-sm font-medium text-brand-700 underline-offset-4 hover:underline"
+                onClick={() => setShowPassword((value) => !value)}
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
+          {error ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p> : null}
+          <Button type="submit" size="lg" className="w-full" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</Button>
+          <button type="button" className="text-sm font-medium text-brand-700 underline-offset-4 hover:underline" onClick={() => { setUseCode(true); setError(null); }}>Use 6-digit email code instead</button>
+        </form>
       ) : step === "email" ? (
         <form onSubmit={sendCode} className="mt-7 space-y-4">
           <div className="space-y-2">
@@ -127,6 +175,7 @@ export function LoginForm({ nextPath, devHint, admin = false }: { nextPath?: str
           </div>
           {error ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p> : null}
           <Button type="submit" size="lg" className="w-full" disabled={pending}>{pending ? "Sending…" : "Send code"}</Button>
+          {admin ? <button type="button" className="text-sm font-medium text-brand-700 underline-offset-4 hover:underline" onClick={() => { setUseCode(false); setError(null); }}>Use email and password instead</button> : null}
         </form>
       ) : (
         <form onSubmit={checkCode} className="mt-7 space-y-4">
