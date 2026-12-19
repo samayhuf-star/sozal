@@ -13,6 +13,10 @@ export type DashboardAlert = {
   message: string;
   actionLabel?: string;
   actionUrl?: string;
+  /** Label for the dismiss button shown next to the action (defaults to the × icon). */
+  dismissLabel?: string;
+  /** When true, dismissing writes to the database instead of hiding the alert for this user. */
+  dismissPersists?: boolean;
 };
 
 const USER_DISCONNECTED = new Set(["Disconnected", REMOVED_BY_YOU, "Moved to another brand.", "Reminders by email"]);
@@ -45,7 +49,13 @@ export async function dashboardAlerts(input: { workspaceIds: string[]; brandName
       take: 20,
     }),
     prisma.post.findMany({
-      where: { workspaceId: { in: workspaceIds }, status: { in: ["FAILED", "PARTIAL"] }, updatedAt: { gte: new Date(now - 7 * DAY) } },
+      where: {
+        workspaceId: { in: workspaceIds },
+        status: { in: ["FAILED", "PARTIAL"] },
+        updatedAt: { gte: new Date(now - 7 * DAY) },
+        // Failures the user dismissed from this banner stay dismissed (DB-backed) until the post fails again.
+        failureDismissedAt: null,
+      },
       select: { id: true },
     }),
     prisma.jobRun.count({
@@ -80,7 +90,10 @@ export async function dashboardAlerts(input: { workspaceIds: string[]; brandName
       level: "error",
       message: `${failed.length} post${failed.length === 1 ? "" : "s"} failed to publish in the last 7 days.`,
       actionLabel: "Review",
-      actionUrl: "/dashboard/history?status=FAILED",
+      // Opens the failed-posts review panel (retry / reschedule / edit / delete / dismiss per post).
+      actionUrl: "?failed=review",
+      dismissLabel: "Dismiss all",
+      dismissPersists: true,
     });
   }
 

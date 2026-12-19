@@ -445,12 +445,17 @@ async function markReminderPostedInner(targetId: string, url?: string) {
   const targets = await prisma.postTarget.findMany({ where: { postId: target.postId } });
   const failed = targets.filter((row) => row.status === "FAILED");
   const done = targets.filter((row) => row.status === "PUBLISHED" || row.status === "REMINDED");
+  const rolled = failed.length === 0 ? "PUBLISHED" : done.length === 0 ? "FAILED" : "PARTIAL";
+  const before = await prisma.post.findUnique({ where: { id: target.postId }, select: { status: true } });
   await prisma.post.update({
     where: { id: target.postId },
     data: {
-      status: failed.length === 0 ? "PUBLISHED" : done.length === 0 ? "FAILED" : "PARTIAL",
+      status: rolled,
       failureReason: failed[0]?.failureReason ?? null,
       publishedAt: new Date(),
+      ...((rolled === "FAILED" || rolled === "PARTIAL") && before?.status !== "FAILED" && before?.status !== "PARTIAL"
+        ? { failureDismissedAt: null }
+        : {}),
     },
   });
   revalidatePath(`/dashboard/posts/${target.postId}`);

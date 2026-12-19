@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, ChevronDown, Info, X, XCircle } from "lucide-react";
 
 import { dismissAlert } from "@/actions/notifications";
+import { dismissAllFailedPosts } from "@/actions/failed-posts";
+import { FailedPostsReview, OPEN_FAILED_REVIEW_EVENT } from "@/components/failed-posts-review";
+import { useRouter } from "next/navigation";
 import type { DashboardAlert } from "@/lib/alerts";
 
 const STORAGE_KEY = "sozal:dismissed-alerts";
@@ -18,6 +21,8 @@ const STYLES = {
 export function AlertBanners({ alerts }: { alerts: DashboardAlert[] }) {
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     try {
@@ -30,7 +35,8 @@ export function AlertBanners({ alerts }: { alerts: DashboardAlert[] }) {
   }, []);
 
   const visible = alerts.filter((alert) => !dismissed.includes(alert.id));
-  if (visible.length === 0) return null;
+  const hasFailed = alerts.some((alert) => alert.id.startsWith("failed:"));
+  if (visible.length === 0 && !hasFailed) return null;
   const shown = expanded ? visible : visible.slice(0, 2);
   const hiddenCount = visible.length - shown.length;
 
@@ -42,10 +48,23 @@ export function AlertBanners({ alerts }: { alerts: DashboardAlert[] }) {
     } catch {
       /* ignore */
     }
-    void dismissAlert(id);
+    // The failed-posts × only hides the banner for this browser session; "Dismiss all" is the persistent dismiss.
+    if (!id.startsWith("failed:")) void dismissAlert(id);
+  }
+
+  async function dismissAllFailures() {
+    setBusy(true);
+    try {
+      await dismissAllFailedPosts();
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
+    <>
+    {visible.length > 0 ? (
     <div className="mb-5 space-y-2" aria-live="polite">
       {shown.map((alert) => {
         const style = STYLES[alert.level];
@@ -54,16 +73,45 @@ export function AlertBanners({ alerts }: { alerts: DashboardAlert[] }) {
           <div key={alert.id} role={alert.level === "error" ? "alert" : "status"} className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-[13px] ${style.box}`}>
             <Icon className={`mt-0.5 size-4 shrink-0 ${style.iconClass}`} strokeWidth={1.75} />
             <p className="min-w-0 flex-1 leading-5">{alert.message}</p>
-            {alert.actionUrl ? (
+            {alert.actionUrl && alert.id.startsWith("failed:") ? (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event(OPEN_FAILED_REVIEW_EVENT))}
+                className="shrink-0 rounded-md border border-border bg-card px-2.5 py-0.5 text-[12px] leading-5 font-medium text-foreground hover:border-border-strong"
+              >
+                {alert.actionLabel ?? "Review"}
+              </button>
+            ) : alert.actionUrl ? (
               <Link href={alert.actionUrl} className="shrink-0 rounded-md border border-border bg-card px-2.5 py-0.5 text-[12px] leading-5 font-medium text-foreground hover:border-border-strong">
                 {alert.actionLabel ?? "Open"}
               </Link>
             ) : null}
-            {true ? (
+            {alert.dismissPersists ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void dismissAllFailures()}
+                  title="Dismiss all failed posts in this banner. They stay dismissed until a post fails again."
+                  className="shrink-0 rounded-md border border-border bg-card px-2.5 py-0.5 text-[12px] leading-5 font-medium text-foreground hover:border-border-strong disabled:opacity-50"
+                >
+                  {alert.dismissLabel ?? "Dismiss all"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => dismiss(alert.id)}
+                  aria-label="Hide for now"
+                  title="Hide for now (comes back on your next visit; use Dismiss all to dismiss for good)"
+                  className="grid size-5 shrink-0 place-items-center rounded-md opacity-60 hover:bg-black/5 hover:opacity-100"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </>
+            ) : (
               <button type="button" onClick={() => dismiss(alert.id)} aria-label="Dismiss" className="grid size-5 shrink-0 place-items-center rounded-md opacity-60 hover:bg-black/5 hover:opacity-100">
                 <X className="size-3.5" />
               </button>
-            ) : null}
+            )}
           </div>
         );
       })}
@@ -74,5 +122,8 @@ export function AlertBanners({ alerts }: { alerts: DashboardAlert[] }) {
         </button>
       ) : null}
     </div>
+    ) : null}
+    {hasFailed ? <FailedPostsReview /> : null}
+    </>
   );
 }

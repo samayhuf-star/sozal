@@ -209,6 +209,10 @@ async function finalizePostStatus(postId: string, remoteId: string | null, optio
       status,
       publishedAt: status === "PUBLISHED" || status === "PARTIAL" ? (current?.publishedAt ?? new Date()) : null,
       failureReason: failed[0]?.failureReason ?? null,
+      // A fresh failure (first time, or a retried post failing again) always resurfaces in the failed-posts banner.
+      ...((status === "FAILED" || status === "PARTIAL") && current?.status !== "FAILED" && current?.status !== "PARTIAL"
+        ? { failureDismissedAt: null }
+        : {}),
     },
   });
   if (current && current.status !== status) {

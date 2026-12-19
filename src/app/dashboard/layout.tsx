@@ -49,7 +49,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
     alerts = computed.value;
     try {
       const dismissed = new Set((await prisma.dismissedAlert.findMany({ where: { userId: user.id }, select: { alertId: true } })).map((row) => row.alertId));
-      alerts = alerts.filter((alert) => !dismissed.has(alert.id));
+      // Failed-posts banner dismissal is tracked per post (Post.failureDismissedAt), so older per-user hides of "failed:N" no longer apply.
+      alerts = alerts.filter((alert) => alert.id.startsWith("failed:") || !dismissed.has(alert.id));
       // Mirror active red/amber alerts into the bell so they are not lost once seen.
       const mirrored = await alertNotifications(user.id, alerts);
       if (mirrored > 0) {
