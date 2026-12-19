@@ -4,7 +4,7 @@
  */
 
 /** Default per-request limit for Post for Me API calls (connect + response body). */
-export const POSTFORME_TIMEOUT_MS = 20_000;
+export const POSTFORME_TIMEOUT_MS = 45_000;
 /** Per-request limit for public follower lookups (YouTube Data API, Bluesky). */
 export const FOLLOWER_LOOKUP_TIMEOUT_MS = 10_000;
 /** Hard limit for one brand's manual "Sync now" / "Refresh now" run. */
