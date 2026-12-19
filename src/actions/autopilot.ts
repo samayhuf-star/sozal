@@ -7,6 +7,7 @@ import { runAutopilotBatch, scheduleAutopilotBatch } from "@/lib/autopilot/engin
 import { estimateCents, type AutopilotKind, type AutopilotLook, type AutopilotSettings, type CaptionProvider } from "@/lib/autopilot/types";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { falConfigured } from "@/lib/autopilot/ai";
 import { enqueueAutopilot } from "@/lib/jobs/queue";
 import { isReminderPlatform } from "@/lib/platforms";
 import { dayKey } from "@/lib/time";
@@ -96,7 +97,7 @@ export async function createAutopilotBatch(input: {
       createdById: user.id,
       settings: settings as unknown as Prisma.InputJsonValue,
       total: count,
-      estCents: estimateCents(settings),
+      estCents: estimateCents(settings, { fal: await falConfigured() }),
     },
   });
   startJob(batch.id);

@@ -103,7 +103,7 @@ export function AutopilotPanel({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const kinds = useMemo<AutopilotKind[]>(() => MIXES.find((item) => item.id === mix)?.kinds ?? ["CAROUSEL"], [mix]);
-  const estimate = useMemo(() => estimateCents({ count, kinds, look }), [count, kinds, look]);
+  const estimate = useMemo(() => estimateCents({ count, kinds, look }, { fal: keys.fal }), [count, kinds, look, keys.fal]);
   const running = batches.some((batch) => ["QUEUED", "PLANNING", "RENDERING"].includes(batch.status));
   const days = Math.ceil(count / perDay);
 
@@ -121,8 +121,8 @@ export function AutopilotPanel({
         ? "The local Ollama model is not reachable right now. Captions stay on this server at no cost once the Ollama model is running."
         : look === "AI_IMAGES" && !keys.gemini
           ? "AI pictures need a Gemini API key in Admin > Integrations. Use free templates to create posts at $0."
-          : look === "AI_VIDEO" && !keys.fal
-            ? "AI video needs a fal.ai key in Admin > Integrations. Use free templates to create posts at $0."
+          : look === "AI_VIDEO" && !keys.fal && !keys.gemini
+            ? "AI video needs a Gemini API key (or a fal.ai key) in Admin > Integrations. Use free templates to create posts at $0."
             : null;
 
   function validate() {
@@ -240,7 +240,9 @@ export function AutopilotPanel({
                   : " (free templates; captions use Gemini)"
                 : look === "AI_IMAGES"
                   ? " (one AI picture per post)"
-                  : " (one AI picture per post, plus a 5-second clip in each video)"}
+                  : keys.fal
+                    ? " (one AI picture per post, plus a 5-second fal.ai clip in each video)"
+                    : " (Gemini AI video: Gemini scene visuals per video, rendered as a 9:16 Reel with captions and music, no fal.ai key needed)"}
             </p>
           </div>
 

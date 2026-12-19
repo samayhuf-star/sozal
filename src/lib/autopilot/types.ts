@@ -77,7 +77,7 @@ export const PRICES = {
   videoSeconds: 5,
 };
 
-export function estimateCents(settings: Pick<AutopilotSettings, "count" | "kinds" | "look">) {
+export function estimateCents(settings: Pick<AutopilotSettings, "count" | "kinds" | "look">, options?: { fal?: boolean }) {
   if (settings.look === "TEMPLATE") return 0;
   const perKind = settings.count / Math.max(1, settings.kinds.length);
   let cents = 0;
@@ -85,7 +85,9 @@ export function estimateCents(settings: Pick<AutopilotSettings, "count" | "kinds
     if (kind === "CAROUSEL") cents += perKind * 5 * PRICES.imageCents;
     if (kind === "GIF") cents += perKind * 1 * PRICES.imageCents;
     if (kind === "VIDEO") {
-      cents += settings.look === "AI_VIDEO" ? perKind * PRICES.videoSeconds * PRICES.videoCentsPerSecond : perKind * 4 * PRICES.imageCents;
+      // Without fal.ai, AI video is made from Gemini scene pictures (about 4 per video) rendered locally.
+      const geminiVideo = settings.look === "AI_VIDEO" && options?.fal === false;
+      cents += settings.look === "AI_VIDEO" ? (geminiVideo ? perKind * 4 * PRICES.imageCents : perKind * PRICES.videoSeconds * PRICES.videoCentsPerSecond) : perKind * 4 * PRICES.imageCents;
     }
   }
   return Math.round(cents);

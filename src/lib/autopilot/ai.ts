@@ -219,6 +219,28 @@ export async function generateImage(prompt: string, aspectRatio: "4:5" | "9:16" 
   return { body: Buffer.from(image.inlineData.data, "base64"), contentType: image.inlineData.mimeType || "image/png" };
 }
 
+/** True when at least one Gemini API key is configured (Admin > Integrations pool or env). */
+export async function geminiConfigured() {
+  await loadSettings();
+  return parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS")).length > 0;
+}
+
+/** True when a fal.ai key is configured. */
+export async function falConfigured() {
+  await loadSettings();
+  return Boolean(env("FAL_KEY"));
+}
+
+/** Ask the Gemini key pool for SVG scene artwork (text output), returned as raw reply text. */
+export async function writeSceneSvg(prompt: string) {
+  const model = env("AUTOPILOT_SVG_MODEL") ?? env("AUTOPILOT_TEXT_MODEL") ?? "gemini-3.5-flash-lite";
+  const parts = await gemini(model, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.9, maxOutputTokens: 20000 },
+  });
+  return parts.map((part) => part.text ?? "").join("");
+}
+
 /** One short AI video clip (fal.ai queue), returned as MP4 bytes. */
 export async function generateVideoClip(prompt: string, seconds: 5 | 10) {
   await loadSettings();

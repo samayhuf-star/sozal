@@ -2,7 +2,8 @@ import "server-only";
 
 import type { Prisma, SocialPlatform } from "@prisma/client";
 
-import { AutopilotSetupError, autopilotMock, generateImage, generateVideoClip } from "@/lib/autopilot/ai";
+import { AutopilotSetupError, autopilotMock, falConfigured, geminiConfigured, generateImage, generateVideoClip } from "@/lib/autopilot/ai";
+import { renderGeminiVideo } from "@/lib/autopilot/gemini-video";
 import { captionFor, youtubeTitle } from "@/lib/autopilot/captions";
 import { writePlan } from "@/lib/autopilot/planner";
 import { renderCarousel, renderGif, renderVideo, type Look } from "@/lib/autopilot/render";
@@ -97,7 +98,12 @@ async function makePost(input: {
   let spent = 0;
   const look: Look = { ...input.look };
   const useAi = settings.look !== "TEMPLATE" && !autopilotMock();
-  if (useAi && post.imagePrompt) {
+  // AI video without fal.ai: build the whole Reel from Gemini scene visuals (Gemini key pool) instead of a fal.ai clip.
+  const geminiVideo = useAi && settings.look === "AI_VIDEO" && post.kind === "VIDEO" && !(await falConfigured());
+  if (geminiVideo && !(await geminiConfigured())) {
+    throw new AutopilotSetupError("AI video needs a Gemini API key (or a fal.ai key) in Admin > Integrations.");
+  }
+  if (useAi && post.imagePrompt && !geminiVideo) {
     const aspect = post.kind === "VIDEO" ? "9:16" : post.kind === "GIF" ? "1:1" : "4:5";
     const image = await generateImage(`${post.imagePrompt}. Photographic, high quality, no text, no letters, no logos.`, aspect);
     spent += PRICES.imageCents;
@@ -125,12 +131,20 @@ async function makePost(input: {
     if (gifAccounts.length) ids.push(await draft({ ...base, accounts: gifAccounts, mediaIds: [await store(input.workspaceId, `${slug}.gif`, "image/gif", gif)] }));
     if (videoAccounts.length) ids.push(await draft({ ...base, accounts: videoAccounts, mediaIds: [await store(input.workspaceId, `${slug}-loop.mp4`, "video/mp4", mp4)] }));
   } else {
-    let clip: Buffer | null = null;
-    if (settings.look === "AI_VIDEO" && !autopilotMock() && post.videoPrompt) {
-      clip = await generateVideoClip(post.videoPrompt, PRICES.videoSeconds as 5);
-      spent += PRICES.videoSeconds * PRICES.videoCentsPerSecond;
+    let mp4: Buffer;
+    if (geminiVideo) {
+      const made = await renderGeminiVideo(post, look);
+      mp4 = made.mp4;
+      spent += made.images * PRICES.imageCents;
+      await logLine(input.batchId, `Post ${post.index + 1}: Gemini AI video (${made.sources.filter((x) => x === "gemini-image").length} Gemini pictures, ${made.sources.filter((x) => x === "gemini-svg").length} Gemini art scenes, ${made.sources.filter((x) => x === "local").length} local scenes).`);
+    } else {
+      let clip: Buffer | null = null;
+      if (settings.look === "AI_VIDEO" && !autopilotMock() && post.videoPrompt) {
+        clip = await generateVideoClip(post.videoPrompt, PRICES.videoSeconds as 5);
+        spent += PRICES.videoSeconds * PRICES.videoCentsPerSecond;
+      }
+      mp4 = await renderVideo(post.slides, look, clip);
     }
-    const mp4 = await renderVideo(post.slides, look, clip);
     ids.push(await draft({ ...base, accounts: input.accounts, mediaIds: [await store(input.workspaceId, `${slug}.mp4`, "video/mp4", mp4)] }));
   }
   return { postIds: ids.filter((id): id is string => Boolean(id)), spent };
