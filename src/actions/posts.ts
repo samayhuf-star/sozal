@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { actionError, safeAction } from "@/lib/api-error";
 import { audit } from "@/lib/audit";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
+import { resolveDisconnectedTargets } from "@/lib/account-replacement";
 import { prisma } from "@/lib/db";
 import { rollUsagePeriod } from "@/lib/limits";
 import { cancelPublish } from "@/lib/jobs/queue";
@@ -274,6 +275,17 @@ async function retryPostInner(postId: string) {
   if (post.status !== "FAILED" && post.status !== "PARTIAL") {
     return { ok: false as const, error: "Only a failed post can be retried." };
   }
+  // A failed target on an old disconnected account row moves to the live reconnected account first.
+  const resolved = await resolveDisconnectedTargets(post.id);
+  if (resolved.removed > 0) {
+    const after = await prisma.post.findUnique({ where: { id: post.id }, select: { status: true } });
+    // The only failures were duplicates of an account that already published this post: nothing to resend.
+    if (after?.status === "PUBLISHED") {
+      revalidatePath("/dashboard/posts/" + post.id);
+      revalidatePath("/dashboard/history");
+      return { ok: true as const };
+    }
+  }
   const blocked = await reconnectMessage(post.id);
   if (blocked) return { ok: false as const, error: blocked };
   const when = new Date();
@@ -311,6 +323,7 @@ export async function approveQueuePost(postId: string) {
 
   if (post.status === "FAILED" || post.status === "PARTIAL" || post.status === "SCHEDULED") {
     if (post.status !== "SCHEDULED") {
+      await resolveDisconnectedTargets(post.id);
       const blocked = await reconnectMessage(post.id);
       if (blocked) return { ok: false as const, error: blocked };
       // A failed post whose date is still ahead goes back on its date; one whose date has passed is retried now.

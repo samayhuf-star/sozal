@@ -3,6 +3,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { resolveDisconnectedTargets } from "@/lib/account-replacement";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
 import { notifyWorkspace } from "@/lib/notifications";
 import { isReminderPlatform } from "@/lib/platforms";
@@ -62,6 +63,23 @@ export async function publishPost(postId: string) {
   });
   if (!post) return false;
   if (post.postformePostId) return false;
+
+  // Targets left on a disconnected account row whose network was connected again (new account row)
+  // move to that live account first, so they publish instead of failing with
+  // "No connected accounts are left on this post." Duplicates of an account already on the post are dropped.
+  const resolved = await resolveDisconnectedTargets(postId);
+  if (resolved.moved > 0 || resolved.removed > 0) {
+    const fresh = await prisma.post.findUnique({
+      where: { id: postId },
+      include: {
+        media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+        targets: { include: { socialAccount: true } },
+      },
+    });
+    if (!fresh) return false;
+    Object.assign(post, fresh);
+    if (resolved.removed > 0 && fresh.status === "PUBLISHED") return true;
+  }
 
   // Networks with no posting API (Quora) never go to Post for Me: their author gets an
   // email with the text instead, and the target waits as REMINDED until marked posted.

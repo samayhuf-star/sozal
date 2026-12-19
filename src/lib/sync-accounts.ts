@@ -1,5 +1,6 @@
 import "server-only";
 
+import { remapUpcomingTargetsFromDisconnected } from "@/lib/account-replacement";
 import { healthFromRemoteStatus, syncedHealthDetail } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
 import { platformFromApi, type PlatformId } from "@/lib/platforms";
@@ -189,6 +190,11 @@ export async function syncWorkspaceAccounts(workspaceId: string) {
     }
   }
 
+  // Upcoming posts still aimed at a disconnected duplicate follow the live reconnected account.
+  await remapUpcomingTargetsFromDisconnected(workspaceId).catch((error) =>
+    console.error("[sozal] remap upcoming targets", error instanceof Error ? error.message : error),
+  );
+
   return { synced, live: true as const };
 }
 
@@ -240,6 +246,10 @@ export async function reconcileSocialAccounts() {
       counts.disconnected += await markDisconnected(local.postformeAccountId, "Removed from Post for Me.");
     }
   }
+
+  await remapUpcomingTargetsFromDisconnected().catch((error) =>
+    console.error("[sozal] remap upcoming targets", error instanceof Error ? error.message : error),
+  );
 
   const rows = await prisma.socialAccount.findMany({
     where: { health: { not: "DISCONNECTED" }, workspaceId: { not: DIVI_MOOD_WORKSPACE_ID } },

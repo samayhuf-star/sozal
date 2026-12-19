@@ -1,6 +1,7 @@
 import "server-only";
 
 import { hasRole, resolveWorkspace } from "@/lib/auth";
+import { previewDisconnectedTargets } from "@/lib/account-replacement";
 import { prisma } from "@/lib/db";
 import { platformById } from "@/lib/platforms";
 import { deleteMode, reconnectBlock } from "@/lib/post-queue";
@@ -73,8 +74,22 @@ export async function listFailedPosts(scope: FailedScope, options: { includeDism
     }),
     prisma.post.count({ where: { ...base, failureDismissedAt: { not: null } } }),
   ]);
+  // A failed target on a disconnected account row that has a live replacement in the same brand can be retried:
+  // retry moves it to the live account (or drops it when that account already published this post).
+  const retryable = new Map<string, boolean>();
+  for (const post of rows) {
+    const blocked = reconnectBlock(post.targets, (platform) => platformById(platform)?.label ?? platform);
+    if (!blocked) continue;
+    const resolutions = await previewDisconnectedTargets(post.id);
+    const open = post.targets.filter((target) => target.status === "FAILED" || target.status === "PENDING");
+    const covered =
+      resolutions.length > 0 &&
+      open.every((target) => resolutions.some((item) => item.targetId === target.id && item.replacementId));
+    retryable.set(post.id, covered);
+  }
   const posts = rows.map((post): FailedPostView => {
     const editable = scope.editableIds.includes(post.workspaceId);
+    const blocked = reconnectBlock(post.targets, (platform) => platformById(platform)?.label ?? platform);
     return {
       id: post.id,
       workspaceId: post.workspaceId,
@@ -89,7 +104,7 @@ export async function listFailedPosts(scope: FailedScope, options: { includeDism
       partial: post.status === "PARTIAL",
       canEdit: editable,
       deleteMode: deleteMode(post),
-      retryBlocked: reconnectBlock(post.targets, (platform) => platformById(platform)?.label ?? platform),
+      retryBlocked: retryable.get(post.id) ? null : blocked,
       targets: post.targets.map((target) => ({
         id: target.id,
         platform: target.socialAccount.platform,
