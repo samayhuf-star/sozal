@@ -1,13 +1,17 @@
 import "server-only";
 
 import { execFile } from "node:child_process";
+import { readFile as readAsset } from "node:fs/promises";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { createElement as h } from "react";
+import { ImageResponse } from "next/og";
+
 import { generateImage, writeSceneSvg } from "@/lib/autopilot/ai";
-import { renderSlide, type Look } from "@/lib/autopilot/render";
+import type { Look } from "@/lib/autopilot/render";
 import type { PlannedPost } from "@/lib/autopilot/types";
 import { ffmpegBin, muxAudio, synthesizeMusic } from "@/lib/creative/audio";
 
@@ -35,11 +39,73 @@ export function cleanSvg(raw: string): string | null {
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
     .replace(/<(image|use)\b[^>]*>/gi, "")
+    .replace(/<text[\s\S]*?<\/text>/gi, "")
     .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "")
     .replace(/(href|xlink:href)\s*=\s*("|')\s*(?!#)[^"']*\2/gi, "");
   if (!/viewBox\s*=/.test(svg)) svg = svg.replace("<svg", '<svg viewBox="0 0 1080 1920"');
   svg = svg.replace(/<svg([^>]*)>/, (_m, attrs: string) => '<svg' + attrs.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/g, "") + ' width="1080" height="1920">');
   return svg;
+}
+
+
+let fontCache: { name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" }[] | null = null;
+async function fonts() {
+  if (fontCache) return fontCache;
+  const dir = path.join(process.cwd(), "assets", "fonts");
+  const [bold, regular] = await Promise.all([readAsset(path.join(dir, "Outfit-Bold.ttf")), readAsset(path.join(dir, "Outfit-Regular.ttf"))]);
+  const asBuffer = (buffer: Buffer) => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
+  fontCache = [
+    { name: "Outfit", data: asBuffer(bold), weight: 700, style: "normal" },
+    { name: "Outfit", data: asBuffer(regular), weight: 400, style: "normal" },
+  ];
+  return fontCache;
+}
+
+/**
+ * Caption layer for Gemini scene art: brand chip on top and the slide's heading/body low in the frame,
+ * over a bottom-only gradient so the artwork stays visible (the generic overlay dimmed the whole frame).
+ */
+async function captionOverlay(slide: { heading: string; body: string }, look: Look, index: number, total: number) {
+  const width = 1080;
+  const height = 1920;
+  const first = index === 0;
+  const headingLen = slide.heading.length;
+  const headingSize = Math.round((first ? 112 : 92) * (headingLen > 60 ? 0.7 : headingLen > 40 ? 0.82 : 1));
+  const last = index === total - 1 && total > 1;
+  const element = h(
+    "div",
+    { style: { width: "100%", height: "100%", display: "flex", position: "relative", fontFamily: "Outfit", color: "#ffffff" } },
+    h("div", {
+      style: {
+        position: "absolute", left: 0, top: 0, width, height,
+        background: "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.55) 62%, rgba(0,0,0,0.82) 100%)",
+      },
+    }),
+    h("div", { style: { position: "absolute", left: 0, top: 0, width: 20, height, background: look.colors.accent } }),
+    h(
+      "div",
+      { style: { position: "absolute", left: 72, top: 120, display: "flex", alignItems: "center", gap: 18 } },
+      look.logo
+        ? h("img", { src: look.logo, alt: "", width: 80, height: 80, style: { borderRadius: 999, objectFit: "cover" } })
+        : h("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", width: 80, height: 80, borderRadius: 999, background: look.colors.accent, color: look.colors.background, fontSize: 38, fontWeight: 700 } }, look.brand.slice(0, 1).toUpperCase()),
+      h("div", { style: { display: "flex", fontSize: 34, fontWeight: 700, textShadow: "0 2px 12px rgba(0,0,0,0.6)" } }, look.brand),
+    ),
+    h(
+      "div",
+      { style: { position: "absolute", left: 86, right: 86, bottom: 330, display: "flex", flexDirection: "column", gap: 26 } },
+      h("div", { style: { display: "flex", width: 150, height: 12, borderRadius: 999, background: look.colors.accent } }),
+      h("div", { style: { display: "flex", fontSize: headingSize, fontWeight: 700, lineHeight: 1.05, letterSpacing: -1, textShadow: "0 4px 24px rgba(0,0,0,0.65)" } }, slide.heading),
+      slide.body ? h("div", { style: { display: "flex", fontSize: 46, lineHeight: 1.3, opacity: 0.94, textShadow: "0 2px 14px rgba(0,0,0,0.65)" } }, slide.body) : null,
+    ),
+    h(
+      "div",
+      { style: { position: "absolute", left: 86, right: 86, bottom: 200, display: "flex", justifyContent: "space-between", fontSize: 30, opacity: 0.85 } },
+      h("div", { style: { display: "flex" } }, (index + 1) + " / " + total),
+      h("div", { style: { display: "flex", fontWeight: 700, color: look.colors.accent } }, last ? "Download now" : ""),
+    ),
+  );
+  const response = new ImageResponse(element, { width, height, fonts: await fonts() });
+  return Buffer.from(await response.arrayBuffer());
 }
 
 function scenePrompt(post: PlannedPost, slide: { heading: string; body: string }, index: number, total: number, brand: string) {
@@ -141,7 +207,7 @@ export async function renderGeminiVideo(post: PlannedPost, look: Look): Promise<
 
       const ext = source === "gemini-image" ? "img" + index : "art" + index + ".png";
       await writeFile(path.join(dir, ext), art);
-      const overlay = await renderSlide(slide, look, { width: 1080, height: 1920, index, total: slides.length, overlayOnly: true, showCounter: false });
+      const overlay = await captionOverlay(slide, look, index, slides.length);
       await writeFile(path.join(dir, "ov" + index + ".png"), overlay);
 
       const artIdx = inputs.filter((item) => item === "-i").length;
