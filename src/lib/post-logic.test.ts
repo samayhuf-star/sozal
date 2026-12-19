@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { effectiveDate, effectiveDateWhere, isUpcoming } from "./post-dates";
-import { facebookPostId, sameStoredPost } from "./post-match";
+import { facebookPostId, sameStoredPost, youtubeVideoId } from "./post-match";
 import { aggregateViewsLabel, targetViewsLabelKind, viewsLabelKind } from "./views-label";
 
 const now = new Date("2026-12-17T12:00:00Z");
@@ -60,6 +60,17 @@ test("other Facebook url forms and non-matches", () => {
 test("plain url matching still works with tracking noise", () => {
   assert.equal(sameStoredPost("https://www.instagram.com/reel/ABC123/?igsh=x", "http://instagram.com/reel/abc123"), true);
   assert.equal(sameStoredPost(null, "https://x.com/a/status/1"), false);
+});
+
+test("YouTube /watch?v=<id> URLs are matched per video, not all as youtube.com/watch", () => {
+  assert.equal(youtubeVideoId("https://www.youtube.com/watch?v=KhmI1538AlM"), "KhmI1538AlM");
+  assert.equal(youtubeVideoId("https://youtu.be/KhmI1538AlM?t=3"), "KhmI1538AlM");
+  assert.equal(youtubeVideoId("https://www.youtube.com/shorts/KhmI1538AlM"), "KhmI1538AlM");
+  assert.equal(youtubeVideoId("https://www.youtube.com/@BuildWithSamay"), null);
+  assert.equal(sameStoredPost("https://www.youtube.com/watch?v=KhmI1538AlM", "https://www.youtube.com/watch?v=qB0mjtK37Hw"), false);
+  assert.equal(sameStoredPost("https://www.youtube.com/watch?v=KhmI1538AlM", "https://youtube.com/watch?v=KhmI1538AlM&feature=share"), true);
+  assert.equal(sameStoredPost("https://www.youtube.com/watch?v=KhmI1538AlM", "https://youtu.be/KhmI1538AlM"), true);
+  assert.equal(sameStoredPost("https://www.youtube.com/watch?v=KhmI1538AlM", "https://www.youtube.com/watch?v=khmi1538alm"), false);
 });
 
 test("views labels are distinct", () => {
