@@ -15,7 +15,7 @@ COPY prisma ./prisma
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN pnpm build
+RUN pnpm build && node scripts/patch-next-content-length.mjs
 
 ENV NODE_ENV=production
 # Creative renderer: use HyperFrames when present, fall back to ffmpeg-only rendering if it fails.
