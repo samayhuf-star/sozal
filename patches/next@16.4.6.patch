@@ -1,0 +1,17 @@
+diff --git a/dist/server/send-response.js b/dist/server/send-response.js
+index 6232e7a729e33f6550e83f8ff7ffe0581c891683..a5eebffe4c7fd61c6f15b4e383b387e37d74e90a 100644
+--- a/dist/server/send-response.js
++++ b/dist/server/send-response.js
+@@ -46,6 +46,12 @@ async function sendResponse(req, res, response, waitUntil) {
+             if (name.toLowerCase() === 'x-middleware-set-cookie') {
+                 return;
+             }
++            // Keep an explicit Content-Length from route handlers (media Range/206 responses for iOS Safari)
++            // unless the body was content-encoded, where the declared length would be wrong.
++            if (name === 'content-length' && !response.headers.has('content-encoding')) {
++                res.setHeader('content-length', value);
++                return;
++            }
+             if (FORBIDDEN_HEADERS.includes(name)) {
+                 return;
+             }
