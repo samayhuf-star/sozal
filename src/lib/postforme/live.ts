@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import { failureText, GENERIC_FAILURE, redactUpstream } from "@/lib/postforme/error-text";
 import { nextCursor } from "@/lib/postforme/cursor";
 import { loadSettings } from "@/lib/settings";
+import { POSTFORME_TIMEOUT_MS } from "@/lib/timeout";
 import type {
   AccountFeed,
   AccountList,
@@ -38,8 +39,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   await loadSettings();
   const key = env("POSTFORME_API_KEY");
   if (!key) throw new Error("POSTFORME_API_KEY is not set.");
-  const response = await fetch(`${BASE}${path}`, {
+  // Hard per-request limit: a stalled Post for Me connection must fail this call, not hang the caller
+  // (e.g. the Analytics "Sync now" action) until undici's 5-minute default.
+  const timeout = init?.signal ? null : AbortSignal.timeout(POSTFORME_TIMEOUT_MS);
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(`${BASE}${path}`, {
     ...init,
+    signal: init?.signal ?? timeout ?? undefined,
     headers: {
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
@@ -47,7 +55,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (response.status === 204) return undefined as T;
-  const text = await response.text();
+    text = await response.text();
+  } catch (error) {
+    if (timeout?.aborted) throw new Error(`Post for Me did not respond within ${POSTFORME_TIMEOUT_MS / 1000}s (${path.split("?")[0]}).`);
+    throw error;
+  }
   let body: unknown = null;
   if (text) {
     try {

@@ -2,6 +2,7 @@ import "server-only";
 
 import { env } from "@/lib/env";
 import { loadSettings } from "@/lib/settings";
+import { FOLLOWER_LOOKUP_TIMEOUT_MS } from "@/lib/timeout";
 
 export type FollowerReading = { followers: number | null; source: string | null; note: string | null };
 
@@ -17,7 +18,7 @@ async function youtubeFollowers(input: { channelId?: string | null; username: st
   if (id) query.set("id", id);
   else if (/^[\w.-]{3,30}$/.test(input.username)) query.set("forHandle", `@${input.username.replace(/^@/, "")}`);
   else return { ...NONE, note: "Couldn't match this YouTube channel to look up subscribers." };
-  const response = await fetch(`https://www.googleapis.com/youtube/v3/channels?${query.toString()}`, { cache: "no-store" });
+  const response = await fetch(`https://www.googleapis.com/youtube/v3/channels?${query.toString()}`, { cache: "no-store", signal: AbortSignal.timeout(FOLLOWER_LOOKUP_TIMEOUT_MS) });
   if (!response.ok) return { ...NONE, note: `YouTube did not return subscribers (${response.status}).` };
   const body = (await response.json()) as { items?: { statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean } }[] };
   const stats = body.items?.[0]?.statistics;
@@ -36,7 +37,7 @@ export async function youtubeKeyConfigured() {
 /** Bluesky: the public profile API gives followers without signing in. */
 async function blueskyFollowers(handle: string): Promise<FollowerReading> {
   const actor = handle.replace(/^@/, "");
-  const response = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(actor)}`, { cache: "no-store" });
+  const response = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(actor)}`, { cache: "no-store", signal: AbortSignal.timeout(FOLLOWER_LOOKUP_TIMEOUT_MS) });
   if (!response.ok) return { ...NONE, note: `Bluesky did not return followers (${response.status}).` };
   const body = (await response.json()) as { followersCount?: number };
   return typeof body.followersCount === "number" ? { followers: body.followersCount, source: "bluesky_api", note: null } : NONE;
