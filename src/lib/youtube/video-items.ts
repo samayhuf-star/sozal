@@ -1,0 +1,123 @@
+/**
+ * One shape for every video on the YouTube Schedule page (shared-feed episodes and Sozal's own scheduled posts),
+ * with Samay's decision and edits already merged in. Pure, so it can be unit tested.
+ */
+import type { ScheduledItem } from "@/lib/youtube/channel";
+import { applyOverrides, DEFAULT_DECISION, feedSlotKey, postSlotKey, splitCaption, toBdtLocal, type Decision } from "@/lib/youtube/approval";
+import type { EpisodeSlot } from "@/lib/youtube/episode-feed";
+
+export interface DecisionView {
+  decision: Decision;
+  titleOverride: string | null;
+  descriptionOverride: string | null;
+  hashtagsOverride: string | null;
+  thumbnailUrlOverride: string | null;
+  publishAtOverride: string | null;
+  previousScheduledAt: string | null;
+  decidedAt: string | null;
+}
+
+export interface VideoItem {
+  key: string;
+  kind: "feed" | "post";
+  title: string;
+  course: string | null;
+  episodeLabel: string | null;
+  subtitle: string | null;
+  description: string;
+  hashtags: string[];
+  thumbnailUrl: string | null;
+  customThumbnail: boolean;
+  videoUrl: string | null;
+  duration: string | null;
+  publishAt: string | null;
+  publishAtLocal: string;
+  sourceStatus: string;
+  decision: Decision;
+  decidedAt: string | null;
+  edited: boolean;
+  brand: string | null;
+  accounts: string[];
+  note: string | null;
+  mediaLabel: string | null;
+}
+
+const tags = (value: string | null) => (value === null ? null : value.split(/\s+/).filter(Boolean));
+
+export function feedItem(slot: EpisodeSlot, row?: DecisionView | null): VideoItem {
+  const base = { title: slot.episodeName, description: "", hashtags: [] as string[], thumbnailUrl: slot.thumbnailUrl, publishAt: slot.publishAtUtc as string | null };
+  const merged = applyOverrides(base, row ? { title: row.titleOverride, description: row.descriptionOverride, hashtags: tags(row.hashtagsOverride), thumbnailUrl: row.thumbnailUrlOverride, publishAt: row.publishAtOverride } : {});
+  return {
+    key: feedSlotKey(slot),
+    kind: "feed",
+    title: merged.title,
+    course: slot.courseName,
+    episodeLabel: slot.episodeNumber !== null ? "Episode " + slot.episodeNumber : null,
+    subtitle: null,
+    description: merged.description,
+    hashtags: merged.hashtags,
+    thumbnailUrl: merged.thumbnailUrl,
+    customThumbnail: merged.customThumbnail,
+    videoUrl: slot.videoUrl,
+    duration: slot.duration,
+    publishAt: merged.publishAt,
+    publishAtLocal: toBdtLocal(merged.publishAt),
+    sourceStatus: slot.status + (slot.sourceStatus ? " · video " + slot.sourceStatus.replace("_", " ") : ""),
+    decision: row?.decision ?? DEFAULT_DECISION,
+    decidedAt: row?.decidedAt ?? null,
+    edited: merged.edited,
+    brand: null,
+    accounts: [],
+    note: slot.proposed ? "Proposed slot from the shared schedule" : null,
+    mediaLabel: null,
+  };
+}
+
+export function postItem(item: ScheduledItem & { brand: string }, row?: DecisionView | null): VideoItem {
+  const media = item.media.find((m) => m.contentType.startsWith("video/") || m.kind === "VIDEO") ?? item.media[0];
+  const { body, hashtags } = splitCaption(item.description);
+  const base = { title: item.title, description: body, hashtags, thumbnailUrl: media?.thumbnailUrl ?? null, publishAt: item.scheduledAt };
+  const merged = applyOverrides(base, { thumbnailUrl: row?.thumbnailUrlOverride ?? null });
+  return {
+    key: postSlotKey(item.id),
+    kind: "post",
+    title: merged.title,
+    course: null,
+    episodeLabel: null,
+    subtitle: item.episode && item.episode !== item.title ? item.episode : null,
+    description: merged.description,
+    hashtags: merged.hashtags,
+    thumbnailUrl: merged.thumbnailUrl,
+    customThumbnail: merged.customThumbnail,
+    videoUrl: media && media.contentType.startsWith("video/") ? "/api/media/file/" + media.id : null,
+    duration: media?.durationSec !== null && media?.durationSec !== undefined ? formatSeconds(media.durationSec) : null,
+    publishAt: item.scheduledAt,
+    publishAtLocal: toBdtLocal(item.scheduledAt),
+    sourceStatus: item.status === "SCHEDULED" ? "Scheduled in Sozal" : item.status === "DRAFT" ? "Draft" : item.status,
+    decision: row?.decision ?? DEFAULT_DECISION,
+    decidedAt: row?.decidedAt ?? null,
+    edited: false,
+    brand: item.brand,
+    accounts: item.targets.filter((t) => t.connected).map((t) => t.account),
+    note: null,
+    mediaLabel: media ? media.filename + (media.resolution ? " · " + media.resolution : "") : null,
+  };
+}
+
+function formatSeconds(seconds: number) {
+  const total = Math.round(seconds);
+  return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+}
+
+export function toDecisionView(row: { decision: Decision; titleOverride: string | null; descriptionOverride: string | null; hashtagsOverride: string | null; thumbnailUrlOverride: string | null; publishAtOverride: Date | null; previousScheduledAt: Date | null; decidedAt: Date | null }): DecisionView {
+  return {
+    decision: row.decision,
+    titleOverride: row.titleOverride,
+    descriptionOverride: row.descriptionOverride,
+    hashtagsOverride: row.hashtagsOverride,
+    thumbnailUrlOverride: row.thumbnailUrlOverride,
+    publishAtOverride: row.publishAtOverride?.toISOString() ?? null,
+    previousScheduledAt: row.previousScheduledAt?.toISOString() ?? null,
+    decidedAt: row.decidedAt?.toISOString() ?? null,
+  };
+}

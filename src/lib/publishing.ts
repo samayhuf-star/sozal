@@ -12,6 +12,8 @@ import { postForMe } from "@/lib/postforme";
 import { GENERIC_FAILURE } from "@/lib/postforme/error-text";
 import { judgeStuckTarget, STUCK_GRACE_MS, type RemoteResultLike } from "@/lib/stuck-targets";
 import { sendDueReminders } from "@/lib/reminders";
+import { GATE_FAILURE_REASON, partitionForGate } from "@/lib/youtube/approval";
+import { isPostYoutubeApproved } from "@/lib/youtube/gate";
 import { publishOverrides } from "@/lib/social-copy/platform";
 
 export async function schedulePostJob(postId: string, when: Date) {
@@ -85,9 +87,24 @@ export async function publishPost(postId: string) {
   // email with the text instead, and the target waits as REMINDED until marked posted.
   await sendDueReminders(postId);
 
-  const apiTargets = post.targets.filter(
+  let apiTargets = post.targets.filter(
     (target) => !isReminderPlatform(target.socialAccount.platform) && target.status !== "PUBLISHED",
   );
+
+  // Samay Approval Gate: a YouTube target goes out only when its video is APPROVED on the YouTube Schedule page.
+  // Held targets are marked failed with the reason (visible in the failed-posts review); Retry sends them once approved.
+  // Targets on other networks are never held.
+  const youtubeTargets = apiTargets.filter((target) => target.socialAccount.platform === "YOUTUBE");
+  if (youtubeTargets.length > 0) {
+    const approved = await isPostYoutubeApproved(postId);
+    const { held } = partitionForGate(apiTargets.map((target) => ({ id: target.id, platform: target.socialAccount.platform })), approved);
+    if (held.length > 0) {
+      const heldIds = new Set(held.map((target) => target.id));
+      await prisma.postTarget.updateMany({ where: { id: { in: [...heldIds] } }, data: { status: "FAILED", failureReason: GATE_FAILURE_REASON } });
+      console.warn("[sozal] youtube target held: not approved by Samay", postId);
+      apiTargets = apiTargets.filter((target) => !heldIds.has(target.id));
+    }
+  }
   if (apiTargets.length === 0) {
     await finalizePostStatus(postId, null);
     return true;

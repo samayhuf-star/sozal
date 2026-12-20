@@ -289,11 +289,13 @@ async function visibilityFor(cacheKey: string, ids: string[], listedIds: Set<str
 // ---------- Sozal schedule ----------
 
 /** Pass until to keep only SCHEDULED posts due between now and that date (the YouTube Schedule page); omit for the My Channel tab. */
-export async function loadSchedule(workspaceId: string, options: { until?: Date } = {}) {
+export async function loadSchedule(workspaceId: string, options: { until?: Date; postIds?: string[] } = {}) {
   const targets = await prisma.postTarget.findMany({
     where: {
       socialAccount: { workspaceId, platform: "YOUTUBE" },
-      post: options.until
+      post: options.postIds
+        ? { workspaceId, id: { in: options.postIds }, dismissedAt: null }
+        : options.until
         ? { workspaceId, dismissedAt: null, status: "SCHEDULED", scheduledAt: { gt: new Date(), lte: options.until } }
         : { workspaceId, dismissedAt: null, status: { in: ["DRAFT", "SCHEDULED"] } },
     },

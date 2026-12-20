@@ -2,6 +2,7 @@
  * Daily YouTube episode schedule from the shared feed https://home.esamay.live/youtube-schedule/schedule.json (schema_version 1.x).
  * Read-only. One slot per day; slots are proposed until Samay approves them.
  */
+import { isAgenticAiEpisode } from "@/lib/youtube/approval";
 import { arr, fetchSharedFeed, num, rec, str } from "@/lib/shared-feed";
 
 export const FEED_URL = "https://home.esamay.live/youtube-schedule/schedule.json";
@@ -30,6 +31,8 @@ export interface EpisodeFeed {
   note: string;
   generatedAt: string | null;
   byStatus: Array<{ status: string; count: number }>;
+  /** Agentic AI course episodes dropped from the feed (they never reach the YouTube Schedule). */
+  removedAgenticAi: number;
 }
 
 export type EpisodeResult =
@@ -38,7 +41,7 @@ export type EpisodeResult =
 
 export function buildEpisodeFeed(raw: unknown): EpisodeFeed {
   const root = rec(raw);
-  const slots: EpisodeSlot[] = arr(root.slots).map((value, index) => {
+  const all: EpisodeSlot[] = arr(root.slots).map((value, index) => {
     const slot = rec(value);
     const bdt = str(slot.publish_datetime_bdt);
     const utc = str(slot.publish_datetime_utc);
@@ -62,9 +65,10 @@ export function buildEpisodeFeed(raw: unknown): EpisodeFeed {
       thumbnailUrl: /^https?:\/\//i.test(thumb) ? thumb : null,
     };
   }).filter((slot) => slot.publishAtUtc).sort((a, b) => a.publishAtUtc.localeCompare(b.publishAtUtc));
+  const slots = all.filter((slot) => !isAgenticAiEpisode(slot));
   const counts = new Map<string, number>();
   for (const slot of slots) counts.set(slot.status, (counts.get(slot.status) ?? 0) + 1);
-  return { slots, note: str(root.note), generatedAt: str(root.generated_at_utc) || null, byStatus: [...counts.entries()].map(([status, count]) => ({ status, count })) };
+  return { slots, note: str(root.note), generatedAt: str(root.generated_at_utc) || null, byStatus: [...counts.entries()].map(([status, count]) => ({ status, count })), removedAgenticAi: all.length - slots.length };
 }
 
 export async function getYoutubeEpisodes(options: { refresh?: boolean } = {}): Promise<EpisodeResult> {

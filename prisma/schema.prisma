@@ -633,3 +633,35 @@ model AccountMetricSnapshot {
   @@unique([socialAccountId, day])
   @@index([day])
 }
+
+enum YouTubeDecision {
+  PENDING
+  APPROVED
+  REMOVED
+}
+
+/// Samay Approval Gate for the YouTube Schedule. One row per video: a feed episode ("feed:<course>:<n>") or a Sozal post ("post:<id>").
+/// No row means PENDING. Only APPROVED videos may be sent to YouTube. Text/time/thumbnail edits to feed episodes live here.
+model YouTubeScheduleDecision {
+  id                   String          @id @default(cuid())
+  slotKey              String          @unique
+  kind                 String
+  postId               String?
+  decision             YouTubeDecision @default(PENDING)
+  note                 String?
+  titleOverride        String?
+  descriptionOverride  String?
+  /// Space separated tags without #, or null when not overridden.
+  hashtagsOverride     String?
+  thumbnailUrlOverride String?
+  publishAtOverride    DateTime?
+  /// When a scheduled Sozal post was removed: its old date, so Undo can put it back.
+  previousScheduledAt  DateTime?
+  decidedAt            DateTime?
+  decidedByUserId      String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  @@index([postId])
+  @@index([decision])
+}

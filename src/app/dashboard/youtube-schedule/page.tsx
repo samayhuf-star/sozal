@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 
-import { YoutubeScheduleView, type YoutubeScheduleItem } from "@/components/youtube-schedule-view";
-import { requireUser, resolveWorkspace } from "@/lib/auth";
+import { YoutubeScheduleView, type EpisodeMeta } from "@/components/youtube-schedule-view";
+import { requireUser, resolveWorkspace, userIsAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
-import { loadSchedule } from "@/lib/youtube/channel";
+import { feedSlotKey, isAgenticAiTitle, postSlotKey } from "@/lib/youtube/approval";
+import { loadSchedule, type ScheduledItem } from "@/lib/youtube/channel";
+import { loadDecisions } from "@/lib/youtube/decisions";
 import { getYoutubeEpisodes } from "@/lib/youtube/episode-feed";
+import { feedItem, postItem, toDecisionView, type VideoItem } from "@/lib/youtube/video-items";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -19,6 +22,16 @@ export default async function YoutubeSchedulePage() {
   const names = new Map(memberships.map((member) => [member.workspaceId, member.workspace.name]));
 
   const episodes = await getYoutubeEpisodes();
+  const meta: EpisodeMeta = episodes.ok
+    ? { ok: true, note: episodes.feed.note, fetchedAt: episodes.fetchedAt, stale: episodes.stale, warning: episodes.warning, sourceUrl: episodes.sourceUrl, feedUrl: episodes.feedUrl, removedAgenticAi: episodes.feed.removedAgenticAi }
+    : { ok: false, error: episodes.error, sourceUrl: episodes.sourceUrl, feedUrl: episodes.feedUrl };
+
+  const decisions = await load("YouTube approvals", async () => {
+    const map = await loadDecisions();
+    return map;
+  });
+  const decisionMap = decisions.ok ? decisions.data : new Map();
+
   const loaded = await load("YouTube schedule", async () => {
     // Brands in the current view that have a connected YouTube channel; if none, every brand the user belongs to.
     const withYoutube = async (ids: string[]) => (await prisma.socialAccount.findMany({
@@ -34,17 +47,36 @@ export default async function YoutubeSchedulePage() {
     }
     const until = new Date();
     until.setDate(until.getDate() + MAX_DAYS);
-    const items: YoutubeScheduleItem[] = [];
+    const removedPostIds = [...decisionMap.values()].filter((row) => row.kind === "post" && row.decision === "REMOVED" && row.postId).map((row) => row.postId as string);
+    const posts: Array<ScheduledItem & { brand: string }> = [];
     for (const workspaceId of ids) {
       const { upcoming } = await loadSchedule(workspaceId, { until });
-      for (const item of upcoming) items.push({ ...item, brand: names.get(workspaceId) ?? "Brand" });
+      for (const item of upcoming) posts.push({ ...item, brand: names.get(workspaceId) ?? "Brand" });
+      if (removedPostIds.length > 0) {
+        const removed = await loadSchedule(workspaceId, { postIds: removedPostIds });
+        for (const item of [...removed.upcoming, ...removed.undatedDrafts]) if (!posts.some((p) => p.id === item.id)) posts.push({ ...item, brand: names.get(workspaceId) ?? "Brand" });
+      }
     }
-    items.sort((a, b) => (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? ""));
-    return { items, connected: ids.length > 0, widened };
+    return { posts, widened };
   });
 
-  // The episode feed does not depend on the database, so a failed Sozal lookup only empties the second section.
-  const items = loaded.ok ? loaded.data.items : [];
-  const widened = loaded.ok ? loaded.data.widened : false;
-  return <YoutubeScheduleView episodes={episodes} items={items} widened={widened} nowIso={new Date().toISOString()} />;
+  const items: VideoItem[] = [];
+  if (episodes.ok) {
+    for (const slot of episodes.feed.slots) {
+      const row = decisionMap.get(feedSlotKey(slot));
+      items.push(feedItem(slot, row ? toDecisionView(row) : null));
+    }
+  }
+  if (loaded.ok) {
+    for (const post of loaded.data.posts) {
+      // Agentic AI course episodes never appear on this page.
+      if (isAgenticAiTitle(post.title) || isAgenticAiTitle(post.episode ?? "")) continue;
+      const row = decisionMap.get(postSlotKey(post.id));
+      const withDate = row?.decision === "REMOVED" && !post.scheduledAt && row.previousScheduledAt ? { ...post, scheduledAt: row.previousScheduledAt.toISOString() } : post;
+      items.push(postItem(withDate, row ? toDecisionView(row) : null));
+    }
+  }
+  items.sort((a, b) => (a.publishAt ?? "9999").localeCompare(b.publishAt ?? "9999") || a.kind.localeCompare(b.kind));
+
+  return <YoutubeScheduleView episodes={meta} items={items} widened={loaded.ok ? loaded.data.widened : false} nowIso={new Date().toISOString()} canDecide={userIsAdmin(user)} />;
 }
