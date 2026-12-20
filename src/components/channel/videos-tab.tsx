@@ -1,10 +1,10 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { Copy, Download, ExternalLink, LayoutGrid, List, Search, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { fmt, fmtDate, type ChannelData } from "@/components/channel/types";
+import { PreviewButton, PreviewThumb, VideoPreviewModal } from "@/components/channel/video-preview-modal";
 import {
   countBy,
   EMPTY_FILTERS,
@@ -57,9 +57,10 @@ function Badges({ video }: { video: ChannelVideo }) {
   );
 }
 
-function Links({ video }: { video: ChannelVideo }) {
+function Links({ video, onPreview }: { video: ChannelVideo; onPreview: (video: ChannelVideo) => void }) {
   return (
-    <span className="flex gap-3 text-xs font-medium text-primary">
+    <span className="flex flex-wrap items-center gap-3 text-xs font-medium text-primary">
+      <PreviewButton video={video} onPreview={onPreview} />
       <a href={video.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">Watch <ExternalLink className="size-3" aria-hidden /></a>
       <a href={video.studioUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">Studio <ExternalLink className="size-3" aria-hidden /></a>
     </span>
@@ -81,6 +82,7 @@ export function VideosTab({
   const [sort, setSort] = useState<VideoSort>("date-desc");
   const [view, setView] = useState<"table" | "grid">("table");
   const [notice, setNotice] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ChannelVideo | null>(null);
 
   const counts = useMemo(() => countBy(data.videos), [data.videos]);
   const visible = useMemo(() => sortVideos(filterVideos(data.videos, filters), sort), [data.videos, filters, sort]);
@@ -207,7 +209,7 @@ export function VideosTab({
                   <td className="p-3"><input type="checkbox" checked={selected.has(video.id)} onChange={() => toggle(video.id)} aria-label={`Select ${video.title}`} className="size-4 accent-[#FF5A1F]" /></td>
                   <td className="p-3">
                     <div className="flex items-center gap-3">
-                      <img src={video.thumbnail} alt="" loading="lazy" className="aspect-video w-28 shrink-0 rounded-md bg-secondary object-cover" />
+                      <PreviewThumb video={video} onPreview={setPreview} className="aspect-video w-28 rounded-md" />
                       <div className="min-w-0 space-y-1">
                         <p className="line-clamp-2 font-medium text-foreground">{video.title}</p>
                         <Badges video={video} />
@@ -218,7 +220,7 @@ export function VideosTab({
                   <td className="p-3 text-right tabular-nums">{fmt(video.likes)}</td>
                   <td className="p-3 text-right tabular-nums">{fmt(video.comments)}</td>
                   <td className="p-3 whitespace-nowrap text-ink-secondary">{fmtDate(video.postedAt)}</td>
-                  <td className="p-3"><Links video={video} /></td>
+                  <td className="p-3"><Links video={video} onPreview={setPreview} /></td>
                 </tr>
               ))}
             </tbody>
@@ -229,20 +231,21 @@ export function VideosTab({
           {visible.map((video) => (
             <div key={video.id} className={`overflow-hidden rounded-xl border bg-card shadow-sm ${selected.has(video.id) ? "border-primary" : "border-border"}`}>
               <div className="relative aspect-video bg-secondary">
-                <img src={video.thumbnail} alt="" loading="lazy" className="size-full object-cover" />
-                <input type="checkbox" checked={selected.has(video.id)} onChange={() => toggle(video.id)} aria-label={`Select ${video.title}`} className="absolute top-2 left-2 size-4 accent-[#FF5A1F]" />
+                <PreviewThumb video={video} onPreview={setPreview} className="size-full" />
+                <input type="checkbox" checked={selected.has(video.id)} onChange={() => toggle(video.id)} aria-label={`Select ${video.title}`} className="absolute top-2 left-2 z-10 size-4 accent-[#FF5A1F]" />
               </div>
               <div className="space-y-2 p-3">
                 <p className="line-clamp-2 text-sm font-medium text-foreground">{video.title}</p>
                 <Badges video={video} />
                 <p className="text-xs text-ink-secondary">{fmt(video.views)} views · {fmt(video.likes)} likes · {fmt(video.comments)} comments</p>
                 <p className="text-xs text-muted-foreground">{fmtDate(video.postedAt)}</p>
-                <Links video={video} />
+                <Links video={video} onPreview={setPreview} />
               </div>
             </div>
           ))}
         </div>
       )}
+      {preview ? <VideoPreviewModal key={preview.id} video={preview} onClose={() => setPreview(null)} /> : null}
       {!data.feedComplete ? <p className="text-xs text-muted-foreground">Only the first 20 pages of the feed were read, so the list may be incomplete.</p> : null}
     </div>
   );

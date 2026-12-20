@@ -5,6 +5,7 @@ import { PostChangeButton } from "@/components/post-change-button";
 import { PlatformBadge, PlatformBadges } from "@/components/platform-badge";
 import { PostActions, ReminderPostedForm } from "@/components/post-actions";
 import { StatusPill } from "@/components/status-pill";
+import { PostVideoPlayer } from "@/components/post-video-player";
 import { Button } from "@/components/ui/button";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -67,7 +68,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             // eslint-disable-next-line @next/next/no-img-element
             <img key={item.id} src={item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`} alt="" className="h-32 w-32 rounded-lg object-cover" />
           ) : (
-            <div key={item.id} className="grid h-32 w-32 place-items-center rounded-lg bg-muted text-xs">Video</div>
+            <PostVideoPlayer key={item.id} src={item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`} contentType={item.mediaAsset.contentType} />
           ),
         )}
       </div>
