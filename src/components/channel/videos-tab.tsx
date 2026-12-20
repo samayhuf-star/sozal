@@ -62,7 +62,7 @@ function Links({ video, onPreview }: { video: ChannelVideo; onPreview: (video: C
     <span className="flex flex-wrap items-center gap-3 text-xs font-medium text-primary">
       <PreviewButton video={video} onPreview={onPreview} />
       <a href={video.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">Watch <ExternalLink className="size-3" aria-hidden /></a>
-      <a href={video.studioUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">Studio <ExternalLink className="size-3" aria-hidden /></a>
+      {video.studioUrl ? <a href={video.studioUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">Studio <ExternalLink className="size-3" aria-hidden /></a> : null}
     </span>
   );
 }
@@ -173,7 +173,7 @@ export function VideosTab({
           <button type="button" onClick={() => download(`youtube-videos-${new Date().toISOString().slice(0, 10)}.csv`, videosToCsv(chosen))} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"><Download className="size-3.5" aria-hidden />Export CSV</button>
           <button type="button" onClick={copyUrls} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"><Copy className="size-3.5" aria-hidden />Copy URLs</button>
           <button type="button" onClick={onAnalyze} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover"><Sparkles className="size-3.5" aria-hidden />Analyze with AI</button>
-          <a href={data.studioUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Open YouTube Studio</a>
+          {data.kind === "public" ? null : <a href={data.studioUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"><ExternalLink className="size-3.5" aria-hidden />Open YouTube Studio</a>}
           <button type="button" onClick={() => setSelected(new Set())} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-secondary"><X className="size-3.5" aria-hidden />Clear</button>
           {notice ? <span role="status" className="w-full text-xs text-ink-secondary">{notice}</span> : null}
         </div>

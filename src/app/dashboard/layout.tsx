@@ -9,6 +9,7 @@ import { brandLimitMessage } from "@/lib/entitlements";
 import { alertNotifications } from "@/lib/alert-notifications";
 import { latestNotifications, toNotificationView, unreadCount, type NotificationView } from "@/lib/notifications";
 import { postForMeMode } from "@/lib/postforme";
+import { listChannels } from "@/lib/youtube/channels";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,21 @@ export default async function DashboardLayout({ children }: { children: React.Re
     }
   } else console.error("[sozal] dashboard alerts", computed.reason);
 
+  // The My Channels submenu: database only, and it must never take the dashboard down.
+  let channels: Array<{ key: string; kind: "oauth" | "public"; name: string; handle: string | null; avatarUrl: string | null; brandName: string }> = [];
+  try {
+    channels = (await listChannels(scope.map((member) => ({ id: member.workspaceId, name: member.workspace.name })))).map((channel) => ({
+      key: channel.key,
+      kind: channel.kind,
+      name: channel.name,
+      handle: channel.handle,
+      avatarUrl: channel.avatarUrl,
+      brandName: channel.brandName,
+    }));
+  } catch (error) {
+    console.error("[sozal] channel submenu", error);
+  }
+
   return (
     <AppShell
       user={{ email: user.email, name: user.name, isAdmin }}
@@ -85,6 +101,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       notifications={notifications}
       unread={unread}
       alerts={alerts}
+      channels={channels}
     >
       {children}
     </AppShell>

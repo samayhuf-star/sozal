@@ -6,6 +6,10 @@ export type ScheduledItem = ServerScheduledItem;
 
 export interface ChannelData {
   connected: true;
+  /** acct:<id> (Google-connected) or pub:<id> (public sync). */
+  key: string;
+  kind: "oauth" | "public";
+  workspaceId: string;
   account: { id: string; displayName: string; username: string; health: string };
   channel: PublicChannelInfo;
   channelUrl: string;

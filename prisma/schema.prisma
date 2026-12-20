@@ -188,6 +188,7 @@ model Workspace {
   members          WorkspaceMember[]
   invites          WorkspaceInvite[]
   accounts         SocialAccount[]
+  youtubePublicChannels YoutubePublicChannel[]
   posts            Post[]
   media            MediaAsset[]
   apiKeys          ApiKey[]
@@ -666,4 +667,25 @@ model YouTubeScheduleDecision {
 
   @@index([postId])
   @@index([decision])
+}
+
+/// A YouTube channel a brand added by @handle or link (no Google sign-in): "Public sync" in My Channels.
+/// Videos and playlists are read live from YouTube's public pages; nothing else about the channel is stored here.
+/// Channels connected through Google are SocialAccount rows (platform YOUTUBE) and are not duplicated here.
+model YoutubePublicChannel {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// YouTube channel id (UC...).
+  channelId    String
+  handle       String?
+  title        String
+  avatarUrl    String?
+  addedById    String?
+  lastSyncedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([workspaceId, channelId])
+  @@index([workspaceId])
 }

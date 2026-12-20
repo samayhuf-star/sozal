@@ -4,6 +4,7 @@ import { apiError, withApi } from "@/lib/api-error";
 import { getCurrentUser, resolveWorkspace } from "@/lib/auth";
 import { writeJson } from "@/lib/autopilot/ai";
 import { getChannelData, resolveYoutubeWorkspaceId } from "@/lib/youtube/channel";
+import { getChannelPayloadByKey } from "@/lib/youtube/channels";
 import { fallbackInsights, sanitizeInsights, sortVideos, summarizeVideos, type ChannelVideo, type Insights } from "@/lib/youtube/channel-core";
 
 export const dynamic = "force-dynamic";
@@ -44,11 +45,11 @@ export const POST = withApi(async (request: Request) => {
   if (!current) return apiError("NOT_FOUND", "No brand selected.");
   const workspaceId = (await resolveYoutubeWorkspaceId(scope.map((m) => m.workspaceId))) ?? current.workspaceId;
 
-  const body = (await request.json().catch(() => ({}))) as { videoIds?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { videoIds?: unknown; channel?: unknown };
   const videoIds = Array.isArray(body.videoIds) ? body.videoIds.filter((id): id is string => typeof id === "string").slice(0, 500) : [];
 
-  const data = await getChannelData(workspaceId);
-  if (!data.connected) return apiError("NOT_FOUND", "Connect a YouTube channel first.");
+  const data = typeof body.channel === "string" && body.channel ? await getChannelPayloadByKey(body.channel, scope.map((m) => m.workspaceId)) : await getChannelData(workspaceId);
+  if (!data || !data.connected) return apiError("NOT_FOUND", "Connect a YouTube channel first.");
   const wanted = new Set(videoIds);
   const subset = wanted.size > 0;
   const videos = subset ? data.videos.filter((video) => wanted.has(video.id)) : data.videos;

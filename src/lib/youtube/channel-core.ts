@@ -202,7 +202,7 @@ export function parseVideoIds(html: string): string[] {
   return [...ids];
 }
 
-function extractInitialData(html: string): unknown {
+export function extractInitialData(html: string): unknown {
   const start = html.search(/ytInitialData\s*=\s*\{/);
   if (start < 0) return null;
   const from = html.indexOf("{", start);

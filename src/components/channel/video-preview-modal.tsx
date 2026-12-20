@@ -150,9 +150,11 @@ export function VideoPreviewModal({ video, onClose }: { video: ChannelVideo; onC
               <a href={video.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary">
                 Watch on YouTube <ExternalLink className="size-3" aria-hidden />
               </a>
-              <a href={video.studioUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary">
-                Studio <ExternalLink className="size-3" aria-hidden />
-              </a>
+              {video.studioUrl ? (
+                <a href={video.studioUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary">
+                  Studio <ExternalLink className="size-3" aria-hidden />
+                </a>
+              ) : null}
             </div>
           </div>
         </div>

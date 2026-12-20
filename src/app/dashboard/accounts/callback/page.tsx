@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { importLiveAccounts } from "@/actions/accounts";
-import { BRAND_RETURN_COOKIE } from "@/lib/brand-return";
+import { BRAND_RETURN_COOKIE, CHANNEL_RETURN_COOKIE } from "@/lib/brand-return";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
@@ -14,8 +14,10 @@ export default async function AccountCallbackPage({
   const raw = await searchParams;
   // A connect started from a brand editor returns to that brand's editor instead of the Accounts page.
   const returnBrand = await returnBrandId();
+  // A connect started from My Channels returns to My Channels.
+  const returnChannel = (await cookies()).get(CHANNEL_RETURN_COOKIE)?.value === "1";
   const back = (query: string) =>
-    returnBrand ? `/dashboard/brands?edit=${returnBrand}${query ? `&${query}` : ""}` : `/dashboard/accounts${query ? `?${query}` : ""}`;
+    returnChannel ? `/dashboard/channel${query ? `?${query}` : ""}` : returnBrand ? `/dashboard/brands?edit=${returnBrand}${query ? `&${query}` : ""}` : `/dashboard/accounts${query ? `?${query}` : ""}`;
   const params = flatten(raw);
   const provider = first(params.provider, params.platform, params.network);
   const error = first(params.error, params.error_description, params.errorDescription);

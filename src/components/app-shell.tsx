@@ -2,14 +2,14 @@
 
 import { TrendingUp } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { AtSign, CalendarClock, History, Inbox, Layers, Megaphone, Menu, PlaySquare, Settings, Sparkles, X } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { AtSign, CalendarClock, History, Inbox, Layers, Megaphone, Menu, PlaySquare, Plus, Settings, Sparkles, X } from "lucide-react";
+import { BrandAvatar } from "@/components/brand-avatar";
 
 import { logout } from "@/actions/auth";
 import { AlertBanners } from "@/components/alert-banners";
 import { BrandSwitcher } from "@/components/brand-switcher";
-import { BrandTabs } from "@/components/brand-tabs";
 import { NotificationBell } from "@/components/notification-bell";
 import type { DashboardAlert } from "@/lib/alerts";
 import type { NotificationView } from "@/lib/notifications";
@@ -25,7 +25,7 @@ const links = [
   { href: "/dashboard/content-marketing-schedule", label: "Marketing Schedule", icon: Megaphone },
   { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
   { href: "/dashboard/brands", label: "Brands", icon: Layers },
-  { href: "/dashboard/channel", label: "My Channel", icon: PlaySquare },
+  { href: "/dashboard/channel", label: "My Channels", icon: PlaySquare },
   { href: "/dashboard/analytics", label: "Analytics", icon: TrendingUp },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
@@ -47,6 +47,16 @@ function isActive(href: string, pathname: string) {
   return inPath(href, pathname) || (sections[href] ?? []).some((base) => inPath(base, pathname));
 }
 
+/** One YouTube channel in the My Channels submenu. */
+export interface ShellChannel {
+  key: string;
+  kind: "oauth" | "public";
+  name: string;
+  handle: string | null;
+  avatarUrl: string | null;
+  brandName: string;
+}
+
 export interface ShellMembership {
   id: string;
   name: string;
@@ -65,6 +75,7 @@ export function AppShell({
   notifications,
   unread,
   alerts,
+  channels,
   children,
 }: {
   user: { email: string; name: string | null; isAdmin: boolean };
@@ -77,6 +88,7 @@ export function AppShell({
   notifications: NotificationView[];
   unread: number;
   alerts: DashboardAlert[];
+  channels: ShellChannel[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -93,7 +105,7 @@ export function AppShell({
   return (
     <div className="min-h-screen overflow-x-clip bg-background md:grid md:grid-cols-[232px_1fr]">
       <aside className="hidden border-r border-sidebar-border bg-sidebar md:sticky md:top-0 md:flex md:h-screen md:flex-col md:overflow-y-auto">
-        <NavBody pathname={pathname} user={user} demo={demo} />
+        <NavBody pathname={pathname} user={user} demo={demo} channels={channels} showBrand={all} />
       </aside>
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-card/95 px-3 py-2 backdrop-blur sm:px-8 md:static md:z-auto md:border-b-0 md:bg-transparent md:py-3 md:backdrop-blur-none">
@@ -122,18 +134,9 @@ export function AppShell({
                 <X className="size-5" />
               </button>
             </div>
-            <NavBody pathname={pathname} user={user} demo={demo} onNavigate={() => setOpen(false)} />
+            <NavBody pathname={pathname} user={user} demo={demo} channels={channels} showBrand={all} onNavigate={() => setOpen(false)} />
           </div>
         ) : null}
-        <div className="hidden md:block">
-          <BrandTabs
-            brands={brandList}
-            currentId={workspace.id}
-            all={all}
-            canCreate={canCreateBrand}
-            limitMessage={brandLimitMessage}
-          />
-        </div>
         <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-24 sm:px-8 sm:py-8 md:pb-8">
           <AlertBanners alerts={alerts} />
           <PageEnter>{children}</PageEnter>
@@ -162,11 +165,15 @@ function NavBody({
   pathname,
   user,
   demo,
+  channels,
+  showBrand,
   onNavigate,
 }: {
   pathname: string;
   user: { email: string; name: string | null; isAdmin: boolean };
   demo: boolean;
+  channels: ShellChannel[];
+  showBrand: boolean;
   onNavigate?: () => void;
 }) {
 
@@ -177,7 +184,14 @@ function NavBody({
       </div>
       <nav className="mt-1 flex flex-col gap-0.5">
         {links.map((link) => (
-          <NavLink key={link.href} {...link} pathname={pathname} onNavigate={onNavigate} />
+          <div key={link.href}>
+            <NavLink {...link} pathname={pathname} onNavigate={onNavigate} />
+            {link.href === "/dashboard/channel" ? (
+              <Suspense fallback={null}>
+                <ChannelSubmenu pathname={pathname} channels={channels} showBrand={showBrand} onNavigate={onNavigate} />
+              </Suspense>
+            ) : null}
+          </div>
         ))}
         {user.isAdmin ? (
           <Link href="/admin" onClick={onNavigate} className="mt-3 rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
@@ -220,5 +234,46 @@ function NavLink({
       <Icon className={iconClass} strokeWidth={1.75} />
       {label}
     </Link>
+  );
+}
+
+/** Every added YouTube channel under My Channels, plus a compact "+ Add channel" link. */
+function ChannelSubmenu({ pathname, channels, showBrand, onNavigate }: { pathname: string; channels: ShellChannel[]; showBrand: boolean; onNavigate?: () => void }) {
+  const params = useSearchParams();
+  const onPage = pathname === "/dashboard/channel";
+  const selected = onPage ? params.get("channel") : null;
+  const adding = onPage && params.get("add") === "1";
+  // With no channel picked the page shows the first one.
+  const activeKey = selected && channels.some((channel) => channel.key === selected) ? selected : channels[0]?.key ?? null;
+  return (
+    <ul aria-label="Your YouTube channels" className="mt-0.5 mb-1 ml-[18px] flex flex-col gap-0.5 border-l border-sidebar-border pl-2">
+      {channels.map((channel) => {
+        const active = onPage && !adding && channel.key === activeKey;
+        return (
+          <li key={channel.key}>
+            <Link
+              href={`/dashboard/channel?channel=${encodeURIComponent(channel.key)}`}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              title={`${channel.name}${channel.handle ? ` (${channel.handle})` : ""}${showBrand ? ` · ${channel.brandName}` : ""}${channel.kind === "public" ? " · public sync" : ""}`}
+              className={`flex items-center gap-2 rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-ink-secondary hover:bg-secondary hover:text-foreground"}`}
+            >
+              <BrandAvatar name={channel.name} logoUrl={channel.avatarUrl} size="xs" />
+              <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+            </Link>
+          </li>
+        );
+      })}
+      <li>
+        <Link
+          href="/dashboard/channel?add=1"
+          onClick={onNavigate}
+          className={`flex items-center gap-2 rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${adding ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-primary hover:bg-secondary"}`}
+        >
+          <Plus className="size-3.5 shrink-0" strokeWidth={2} aria-hidden />
+          Add channel
+        </Link>
+      </li>
+    </ul>
   );
 }

@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { healthFromRemoteStatus, REMOVED_BY_YOU, syncedHealthDetail } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { BRAND_RETURN_COOKIE } from "@/lib/brand-return";
+import { BRAND_RETURN_COOKIE, CHANNEL_RETURN_COOKIE } from "@/lib/brand-return";
 import { appUrl } from "@/lib/env";
 import { isReminderPlatform, platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
@@ -22,8 +22,15 @@ async function adminContext(workspaceId?: string) {
   return { current, memberships, user };
 }
 
-async function rememberReturnBrand(workspaceId: string | undefined) {
+async function rememberReturnBrand(workspaceId: string | undefined, returnTo?: "channel") {
   const jar = await cookies();
+  if (returnTo === "channel") {
+    // Started from My Channels: come back there, not to a brand editor.
+    jar.set(CHANNEL_RETURN_COOKIE, "1", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/dashboard", maxAge: 15 * 60 });
+    if (jar.get(BRAND_RETURN_COOKIE)) jar.delete(BRAND_RETURN_COOKIE);
+    return;
+  }
+  if (jar.get(CHANNEL_RETURN_COOKIE)) jar.delete(CHANNEL_RETURN_COOKIE);
   if (workspaceId) {
     jar.set(BRAND_RETURN_COOKIE, workspaceId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/dashboard", maxAge: 15 * 60 });
   } else if (jar.get(BRAND_RETURN_COOKIE)) {
@@ -70,6 +77,8 @@ export async function connectAccount(input: {
   reminderName?: string;
   /** Connect to this brand (from the brand editor) instead of the brand selected in the header. */
   workspaceId?: string;
+  /** "channel": return to My Channels after the sign-in. */
+  returnTo?: "channel";
 }) {
   const context = await adminContext(input.workspaceId);
   if ("error" in context) return { ok: false as const, error: context.error };
@@ -100,7 +109,7 @@ export async function connectAccount(input: {
       // otherwise the browser's signed-in account is silently picked again.
       forceReauth: input.addAnother ? true : undefined,
     });
-    await rememberReturnBrand(input.workspaceId);
+    await rememberReturnBrand(input.workspaceId, input.returnTo);
     return { ok: true as const, url };
   } catch (error) {
     if (platform.api === "bluesky" && error instanceof PostForMeError && error.status >= 400 && error.status < 500 && error.status !== 404) {

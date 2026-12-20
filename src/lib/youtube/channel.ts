@@ -23,12 +23,12 @@ import {
 } from "@/lib/youtube/channel-core";
 import { parseCaption } from "@/lib/youtube/schedule-meta";
 
-const PAYLOAD_TTL_MS = 15 * 60 * 1000;
+export const PAYLOAD_TTL_MS = 15 * 60 * 1000;
 const VISIBILITY_TTL_MS = 6 * 60 * 60 * 1000;
 const OEMBED_TIMEOUT_MS = 3500;
 const WATCH_TIMEOUT_MS = 4000;
-const RSS_TIMEOUT_MS = 4000;
-const PAGE_TIMEOUT_MS = 6000;
+export const RSS_TIMEOUT_MS = 4000;
+export const PAGE_TIMEOUT_MS = 6000;
 const VISIBILITY_BUDGET_MS = 40_000;
 
 export interface ScheduledMedia {
@@ -71,6 +71,10 @@ export interface ScheduledItem {
 
 export interface ChannelPayload {
   connected: true;
+  /** `acct:<SocialAccount.id>` (connected with Google) or `pub:<YoutubePublicChannel.id>` (added by handle/link). */
+  key: string;
+  kind: "oauth" | "public";
+  workspaceId: string;
   account: { id: string; displayName: string; username: string; health: string };
   channelId: string | null;
   channel: PublicChannelInfo;
@@ -95,7 +99,7 @@ const inflight = new Map<string, Promise<ChannelPayload>>();
 
 // ---------- low-level YouTube fetching (never hangs) ----------
 
-async function ytFetch(url: string, timeoutMs: number): Promise<{ status: number; text: string } | null> {
+export async function ytFetch(url: string, timeoutMs: number): Promise<{ status: number; text: string } | null> {
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(timeoutMs),
@@ -112,7 +116,7 @@ async function ytFetch(url: string, timeoutMs: number): Promise<{ status: number
   }
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, deadline: number, fn: (item: T) => Promise<R>): Promise<Array<R | undefined>> {
+export async function mapLimit<T, R>(items: T[], limit: number, deadline: number, fn: (item: T) => Promise<R>): Promise<Array<R | undefined>> {
   const results: Array<R | undefined> = new Array(items.length);
   let next = 0;
   const worker = async () => {
@@ -125,14 +129,14 @@ async function mapLimit<T, R>(items: T[], limit: number, deadline: number, fn: (
   return results;
 }
 
-async function youtubeApiKey() {
+export async function youtubeApiKey() {
   await loadSettings();
   return env("YOUTUBE_API_KEY") ?? null;
 }
 
 // ---------- public channel info ----------
 
-async function publicChannelInfo(base: string, channelId: string | null, apiKey: string | null): Promise<PublicChannelInfo> {
+export async function publicChannelInfo(base: string, channelId: string | null, apiKey: string | null): Promise<PublicChannelInfo> {
   if (apiKey && channelId) {
     const response = await ytFetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${encodeURIComponent(channelId)}&key=${encodeURIComponent(apiKey)}`, PAGE_TIMEOUT_MS);
     if (response?.status === 200) {
@@ -182,7 +186,7 @@ async function publicListing(base: string, channelId: string | null) {
 
 // ---------- playlists ----------
 
-async function loadPlaylists(base: string): Promise<ChannelPlaylist[]> {
+export async function loadPlaylists(base: string): Promise<ChannelPlaylist[]> {
   const page = await ytFetch(`${base}/playlists`, PAGE_TIMEOUT_MS);
   if (!page || page.status !== 200) return [];
   const playlists = parsePlaylists(page.text).slice(0, 60);
@@ -445,6 +449,9 @@ async function build(workspaceId: string, account: NonNullable<Awaited<ReturnTyp
 
   return {
     connected: true,
+    key: `acct:${account.id}`,
+    kind: "oauth",
+    workspaceId,
     account: { id: account.id, displayName: account.displayName, username: account.username, health: account.health },
     channelId,
     channel: { ...channel, handle: channel.handle ?? `@${handle}`, channelName: channel.channelName ?? account.displayName, avatarUrl: channel.avatarUrl ?? account.avatarUrl },
