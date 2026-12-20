@@ -1,21 +1,34 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 import { healthFromRemoteStatus, REMOVED_BY_YOU, syncedHealthDetail } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { BRAND_RETURN_COOKIE } from "@/lib/brand-return";
 import { appUrl } from "@/lib/env";
 import { isReminderPlatform, platformById, platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe, PostForMeError } from "@/lib/postforme";
 import type { PostForMePlatformData } from "@/lib/postforme/types";
 import { DIVI_MOOD_WORKSPACE_ID, syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
-async function adminContext() {
+/** Admin rights on the selected brand, or on `workspaceId` when a brand editor passes one explicitly. */
+async function adminContext(workspaceId?: string) {
   const user = await requireUser();
-  const { current, memberships } = await resolveWorkspace(user.id);
+  const { current: selected, memberships } = await resolveWorkspace(user.id);
+  const current = workspaceId ? memberships.find((member) => member.workspaceId === workspaceId) : selected;
   if (!current || !hasRole(current.role, "ADMIN")) return { error: "Only an admin can manage accounts." as const };
   return { current, memberships, user };
+}
+
+async function rememberReturnBrand(workspaceId: string | undefined) {
+  const jar = await cookies();
+  if (workspaceId) {
+    jar.set(BRAND_RETURN_COOKIE, workspaceId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/dashboard", maxAge: 15 * 60 });
+  } else if (jar.get(BRAND_RETURN_COOKIE)) {
+    jar.delete(BRAND_RETURN_COOKIE);
+  }
 }
 
 
@@ -55,8 +68,10 @@ export async function connectAccount(input: {
   addAnother?: boolean;
   /** Quora only: the profile name for the extra reminder account. */
   reminderName?: string;
+  /** Connect to this brand (from the brand editor) instead of the brand selected in the header. */
+  workspaceId?: string;
 }) {
-  const context = await adminContext();
+  const context = await adminContext(input.workspaceId);
   if ("error" in context) return { ok: false as const, error: context.error };
   const workspace = context.current.workspace;
   const platform = platformById(input.platform);
@@ -85,6 +100,7 @@ export async function connectAccount(input: {
       // otherwise the browser's signed-in account is silently picked again.
       forceReauth: input.addAnother ? true : undefined,
     });
+    await rememberReturnBrand(input.workspaceId);
     return { ok: true as const, url };
   } catch (error) {
     if (platform.api === "bluesky" && error instanceof PostForMeError && error.status >= 400 && error.status < 500 && error.status !== 404) {
@@ -163,8 +179,8 @@ async function addReminderAccount(
   return { ok: true as const, message: "Quora is on. Pick it in a new post and Sozal emails you the text when it's due." };
 }
 
-export async function disconnectAccount(accountId: string) {
-  const context = await adminContext();
+export async function disconnectAccount(accountId: string, workspaceId?: string) {
+  const context = await adminContext(workspaceId);
   if ("error" in context) return { ok: false as const, error: context.error };
   const account = await prisma.socialAccount.findFirst({
     where: { id: accountId, workspaceId: context.current.workspaceId },
@@ -183,11 +199,12 @@ export async function disconnectAccount(accountId: string) {
     data: { health: "DISCONNECTED", disconnectedAt: new Date(), healthDetail: "Disconnected" },
   });
   revalidatePath("/dashboard/accounts");
+  revalidatePath("/dashboard/brands");
   return { ok: true as const };
 }
 
-export async function reconnectAccount(accountId: string) {
-  const context = await adminContext();
+export async function reconnectAccount(accountId: string, workspaceId?: string) {
+  const context = await adminContext(workspaceId);
   if ("error" in context) return { ok: false as const, error: context.error };
   const account = await prisma.socialAccount.findFirst({
     where: { id: accountId, workspaceId: context.current.workspaceId },
@@ -217,6 +234,7 @@ export async function reconnectAccount(accountId: string) {
       redirectUrl: `${appUrl()}/dashboard/accounts/callback`,
       forceReauth: true,
     });
+    await rememberReturnBrand(workspaceId);
     return { ok: true as const, url };
   } catch (error) {
     return connectFailure(platform.api, error);

@@ -1,6 +1,9 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { importLiveAccounts } from "@/actions/accounts";
+import { BRAND_RETURN_COOKIE } from "@/lib/brand-return";
+import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
 export default async function AccountCallbackPage({
@@ -9,6 +12,10 @@ export default async function AccountCallbackPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const raw = await searchParams;
+  // A connect started from a brand editor returns to that brand's editor instead of the Accounts page.
+  const returnBrand = await returnBrandId();
+  const back = (query: string) =>
+    returnBrand ? `/dashboard/brands?edit=${returnBrand}${query ? `&${query}` : ""}` : `/dashboard/accounts${query ? `?${query}` : ""}`;
   const params = flatten(raw);
   const provider = first(params.provider, params.platform, params.network);
   const error = first(params.error, params.error_description, params.errorDescription);
@@ -31,7 +38,7 @@ export default async function AccountCallbackPage({
     const reason = safeReason(error);
     if (network) query.set("network", network);
     if (reason) query.set("reason", reason);
-    redirect(`/dashboard/accounts?${query.toString()}`);
+    redirect(back(query.toString()));
   }
 
   // Accounts this brand already had before this sign-in. When a login brings back several pages,
@@ -61,7 +68,7 @@ export default async function AccountCallbackPage({
       const network = safeToken(provider);
       if (network) query.set("network", network);
       query.set("reason", "The account could not be saved after sign-in.");
-      redirect(`/dashboard/accounts?${query.toString()}`);
+      redirect(back(query.toString()));
     }
   }
   // Facebook brings every page the login manages; LinkedIn brings the profile plus every company page.
@@ -77,9 +84,9 @@ export default async function AccountCallbackPage({
   if (ids.length && ids.every((id) => alreadyHealthy.includes(id))) {
     const query = new URLSearchParams({ added: "same" });
     if (network) query.set("network", network);
-    redirect(`/dashboard/accounts?${query.toString()}`);
+    redirect(back(query.toString()));
   }
-  redirect(ids.length ? "/dashboard/accounts?added=1" : "/dashboard/accounts");
+  redirect(ids.length ? back("added=1") : back(""));
 }
 
 function flatten(raw: Record<string, string | string[] | undefined>) {
@@ -107,4 +114,13 @@ function safeReason(value: string | undefined) {
   if (!value) return undefined;
   const cleaned = value.replace(/[<>\r\n]+/g, " ").replace(/https?:\/\/\S+/gi, "").trim().slice(0, 120);
   return cleaned || undefined;
+}
+
+async function returnBrandId() {
+  const value = (await cookies()).get(BRAND_RETURN_COOKIE)?.value;
+  if (!value || !/^[a-z0-9]{10,40}$/i.test(value)) return null;
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const member = await prisma.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId: value, userId: user.id } }, select: { id: true } });
+  return member ? value : null;
 }

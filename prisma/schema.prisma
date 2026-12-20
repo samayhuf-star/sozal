@@ -170,6 +170,8 @@ model Workspace {
   bookingUrl          String?
   /// Brand hashtags without the #, most important first.
   brandHashtags       String[]       @default([])
+  /// Short public description of the brand, shown on the Brands page.
+  description         String?
   tagline             String?
   /// What the brand offers, one concrete benefit per line.
   valueProps          String?

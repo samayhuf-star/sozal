@@ -1,10 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { Pencil } from "lucide-react";
+import { toast } from "sonner";
 
 import { deleteBrand, switchWorkspace, updateBrand } from "@/actions/workspace";
 import { BrandAvatar } from "@/components/brand-avatar";
+import { BrandEditorDialog, type EditorAccount } from "@/components/brand-editor-dialog";
 import { useDeleteGuard } from "@/lib/use-delete-guard";
 import { NetworkMark } from "@/components/network-mark";
 import { NewBrandDialog } from "@/components/new-brand-dialog";
@@ -35,9 +38,18 @@ interface BrandRow {
   id: string;
   name: string;
   timezone: string;
+  description?: string | null;
   logoUrl?: string | null;
   role: string;
   accounts: BrandAccount[];
+  allAccounts: EditorAccount[];
+}
+
+interface ConnectNotice {
+  added?: string;
+  connected?: string;
+  network?: string;
+  reason?: string;
 }
 
 export function BrandsManager({
@@ -48,7 +60,11 @@ export function BrandsManager({
   used,
   limit,
   planName,
+  initialEditId = null,
+  notice,
 }: {
+  initialEditId?: string | null;
+  notice?: ConnectNotice;
   currentId: string;
   brands: BrandRow[];
   canCreate: boolean;
@@ -64,6 +80,23 @@ export function BrandsManager({
   const [deleting, setDeleting] = useState<BrandRow | null>(null);
   const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [error, setError] = useState<string | null>(null);
+  const [editorId, setEditorId] = useState<string | null>(initialEditId);
+  const editorBrand = brands.find((brand) => brand.id === editorId) ?? null;
+
+  // Back from a social sign-in started in the brand editor: say what happened, then clean the address bar.
+  useEffect(() => {
+    if (!notice || (!notice.added && !notice.connected)) return;
+    if (notice.added === "1") toast.success("Account connected to this brand.");
+    else if (notice.added === "same") toast.info("That network gave back an account this brand already had.");
+    else if (notice.connected === "failed") toast.error(notice.reason ? `${notice.network ?? "That network"} did not connect: ${notice.reason}` : `${notice.network ?? "That network"} did not connect. Try again.`);
+    router.replace(initialEditId ? `/dashboard/brands?edit=${initialEditId}` : "/dashboard/brands", { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function closeEditor() {
+    setEditorId(null);
+    if (initialEditId) router.replace("/dashboard/brands", { scroll: false });
+  }
 
   const deleteGuard = useDeleteGuard(async () => {
     if (!deleting) return false;
@@ -110,7 +143,14 @@ export function BrandsManager({
 
       <ul className="space-y-3">
         {brands.map((brand) => (
-          <li key={brand.id} className="rounded-2xl border border-border bg-card p-4">
+          <li
+            key={brand.id}
+            className="cursor-pointer rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/40"
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("button, a, input, select, textarea, [role='button']")) return;
+              setEditorId(brand.id);
+            }}
+          >
             <div className="flex flex-wrap items-center gap-3">
               <BrandAvatar name={brand.name} logoUrl={brand.logoUrl} size="md" />
               <div className="min-w-0 flex-1">
@@ -123,6 +163,7 @@ export function BrandsManager({
                 <p className="text-xs text-muted-foreground">
                   {brand.timezone} · {brand.role.toLowerCase()}
                 </p>
+                {brand.description ? <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{brand.description}</p> : null}
                 <BrandNetworkIcons
                   brandId={brand.id}
                   accounts={brand.accounts}
@@ -131,6 +172,9 @@ export function BrandsManager({
                 />
               </div>
               <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={() => setEditorId(brand.id)} aria-label={`Edit ${brand.name}`}>
+                  <Pencil className="size-3.5" /> Edit
+                </Button>
                 {brand.id !== currentId ? (
                   <Button
                     type="button"
@@ -162,6 +206,8 @@ export function BrandsManager({
           </li>
         ))}
       </ul>
+
+      {editorBrand ? <BrandEditorDialog key={editorBrand.id} brand={editorBrand} currentId={currentId} onClose={closeEditor} /> : null}
 
       <NewBrandDialog
         open={newOpen}
