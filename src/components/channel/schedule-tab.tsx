@@ -72,7 +72,7 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function Row({ item, dated }: { item: ScheduledItem; dated: boolean }) {
+export function Row({ item, dated }: { item: ScheduledItem; dated: boolean }) {
   const media = item.media[0];
   const captionRepeats = item.repeats.filter((r) => r.sameCaption);
   const mediaRepeats = item.repeats.filter((r) => r.sameMedia && !r.sameCaption);
