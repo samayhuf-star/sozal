@@ -5,6 +5,7 @@
 import type { ScheduledItem } from "@/lib/youtube/channel";
 import { applyOverrides, DEFAULT_DECISION, feedSlotKey, postSlotKey, splitCaption, toBdtLocal, type Decision } from "@/lib/youtube/approval";
 import type { EpisodeSlot } from "@/lib/youtube/episode-feed";
+import type { ThumbnailAnalysis } from "@/lib/youtube/thumbnail-analysis";
 
 export interface DecisionView {
   decision: Decision;
@@ -51,6 +52,15 @@ export interface VideoItem {
   note: string | null;
   mediaLabel: string | null;
   optimize: OptimizeSummary | null;
+  /** Server-side measurements of `thumbnailUrl` (set by the page, not by the feed). */
+  thumbnailAnalysis?: ThumbnailAnalysis | null;
+  /** Titles of the other videos in the same course, used to catch repeated openers. */
+  siblingTitles?: string[];
+}
+
+/** Fill `siblingTitles` for every item that belongs to a course. Removed videos do not count. */
+export function withSiblingTitles<T extends Pick<VideoItem, "key" | "course" | "title" | "decision" | "siblingTitles">>(items: T[]): T[] {
+  return items.map((item) => (item.course ? { ...item, siblingTitles: items.filter((other) => other.key !== item.key && other.course === item.course && other.decision !== "REMOVED").map((other) => other.title) } : item));
 }
 
 const tags = (value: string | null) => (value === null ? null : value.split(/\s+/).filter(Boolean));

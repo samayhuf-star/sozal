@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { parseHashtagInput, scoreVideoPost, type VideoScore } from "@/lib/youtube/post-score";
 import type { Decision } from "@/lib/youtube/approval";
+import { resolveAnalysis, type ThumbnailAnalysis } from "@/lib/youtube/thumbnail-analysis";
 import type { VideoItem } from "@/lib/youtube/video-items";
 
 export interface EpisodeMeta {
@@ -49,8 +50,8 @@ function scoreTone(score: number) {
   return score >= 90 ? "border-emerald-400 bg-emerald-100 text-emerald-900" : score >= 75 ? "border-emerald-300 bg-emerald-50 text-emerald-800" : score >= 50 ? "border-amber-300 bg-amber-50 text-amber-800" : "border-red-300 bg-red-50 text-red-800";
 }
 
-function scoreOf(item: Pick<VideoItem, "title" | "description" | "hashtags" | "thumbnailUrl" | "customThumbnail" | "course">): VideoScore {
-  return scoreVideoPost({ title: item.title, description: item.description, hashtags: item.hashtags, thumbnailUrl: item.thumbnailUrl, customThumbnail: item.customThumbnail, course: item.course });
+function scoreOf(item: Pick<VideoItem, "title" | "description" | "hashtags" | "thumbnailUrl" | "course" | "thumbnailAnalysis" | "siblingTitles">): VideoScore {
+  return scoreVideoPost({ title: item.title, description: item.description, hashtags: item.hashtags, thumbnailUrl: item.thumbnailUrl, course: item.course, thumbnailAnalysis: item.thumbnailAnalysis, siblingTitles: item.siblingTitles });
 }
 
 function ScoreBreakdown({ score }: { score: VideoScore }) {
@@ -59,14 +60,14 @@ function ScoreBreakdown({ score }: { score: VideoScore }) {
       {score.factors.map((factor) => (
         <li key={factor.key}>
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-foreground">{factor.label}</span>
-            <span className="font-semibold text-foreground">{factor.score} / 100</span>
+            <span className="font-medium text-foreground">{factor.label} <span className="font-normal text-muted-foreground">({factor.score === null ? "not counted" : factor.effectiveWeight + "%"})</span></span>
+            <span className="font-semibold text-foreground">{factor.score === null ? "n/a" : factor.score + " / 100"}</span>
           </div>
-          <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-border" aria-hidden><div className={"h-full " + (factor.score >= 75 ? "bg-emerald-500" : factor.score >= 50 ? "bg-amber-500" : "bg-red-500")} style={{ width: factor.score + "%" }} /></div>
-          <p className="mt-0.5 text-ink-secondary">{factor.reason}</p>
+          {factor.score !== null ? <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-border" aria-hidden><div className={"h-full " + (factor.score >= 75 ? "bg-emerald-500" : factor.score >= 50 ? "bg-amber-500" : "bg-red-500")} style={{ width: factor.score + "%" }} /></div> : null}
+          <p className="mt-0.5 break-words text-ink-secondary">{factor.reason}</p>
         </li>
       ))}
-      <li className="border-t border-border pt-1.5 text-[11px] text-muted-foreground">Overall = the average of these 6 scores, rounded.</li>
+      <li className="border-t border-border pt-1.5 text-[11px] text-muted-foreground">Overall = weighted average. Parts that cannot be judged yet are left out and the rest count for more.</li>
     </ul>
   );
 }
@@ -123,13 +124,13 @@ function Description({ text }: { text: string }) {
 function Thumb({ item, onPreview, size = "card" }: { item: VideoItem; onPreview?: () => void; size?: "card" | "modal" }) {
   const [failed, setFailed] = useState(false);
   const vertical = item.kind === "post";
-  const frame = "relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary text-muted-foreground " + (size === "card" ? (vertical ? "aspect-[4/5] w-24 sm:w-28" : "aspect-video w-28 sm:w-36") : "aspect-video w-full");
+  const frame = "relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-black/90 text-muted-foreground " + (size === "card" ? (vertical ? "aspect-[4/5] w-24 sm:w-28" : "aspect-video w-28 sm:w-36") : "aspect-video w-full");
   const inner = (
     <>
       {item.thumbnailUrl && !failed ? (
-        <img src={item.thumbnailUrl} alt={"Thumbnail: " + item.title} loading="lazy" className="h-full w-full object-cover" onError={() => setFailed(true)} />
+        <img src={item.thumbnailUrl} alt={"Thumbnail: " + item.title} loading="lazy" className="h-full w-full object-contain" onError={() => setFailed(true)} />
       ) : (
-        <div className="flex flex-col items-center gap-1 px-1 text-center"><Film className="size-5" aria-hidden /><span className="text-[10px] leading-tight">{item.videoUrl ? "No preview image" : "No thumbnail yet"}</span></div>
+        <div className="flex flex-col items-center gap-1 px-1 text-center text-white/70"><Film className="size-5" aria-hidden /><span className="text-[10px] leading-tight">{item.videoUrl ? "No preview image" : "No thumbnail yet"}</span></div>
       )}
       {item.duration ? <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 py-0.5 text-[10px] font-medium text-white">{item.duration}</span> : null}
       {item.videoUrl && onPreview ? <span className="absolute inset-0 grid place-items-center bg-black/10 transition-colors group-hover:bg-black/30"><span className="grid size-10 place-items-center rounded-full bg-black/70 text-white shadow"><Play className="size-5 translate-x-px" aria-hidden /></span></span> : null}
@@ -152,6 +153,12 @@ interface CardProps {
   onEdit: () => void;
   onSchedule: () => void;
   onPreview: () => void;
+}
+
+function noPreviewReason(item: VideoItem): string {
+  return item.kind === "feed"
+    ? "the shared schedule feed has no video file URL for this episode yet (its video_url is empty" + (/rendered/i.test(item.sourceStatus) ? ", although it is marked rendered" : "") + "). It will play here once the feed provides one."
+    : "this post has no video file attached.";
 }
 
 function OptimizeNote({ log, kind }: { log: NonNullable<VideoItem["optimize"]>; kind: VideoItem["kind"] }) {
@@ -208,11 +215,16 @@ function VideoCard({ item, selected, canDecide, busy, onSelect, onAction, onOpti
         <Chips tags={item.hashtags} />
         {item.accounts.length > 0 ? <p className="text-[11px] text-muted-foreground">Goes to: {item.accounts.join(", ")}</p> : null}
         {item.note ? <p className="text-[11px] text-muted-foreground">{item.note}</p> : null}
+        {!item.videoUrl ? <p className="text-[11px] text-muted-foreground">Preview unavailable: {noPreviewReason(item)}</p> : null}
         {item.optimize ? <OptimizeNote log={item.optimize} kind={item.kind} /> : null}
         {showScore ? <ScoreBreakdown score={score} /> : null}
 
         <div className="flex flex-wrap gap-1.5">
-          {item.videoUrl ? <button type="button" onClick={onPreview} className={button + "border-border bg-card text-foreground hover:bg-secondary"}><Play className="size-3.5" aria-hidden /> Preview video</button> : null}
+          {item.videoUrl ? (
+            <button type="button" onClick={onPreview} className={button + "border-border bg-card text-foreground hover:bg-secondary"}><Play className="size-3.5" aria-hidden /> Preview video</button>
+          ) : (
+            <button type="button" disabled aria-disabled="true" title={noPreviewReason(item)} className={button + "border-border bg-card text-muted-foreground"}><Play className="size-3.5" aria-hidden /> Preview unavailable</button>
+          )}
           {canDecide ? (
             <>
               {item.decision !== "APPROVED" && !removed ? <button type="button" disabled={busy} onClick={() => onAction("approve")} className={button + "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"}><Check className="size-3.5" aria-hidden /> Approve</button> : null}
@@ -242,7 +254,23 @@ function EditForm({ item, onSave, onCancel, busy }: { item: VideoItem; onSave: (
   const [thumb, setThumb] = useState(item.thumbnailUrl ?? "");
   const [publishAt, setPublishAt] = useState(item.publishAtLocal);
   const tags = useMemo(() => parseHashtagInput(tagText), [tagText]);
-  const live = useMemo(() => scoreVideoPost({ title, description, hashtags: tags, thumbnailUrl: thumb.trim() || null, customThumbnail: Boolean(thumb.trim()) && thumb.trim() !== item.thumbnailUrl ? true : item.customThumbnail, course: item.course }), [title, description, tags, thumb, item]);
+  const thumbUrl = thumb.trim();
+  const [measured, setMeasured] = useState<ThumbnailAnalysis | null>(item.thumbnailAnalysis ?? null);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  const broken = brokenUrl === thumbUrl;
+  // Measure a new image URL on the server (size, brightness, contrast) a moment after typing stops.
+  useEffect(() => {
+    if (!/^https:\/\//i.test(thumbUrl) || (item.thumbnailAnalysis && item.thumbnailAnalysis.kind !== "none" && item.thumbnailAnalysis.url === thumbUrl)) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetch("/api/youtube-schedule/thumb-analysis?url=" + encodeURIComponent(thumbUrl), { signal: controller.signal })
+        .then((response) => (response.ok ? (response.json() as Promise<{ analysis: ThumbnailAnalysis }>) : null))
+        .then((json) => { if (json) setMeasured(json.analysis); })
+        .catch(() => undefined);
+    }, 600);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [thumbUrl, item.thumbnailAnalysis]);
+  const live = useMemo(() => scoreVideoPost({ title, description, hashtags: tags, thumbnailUrl: thumbUrl || null, course: item.course, thumbnailAnalysis: resolveAnalysis(thumbUrl, measured), siblingTitles: item.siblingTitles }), [title, description, tags, thumbUrl, item.course, item.siblingTitles, measured]);
   const field = "w-full rounded-lg border border-border bg-card px-3 py-2 text-sm";
   const label = "mb-1 block text-xs font-medium text-ink-secondary";
   return (
@@ -251,6 +279,12 @@ function EditForm({ item, onSave, onCancel, busy }: { item: VideoItem; onSave: (
         <label className="block"><span className={label}>Title</span><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={150} className={field} required /></label>
         <label className="block"><span className={label}>Description / content</span><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={7} maxLength={5000} className={field} placeholder="What the video covers, what viewers learn, a call to action" /></label>
         <label className="block"><span className={label}>Hashtags</span><input value={tagText} onChange={(e) => setTagText(e.target.value)} className={field} placeholder="#seo #coldemail #ai" /><span className="mt-1 block text-[11px] text-muted-foreground">{tags.length} valid tag{tags.length === 1 ? "" : "s"}: letters, numbers and _ only.</span></label>
+        <div>
+          <span className={label}>Thumbnail preview</span>
+          <div className="flex aspect-video w-full max-w-sm items-center justify-center overflow-hidden rounded-lg border border-border bg-black/90">
+            {thumbUrl && !broken ? <img src={thumbUrl} alt={"Thumbnail preview: " + title} className="h-full w-full object-contain" onError={() => setBrokenUrl(thumbUrl)} /> : <span className="px-2 text-center text-xs text-white/70">{thumbUrl ? "This URL did not load as an image." : "No thumbnail yet."}</span>}
+          </div>
+        </div>
         <label className="block"><span className={label}>Thumbnail image URL (https)</span><input value={thumb} onChange={(e) => setThumb(e.target.value)} className={field} placeholder="https://…/thumbnail.jpg" inputMode="url" /></label>
         <label className="block"><span className={label}>Publish date and time (BDT, Asia/Dhaka)</span><input type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} className={field} /></label>
         <div className="flex justify-end gap-2 pt-1">
