@@ -6,6 +6,8 @@ import { inferBrandType } from "@/lib/autopilot/brand-plan";
 import { prisma } from "@/lib/db";
 import { hasRole, requireUser, resolveWorkspace, userIsAdmin } from "@/lib/auth";
 
+export const metadata = { title: "Settings" };
+
 export default async function SettingsPage() {
   const user = await requireUser();
   const { current, all } = await resolveWorkspace(user.id);

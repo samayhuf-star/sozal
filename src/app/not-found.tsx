@@ -3,7 +3,7 @@ import { Compass } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <main className="grid min-h-[70vh] place-items-center px-4 py-10">
+    <main id="main" tabIndex={-1} className="grid min-h-[70vh] place-items-center px-4 py-10">
       <div className="w-full max-w-lg rounded-xl border border-border bg-card shadow-card px-6 py-12 text-center">
         <span className="mx-auto mb-4 grid size-11 place-items-center rounded-xl border border-brand-300 bg-brand-50 text-primary">
           <Compass className="size-5" strokeWidth={1.75} />

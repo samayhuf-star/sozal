@@ -4,6 +4,8 @@ import { requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { dayKey, timeInZone } from "@/lib/time";
 
+export const metadata = { title: "Publish" };
+
 export default async function ComposePage({ params }: { params?: Promise<{ postId: string }> }) {
   const user = await requireUser();
   const { current, all } = await resolveWorkspace(user.id);

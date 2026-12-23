@@ -19,7 +19,8 @@ export function MascotCompanion() {
   const moodRef = useRef<Mood>("roam");
 
   useEffect(() => {
-    setEnabled(localStorage.getItem(MASCOT_KEY) !== "off");
+    const saved = localStorage.getItem(MASCOT_KEY) !== "off";
+    queueMicrotask(() => setEnabled(saved));
     const onToggle = (event: Event) => setEnabled(Boolean((event as CustomEvent<boolean>).detail));
     window.addEventListener("postly:mascot", onToggle);
     return () => window.removeEventListener("postly:mascot", onToggle);
@@ -53,7 +54,7 @@ export function MascotCompanion() {
 
     if (locked) {
       moodRef.current = locked;
-      setMood(locked);
+      queueMicrotask(() => setMood(locked));
     }
 
     function small() {

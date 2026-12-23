@@ -38,7 +38,7 @@ export function CreateWorkspace() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6">
+    <main id="main" tabIndex={-1} className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6">
       <h1 className="text-3xl font-semibold tracking-[-0.02em]">Name the brand</h1>
       <p className="mt-2 text-sm text-muted-foreground">A workspace is one brand. Accounts, the queue, and the calendar stay inside it.</p>
       <form action={onSubmit} className="mt-8 space-y-4">

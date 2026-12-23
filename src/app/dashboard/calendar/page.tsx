@@ -13,6 +13,8 @@ import { effectiveDate, effectiveDateWhere, isLiveStatus } from "@/lib/post-date
 import { platformById } from "@/lib/platforms";
 import { dayKey, formatInZone, monthGrid, monthKey, mondayIndex, shiftDayKey, timeInZone, zonedInputToUtc } from "@/lib/time";
 
+export const metadata = { title: "Calendar" };
+
 export default async function CalendarPage({
   searchParams,
 }: {
@@ -216,6 +218,7 @@ function zonedStart(key: string, zone: string) {
   return zonedInputToUtc(`${key}T00:00`, zone);
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- callers pass the zone; kept for a stable signature
 function shiftMonth(cursor: string, delta: number, _zone: string) {
   const [year, month] = cursor.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1 + delta, 1));

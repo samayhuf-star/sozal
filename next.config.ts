@@ -11,7 +11,13 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: [{ key: "Content-Security-Policy", value: `frame-ancestors ${["'self'", ...embedOrigins].join(" ")}` }],
+        headers: [
+          { key: "Content-Security-Policy", value: `frame-ancestors ${["'self'", ...embedOrigins].join(" ")}` },
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(self)" },
+        ],
       },
     ];
   },
@@ -23,6 +29,11 @@ const nextConfig: NextConfig = {
         destination: "https://sozal.pro/:path*",
         permanent: true,
       },
+      // Sozal signs people in and creates accounts from one page, so common sign-up URLs go there.
+      { source: "/signup", destination: "/login", permanent: true },
+      { source: "/register", destination: "/login", permanent: true },
+      { source: "/sign-up", destination: "/login", permanent: true },
+      { source: "/forgot-password", destination: "/login", permanent: true },
       { source: "/dashboard/queue", destination: "/dashboard", permanent: false },
       // The old sidebar "YouTube" link pointed at /youtube, a separate app that is not served here (404). My Channel replaces it.
       { source: "/youtube", destination: "/dashboard/channel", permanent: false },

@@ -16,6 +16,8 @@ import { PLATFORMS, platformById } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
 import { METRIC_GAP_REASON } from "@/lib/stats/notes";
 
+export const metadata = { title: "Post history" };
+
 export const dynamic = "force-dynamic";
 
 const STATUSES = ["PUBLISHED", "PARTIAL", "FAILED", "PUBLISHING", "SCHEDULED", "DRAFT"] as const;

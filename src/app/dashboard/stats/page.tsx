@@ -16,6 +16,8 @@ import { statsReport, type AccountStatsRow, type Cell, type CellStatus } from "@
 import { formatInZone } from "@/lib/time";
 import { aggregateViewsLabel, VIEWS_LABEL_TEXT } from "@/lib/views-label";
 
+export const metadata = { title: "Stats" };
+
 export const dynamic = "force-dynamic";
 
 const LABELS = { views: "Views", likes: "Likes", comments: "Comments", shares: "Shares" } as const;
@@ -223,7 +225,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
               <summary className="cursor-pointer font-medium">How to get more X numbers</summary>
               <div className="mt-2 space-y-2 text-muted-foreground">
                 <p>
-                  X per-post numbers (impressions, likes, replies, reposts) are synced from Post for Me, while X follower counts need X's own paid API, which Sozal doesn't use. For reference (check current price on developer.x.com):
+                  X per-post numbers (impressions, likes, replies, reposts) are synced from Post for Me, while X follower counts need X&apos;s own paid API, which Sozal doesn&apos;t use. For reference (check current price on developer.x.com):
                 </p>
                 <ul className="list-disc space-y-1 pl-5">
                   {X_PAID_OPTIONS.map((option) => (

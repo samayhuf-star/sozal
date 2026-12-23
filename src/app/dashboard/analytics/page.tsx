@@ -17,6 +17,8 @@ import { METRICS } from "@/lib/stats/notes";
 import { formatInZone } from "@/lib/time";
 import { aggregateViewsLabel, viewsLabelKind, VIEWS_LABEL_TEXT } from "@/lib/views-label";
 
+export const metadata = { title: "Analytics" };
+
 export const dynamic = "force-dynamic";
 
 const SORTS = POST_SORT_KEYS;

@@ -6,6 +6,8 @@ import { brandLimitMessage, entitlementsFor } from "@/lib/entitlements";
 import { postForMeMode } from "@/lib/postforme";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
+export const metadata = { title: "Brands" };
+
 export default async function BrandsPage({ searchParams }: { searchParams: Promise<{ edit?: string; added?: string; connected?: string; network?: string; reason?: string }> }) {
   const params = await searchParams;
   const user = await requireUser();

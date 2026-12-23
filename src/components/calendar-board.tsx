@@ -195,7 +195,7 @@ export function CalendarBoard({ view, days, canEdit = false, accounts = [] }: { 
 
 /** Fixed height so busy days never stretch the grid. Shared by StaticDay and DayCell so SSR and hydrated markup match. */
 function dayCellClass(muted: boolean, over: boolean) {
-  return `flex h-[92px] min-w-0 flex-col overflow-hidden rounded-lg border bg-card p-1 transition-colors md:h-[124px] md:rounded-xl md:p-1.5 ${muted ? "bg-muted opacity-50" : ""} ${over ? "border-primary bg-brand-50 ring-2 ring-ring/30" : "border-border"}`;
+  return `flex h-[92px] min-w-0 flex-col overflow-hidden rounded-lg border bg-card p-0.5 transition-colors md:h-[124px] md:rounded-xl md:p-1.5 ${muted ? "bg-muted opacity-50" : ""} ${over ? "border-primary bg-brand-50 ring-2 ring-ring/30" : "border-border"}`;
 }
 
 function DayLabel({ day }: { day: CalendarDay }) {
@@ -352,18 +352,27 @@ function chipTitle(post: CalendarChip) {
   return `${chipLabel(post)}${post.brand ? ` · ${post.brand}` : ""}: ${post.title}`;
 }
 
-/** Single-line cell chip: tone dot + time + truncated title. */
+/** Single-line cell chip: tone dot + time + truncated title. Phone cells (about 45px) only fit the time; the chip colour carries the status. */
 function CompactChipBody({ post }: { post: CalendarChip }) {
   return (
     <>
-      <span className={`inline-block size-1.5 shrink-0 rounded-full ${TONES[post.tone].dot}`} aria-hidden />
-      <span className="shrink-0 text-muted-foreground tabular-nums">{post.undated ? "no date" : post.time}</span>
-      <span className="min-w-0 flex-1 truncate font-medium">{post.title}</span>
+      <span className={`hidden size-1.5 shrink-0 rounded-full md:inline-block ${TONES[post.tone].dot}`} aria-hidden />
+      <span className="shrink-0 text-ink-secondary tabular-nums md:text-muted-foreground">
+        {post.undated ? (
+          <>
+            <span className="md:hidden">draft</span>
+            <span className="hidden md:inline">no date</span>
+          </>
+        ) : (
+          post.time
+        )}
+      </span>
+      <span className="sr-only min-w-0 flex-1 truncate font-medium md:not-sr-only md:truncate">{post.title}</span>
     </>
   );
 }
 
-const COMPACT_CHIP = "h-[18px] min-w-0 items-center gap-1 overflow-hidden rounded-md px-1 text-[10px] leading-none md:h-[22px] md:px-1.5 md:text-[11px]";
+const COMPACT_CHIP = "h-[18px] min-w-0 items-center justify-center gap-1 overflow-hidden rounded-md text-[10px] leading-none tracking-tight md:h-[22px] md:justify-start md:px-1.5 md:text-[11px] md:tracking-normal";
 
 /** Full chip (thumbnail, time, title, status, platforms, brand) for the overflow list and drag preview. */
 function FullBody({ post }: { post: CalendarChip }) {

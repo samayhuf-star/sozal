@@ -103,8 +103,9 @@ export function LoginForm({ nextPath, devHint, admin = false }: { nextPath?: str
         if ("notAdmin" in result && result.notAdmin) setNotAdmin(true);
       }
     } catch (err) {
-      // A successful sign-in redirects by throwing NEXT_REDIRECT; never treat that as a failure.
-      if (isRedirectError(err)) throw err;
+      // A successful sign-in redirects by throwing NEXT_REDIRECT. The router already follows it, so
+      // stop here: rethrowing from an event handler only logs an unhandled promise rejection.
+      if (isRedirectError(err)) return;
       setPending(false);
       handleActionFailure(err);
     }
@@ -121,8 +122,9 @@ export function LoginForm({ nextPath, devHint, admin = false }: { nextPath?: str
         setError(result.error);
       }
     } catch (err) {
-      // A successful sign-in redirects by throwing NEXT_REDIRECT; never treat that as a failure.
-      if (isRedirectError(err)) throw err;
+      // A successful sign-in redirects by throwing NEXT_REDIRECT. The router already follows it, so
+      // stop here: rethrowing from an event handler only logs an unhandled promise rejection.
+      if (isRedirectError(err)) return;
       setPending(false);
       handleActionFailure(err);
     }

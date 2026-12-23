@@ -9,6 +9,8 @@ import { JOBS } from "@/lib/jobs/handlers";
 import { runTracked } from "@/lib/jobs/orchestrator";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 
+export const metadata = { title: "Accounts" };
+
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ connected?: string; network?: string; reason?: string; pick?: string; ids?: string; prev?: string; added?: string }> }) {
   const user = await requireUser();
   const { current, memberships, all, scope } = await resolveWorkspace(user.id);

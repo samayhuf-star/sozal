@@ -9,6 +9,8 @@ import { isReminderPlatform } from "@/lib/platforms";
 import { loadSettings } from "@/lib/settings";
 import { dayKey, formatInZone, shiftDayKey } from "@/lib/time";
 
+export const metadata = { title: "Content Autopilot" };
+
 export const dynamic = "force-dynamic";
 
 export default async function AutopilotPage() {
