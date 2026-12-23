@@ -6,7 +6,9 @@ import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
 import { feedSlotKey, isAgenticAiTitle, postSlotKey } from "@/lib/youtube/approval";
 import { loadSchedule, type ScheduledItem } from "@/lib/youtube/channel";
-import { loadDecisions } from "@/lib/youtube/decisions";
+import { applyAction, loadDecisions } from "@/lib/youtube/decisions";
+import { TARGET_SCORE } from "@/lib/youtube/optimizer";
+import { scoreVideoPost } from "@/lib/youtube/post-score";
 import { getYoutubeEpisodes } from "@/lib/youtube/episode-feed";
 import { feedItem, postItem, toDecisionView, type VideoItem } from "@/lib/youtube/video-items";
 
@@ -30,9 +32,9 @@ export default async function YoutubeSchedulePage() {
     const map = await loadDecisions();
     return map;
   });
-  const decisionMap = decisions.ok ? decisions.data : new Map();
+  let decisionMap = decisions.ok ? decisions.data : new Map();
 
-  const loaded = await load("YouTube schedule", async () => {
+  const loadPostsView = () => load("YouTube schedule", async () => {
     // Brands in the current view that have a connected YouTube channel; if none, every brand the user belongs to.
     const withYoutube = async (ids: string[]) => (await prisma.socialAccount.findMany({
       where: { workspaceId: { in: ids }, platform: "YOUTUBE", disconnectedAt: null },
@@ -59,7 +61,9 @@ export default async function YoutubeSchedulePage() {
     }
     return { posts, widened };
   });
+  let loaded = await loadPostsView();
 
+  const buildItems = () => {
   const items: VideoItem[] = [];
   if (episodes.ok) {
     for (const slot of episodes.feed.slots) {
@@ -77,6 +81,27 @@ export default async function YoutubeSchedulePage() {
     }
   }
   items.sort((a, b) => (a.publishAt ?? "9999").localeCompare(b.publishAt ?? "9999") || a.kind.localeCompare(b.kind));
+  return items;
+  };
+  let items = buildItems();
+
+  // Auto-optimize: every video that was never optimized and scores under the target gets fixed once, then saved.
+  // Only for Samay (the approver), and never for removed videos or posts already handed to the publisher.
+  if (userIsAdmin(user) && decisions.ok) {
+    const todo = items
+      .filter((item) => item.decision !== "REMOVED" && !item.optimize && (item.kind === "feed" || ["Draft", "Scheduled in Sozal"].includes(item.sourceStatus)))
+      .filter((item) => scoreVideoPost(item).overall < TARGET_SCORE)
+      .map((item) => item.key)
+      .slice(0, 60);
+    if (todo.length > 0) {
+      const results = await applyAction(user.id, { action: "optimize", keys: todo }, { auto: true }).catch(() => []);
+      if (results.some((result) => result.ok)) {
+        decisionMap = await loadDecisions();
+        if (results.some((result) => result.ok && result.key.startsWith("post:"))) loaded = await loadPostsView();
+        items = buildItems();
+      }
+    }
+  }
 
   return <YoutubeScheduleView episodes={meta} items={items} widened={loaded.ok ? loaded.data.widened : false} nowIso={new Date().toISOString()} canDecide={userIsAdmin(user)} />;
 }

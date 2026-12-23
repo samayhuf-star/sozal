@@ -660,6 +660,9 @@ model YouTubeScheduleDecision {
   publishAtOverride    DateTime?
   /// When a scheduled Sozal post was removed: its old date, so Undo can put it back.
   previousScheduledAt  DateTime?
+  /// Last run of the Optimize button (or auto-optimize), with what it changed and the score before/after.
+  optimizedAt          DateTime?
+  optimizeLog          Json?
   decidedAt            DateTime?
   decidedByUserId      String?
   createdAt            DateTime        @default(now())

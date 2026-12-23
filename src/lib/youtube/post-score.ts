@@ -84,7 +84,7 @@ function scoreThumbnail(input: ScoreInput): ScoreFactor {
   return { key: "thumbnail", label: "Thumbnail", score: clamp(score), reason: notes.join(", ") + "." + tip };
 }
 
-function scoreTitle(input: ScoreInput): ScoreFactor {
+export function scoreTitle(input: ScoreInput): ScoreFactor {
   const title = input.title.trim();
   if (isPlaceholderTitle(title)) return { key: "title", label: "Title", score: 0, reason: "Placeholder title. Write the real title." };
   const length = title.length;
