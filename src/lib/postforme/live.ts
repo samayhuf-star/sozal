@@ -243,25 +243,19 @@ export const liveAdapter: PostForMeAdapter = {
     return readAccountFeed(accountId, Math.max(1, Math.min(options?.maxPages ?? 10, 20)));
   },
   async getFeedMetrics(accountId) {
-    const body = await request<unknown>(`/v1/social-account-feeds/${accountId}?expand=metrics`);
-    const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-    const posts = Array.isArray(root.posts) ? root.posts : [];
-    return posts.map((post) => {
-      const record = post as Record<string, unknown>;
-      const metrics = (record.metrics ?? {}) as Record<string, unknown>;
-      const info = (record.post_info ?? {}) as Record<string, unknown>;
-      return {
+    // Walk several pages (one page used to hide every post past the first page) and parse rows with
+    // feedPost, which reads `data` or `posts`, the URL from the row or post_info, and every metric key
+    // each network uses (X nests its numbers under public_metrics).
+    const { rows } = await readFeedRows(accountId, { maxPages: FEED_METRICS_MAX_PAGES });
+    return rows
+      .map((row, index) => feedPost(row, index))
+      .filter((post): post is FeedPost => Boolean(post))
+      .map((post) => ({
         status: "success",
-        platformUrl: typeof info.url === "string" ? String(info.url) : null,
-        platformPostId: typeof info.id === "string" ? info.id : typeof record.id === "string" ? record.id : null,
-        metrics: {
-          likes: numberOrNull(metrics.likes ?? metrics.reactions_like),
-          comments: numberOrNull(metrics.comments),
-          views: numberOrNull(metrics.views ?? metrics.impressions ?? metrics.media_views),
-          shares: numberOrNull(metrics.shares),
-        },
-      } satisfies RemoteResult;
-    });
+        platformUrl: post.url,
+        platformPostId: post.id,
+        metrics: post.metrics,
+      }) satisfies RemoteResult);
   },
   async getPostResults(remotePostId) {
     const body = await request<unknown>(`/v1/social-post-results?post_id=${encodeURIComponent(remotePostId)}&limit=100`);
@@ -309,10 +303,6 @@ export const liveAdapter: PostForMeAdapter = {
   },
 };
 
-function numberOrNull(value: unknown) {
-  return typeof value === "number" ? value : null;
-}
-
 /** First key that holds a real number (some networks send numbers as strings). */
 function firstNumber(record: Record<string, unknown>, keys: string[]) {
   for (const key of keys) {
@@ -352,6 +342,8 @@ export function feedPost(value: unknown, index: number): FeedPost | null {
 
 const FEED_PAGE_DELAY_MS = 200;
 const FEED_MAX_PAGES_CAP = 20;
+/** Pages read for post metrics: 50 posts a page covers many weeks for an active account. */
+const FEED_METRICS_MAX_PAGES = 4;
 
 function rowsOf(body: unknown): unknown[] {
   const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
