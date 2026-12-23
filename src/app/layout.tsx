@@ -34,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full bg-background text-foreground">
         <ThemeProvider>
           <TooltipProvider>
+            <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow">Skip to content</a>
             {children}
             <Toaster richColors position="top-center" closeButton />
           </TooltipProvider>

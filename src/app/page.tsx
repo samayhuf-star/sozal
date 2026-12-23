@@ -67,7 +67,7 @@ export default function HomePage() {
     <div className="flex min-h-full flex-col">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <SiteHeader />
-      <main>
+      <main id="main" tabIndex={-1} className="outline-none">
         <section className="relative isolate overflow-hidden px-4 pt-14 pb-16 text-center sm:px-6 sm:pt-28 sm:pb-20">
           <div aria-hidden="true" className="bg-hero-gradient pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px]" />
           <p className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border border-brand-300 bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">
