@@ -20,7 +20,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const invalid = !invite || invite.acceptedAt || invite.expiresAt < new Date();
 
   return (
-    <main className="grid min-h-screen place-items-center px-6">
+    <main id="main" tabIndex={-1} className="grid min-h-screen place-items-center px-6">
       <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-6 border border-border shadow-card">
         <h1 className="text-xl font-semibold">Workspace invite</h1>
         {invalid ? (

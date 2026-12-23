@@ -137,7 +137,7 @@ export function AppShell({
             <NavBody pathname={pathname} user={user} demo={demo} channels={channels} showBrand={all} onNavigate={() => setOpen(false)} />
           </div>
         ) : null}
-        <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-24 sm:px-8 sm:py-8 md:pb-8">
+        <div id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl px-4 pt-4 pb-24 outline-none sm:px-8 sm:py-8 md:pb-8">
           <AlertBanners alerts={alerts} />
           <PageEnter>{children}</PageEnter>
         </div>

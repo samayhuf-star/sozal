@@ -24,7 +24,7 @@ export default async function AdminLoginPage() {
   const devHint = process.env.NODE_ENV !== "production" && !env("RESEND_API_KEY");
 
   return (
-    <main className="relative isolate grid min-h-screen place-items-center overflow-hidden px-6 py-16">
+    <main id="main" tabIndex={-1} className="relative isolate grid min-h-screen place-items-center overflow-hidden px-6 py-16">
       <div aria-hidden="true" className="bg-hero-gradient pointer-events-none absolute inset-x-0 top-0 -z-10 h-[480px]" />
       {user ? (
         <div className="relative w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-card px-6 pt-9 pb-7 sm:px-9">
