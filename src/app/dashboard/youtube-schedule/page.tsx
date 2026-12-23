@@ -10,7 +10,8 @@ import { applyAction, loadDecisions } from "@/lib/youtube/decisions";
 import { TARGET_SCORE } from "@/lib/youtube/optimizer";
 import { scoreVideoPost } from "@/lib/youtube/post-score";
 import { getYoutubeEpisodes } from "@/lib/youtube/episode-feed";
-import { feedItem, postItem, toDecisionView, type VideoItem } from "@/lib/youtube/video-items";
+import { withThumbnailAnalysis } from "@/lib/youtube/thumbnail-fetch";
+import { feedItem, postItem, toDecisionView, withSiblingTitles, type VideoItem } from "@/lib/youtube/video-items";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -83,7 +84,8 @@ export default async function YoutubeSchedulePage() {
   items.sort((a, b) => (a.publishAt ?? "9999").localeCompare(b.publishAt ?? "9999") || a.kind.localeCompare(b.kind));
   return items;
   };
-  let items = buildItems();
+  const prepare = async (list: VideoItem[]) => withSiblingTitles(await withThumbnailAnalysis(list));
+  let items = await prepare(buildItems());
 
   // Auto-optimize: every video that was never optimized and scores under the target gets fixed once, then saved.
   // Only for Samay (the approver), and never for removed videos or posts already handed to the publisher.
@@ -98,7 +100,7 @@ export default async function YoutubeSchedulePage() {
       if (results.some((result) => result.ok)) {
         decisionMap = await loadDecisions();
         if (results.some((result) => result.ok && result.key.startsWith("post:"))) loaded = await loadPostsView();
-        items = buildItems();
+        items = await prepare(buildItems());
       }
     }
   }

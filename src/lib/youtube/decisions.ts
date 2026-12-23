@@ -11,6 +11,7 @@ import { getYoutubeEpisodes, type EpisodeSlot } from "@/lib/youtube/episode-feed
 import { appUrl } from "@/lib/env";
 import { optimizeVideo, type OptimizeResult } from "@/lib/youtube/optimizer";
 import { parseHashtagInput } from "@/lib/youtube/post-score";
+import { analyseThumbnail } from "@/lib/youtube/thumbnail-fetch";
 import { feedItem, toDecisionView } from "@/lib/youtube/video-items";
 
 const MIN_LEAD_MS = 60_000;
@@ -162,9 +163,10 @@ export async function applyAction(actorId: string, input: ActionInput, options: 
         const row = decisions.get(key);
         if (slot) {
           const item = feedItem(slot, row ? toDecisionView(row) : null);
-          const result = optimizeVideo({ title: item.title, description: item.description, hashtags: item.hashtags, thumbnailUrl: item.thumbnailUrl, customThumbnail: item.customThumbnail, course: item.course, episodeNumber: slot.episodeNumber }, appUrl());
+          const siblingTitles = [...slots.values()].filter((other) => other.courseName === slot.courseName && feedSlotKey(other) !== key).map((other) => other.episodeName);
+          const result = optimizeVideo({ title: item.title, description: item.description, hashtags: item.hashtags, thumbnailUrl: item.thumbnailUrl, customThumbnail: item.customThumbnail, course: item.course, episodeNumber: slot.episodeNumber, thumbnailAnalysis: await analyseThumbnail(item.thumbnailUrl), siblingTitles }, appUrl());
           const original = firstOriginal(row?.optimizeLog) ?? { title: row?.titleOverride ?? null, description: row?.descriptionOverride ?? null, hashtags: row?.hashtagsOverride ?? null, thumbnailUrl: row?.thumbnailUrlOverride ?? null };
-          const log: OptimizeLog = { before: result.before, after: result.after, changes: result.changes, at: new Date().toISOString(), auto: Boolean(options.auto), original };
+          const log: OptimizeLog = { before: result.before, after: result.after, changes: [...result.changes, ...result.advice.map((note) => "Not fixed, needs you: " + note)], at: new Date().toISOString(), auto: Boolean(options.auto), original };
           await upsertDecision(key, parsed, {
             titleOverride: result.title !== slot.episodeName ? result.title : null,
             descriptionOverride: result.description.trim() || null,
@@ -178,11 +180,11 @@ export async function applyAction(actorId: string, input: ActionInput, options: 
           if (!["DRAFT", "SCHEDULED"].includes(post.status) || post.postformePostId) throw new Error("This post can no longer be edited.");
           const current = splitCaption(post.ytCaption ?? post.caption);
           const thumb = row?.thumbnailUrlOverride ?? null;
-          const result = optimizeVideo({ title: post.title ?? "", description: current.body, hashtags: current.hashtags, thumbnailUrl: thumb ?? (post.hasMedia ? "/thumb" : null), customThumbnail: Boolean(thumb), course: null, episodeNumber: null, keepThumbnail: true }, appUrl());
+          const result = optimizeVideo({ title: post.title ?? "", description: current.body, hashtags: current.hashtags, thumbnailUrl: thumb ?? (post.hasMedia ? "/thumb" : null), customThumbnail: Boolean(thumb), course: null, episodeNumber: null, keepThumbnail: true, thumbnailAnalysis: await analyseThumbnail(thumb) }, appUrl());
           const caption = joinCaption(result.description, result.hashtags);
           if (caption.length > 5000) throw new Error("The description is too long.");
           const original = firstOriginal(row?.optimizeLog) ?? { title: post.title, caption: post.caption, youtubeCaption: post.ytCaption, thumbnailUrl: thumb };
-          const log: OptimizeLog = { before: result.before, after: result.after, changes: result.changes, at: new Date().toISOString(), auto: Boolean(options.auto), original };
+          const log: OptimizeLog = { before: result.before, after: result.after, changes: [...result.changes, ...result.advice.map((note) => "Not fixed, needs you: " + note)], at: new Date().toISOString(), auto: Boolean(options.auto), original };
           if (result.title !== post.title) await prisma.post.update({ where: { id: post.id }, data: { title: result.title.slice(0, 150) } });
           await saveYoutubeCaption(post, caption);
           await upsertDecision(key, parsed, { optimizedAt: new Date(), optimizeLog: log as unknown as Prisma.InputJsonValue });
