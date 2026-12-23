@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { postForMe } from "@/lib/postforme";
+import { sameStoredPost } from "@/lib/post-match";
 
 function today() {
   const now = new Date();
@@ -42,19 +43,33 @@ export async function syncAnalytics() {
       }
 
       const feed = await adapter.getFeedMetrics(remoteId);
+      // Match like the manual "Refresh now" does (sameStoredPost): the same post can come back as
+      // x.com vs twitter.com, with or without a trailing slash or query, or only as a post id.
+      // Exact URL equality used to match almost nothing, so most accounts never got numbers.
+      const published = await prisma.postTarget.findMany({
+        where: { socialAccountId: account.id, platformUrl: { not: null } },
+        select: { id: true, platformUrl: true },
+      });
+      const done = new Set<string>();
       for (const item of feed) {
-        if (!item.platformUrl || !item.metrics) continue;
-        const result = await prisma.postTarget.updateMany({
-          where: { socialAccountId: account.id, platformUrl: item.platformUrl },
-          data: {
-            likes: item.metrics.likes ?? null,
-            comments: item.metrics.comments ?? null,
-            views: item.metrics.views ?? null,
-            shares: item.metrics.shares ?? null,
-            metricsSyncedAt: new Date(),
-          },
-        });
-        targets += result.count;
+        if (!item.metrics) continue;
+        const keys = [item.platformUrl, item.platformPostId].filter((key): key is string => Boolean(key));
+        if (keys.length === 0) continue;
+        const hits = published.filter((target) => !done.has(target.id) && keys.some((key) => sameStoredPost(key, target.platformUrl)));
+        for (const target of hits) {
+          await prisma.postTarget.update({
+            where: { id: target.id },
+            data: {
+              likes: item.metrics.likes ?? null,
+              comments: item.metrics.comments ?? null,
+              views: item.metrics.views ?? null,
+              shares: item.metrics.shares ?? null,
+              metricsSyncedAt: new Date(),
+            },
+          });
+          done.add(target.id);
+          targets += 1;
+        }
       }
     } catch (error) {
       errors += 1;
