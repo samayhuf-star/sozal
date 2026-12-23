@@ -11,6 +11,7 @@ import { TARGET_SCORE } from "@/lib/youtube/optimizer";
 import { scoreVideoPost } from "@/lib/youtube/post-score";
 import { getYoutubeEpisodes } from "@/lib/youtube/episode-feed";
 import { withThumbnailAnalysis } from "@/lib/youtube/thumbnail-fetch";
+import { similarPerformanceFor, type PastVideo } from "@/lib/youtube/score-context";
 import { feedItem, postItem, toDecisionView, withSiblingTitles, type VideoItem } from "@/lib/youtube/video-items";
 
 export const dynamic = "force-dynamic";
@@ -84,7 +85,27 @@ export default async function YoutubeSchedulePage() {
   items.sort((a, b) => (a.publishAt ?? "9999").localeCompare(b.publishAt ?? "9999") || a.kind.localeCompare(b.kind));
   return items;
   };
-  const prepare = async (list: VideoItem[]) => withSiblingTitles(await withThumbnailAnalysis(list));
+  // Real data for the score: owner ratings on the Sozal posts, and views/likes of past published
+  // YouTube videos in these brands. Nothing is filled in when the data does not exist.
+  const history = await load("YouTube history", async () => {
+    const workspaceIds = memberships.map((member) => member.workspaceId);
+    const rows = await prisma.postTarget.findMany({
+      where: { status: "PUBLISHED", views: { not: null }, socialAccount: { platform: "YOUTUBE", workspaceId: { in: workspaceIds } } },
+      select: { views: true, likes: true, post: { select: { title: true, caption: true } } },
+      take: 500,
+      orderBy: { metricsSyncedAt: "desc" },
+    });
+    return rows.map((row): PastVideo => ({ title: row.post.title || row.post.caption.split("\n")[0] || "", views: row.views ?? 0, likes: row.likes }));
+  });
+  const withScoreContext = async (list: VideoItem[]) => {
+    const postIds = list.filter((item) => item.kind === "post").map((item) => item.key.slice("post:".length));
+    const ratings = postIds.length
+      ? new Map((await prisma.post.findMany({ where: { id: { in: postIds } }, select: { id: true, ownerRating: true } })).map((row) => [postSlotKey(row.id), row.ownerRating]))
+      : new Map<string, number | null>();
+    const past = history.ok ? history.data : [];
+    return list.map((item) => ({ ...item, ownerRating: ratings.get(item.key) ?? null, similarPerformance: similarPerformanceFor(item.title, past) }));
+  };
+  const prepare = async (list: VideoItem[]) => withScoreContext(withSiblingTitles(await withThumbnailAnalysis(list)));
   let items = await prepare(buildItems());
 
   // Auto-optimize: every video that was never optimized and scores under the target gets fixed once, then saved.

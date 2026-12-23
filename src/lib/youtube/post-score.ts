@@ -54,7 +54,15 @@ export interface ScoreFactor {
 export interface VideoScore {
   overall: number;
   factors: ScoreFactor[];
+  /**
+   * True when neither the owner's rating nor real past performance is known. Then the score is
+   * only a guess from text and the image, so it is capped at ESTIMATE_CAP and shown as "Estimate".
+   */
+  estimate: boolean;
 }
+
+/** Highest score a video can get from text and image checks alone, with no rating and no real results. */
+export const ESTIMATE_CAP = 80;
 
 export const WEIGHTS: Record<ScoreKey, number> = { thumbnail: 30, title: 25, ownerRating: 20, performance: 15, descriptionTags: 10 };
 const LABELS: Record<ScoreKey, string> = { thumbnail: "Thumbnail", title: "Title", ownerRating: "Owner rating", performance: "Past performance", descriptionTags: "Description and tags" };
@@ -269,6 +277,10 @@ export function scoreVideoPost(input: ScoreInput): VideoScore {
   const available = parts.filter((part) => part.score !== null);
   const totalWeight = available.reduce((total, part) => total + part.weight, 0);
   const factors = parts.map((part) => ({ ...part, effectiveWeight: part.score === null || totalWeight === 0 ? 0 : Math.round((part.weight / totalWeight) * 1000) / 10 }));
-  const overall = totalWeight === 0 ? 0 : clamp(available.reduce((total, part) => total + (part.score as number) * part.weight, 0) / totalWeight);
-  return { overall, factors };
+  const raw = totalWeight === 0 ? 0 : clamp(available.reduce((total, part) => total + (part.score as number) * part.weight, 0) / totalWeight);
+  // Text and image checks can be satisfied by rewriting; only a person's rating or real views prove a
+  // video is good. Without either, never claim more than ESTIMATE_CAP.
+  const estimate = !available.some((part) => part.key === "ownerRating" || part.key === "performance");
+  const overall = estimate ? Math.min(raw, ESTIMATE_CAP) : raw;
+  return { overall, factors, estimate };
 }

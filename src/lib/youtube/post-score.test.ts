@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isJunkTag, parseHashtagInput, scoreVideoPost, WEIGHTS, type ScoreInput } from "@/lib/youtube/post-score";
+import { ESTIMATE_CAP, isJunkTag, parseHashtagInput, scoreVideoPost, WEIGHTS, type ScoreInput } from "@/lib/youtube/post-score";
 import { analyseGeneratedThumb, isGeneratedThumbUrl, type ThumbnailAnalysis } from "@/lib/youtube/thumbnail-analysis";
 import { isPrivateAddress } from "@/lib/youtube/address-guard";
 
@@ -34,7 +34,9 @@ test("parts that cannot be judged are left out and the rest are reweighted", () 
   const used = result.factors.filter((f) => f.score !== null);
   assert.equal(Math.round(used.reduce((t, f) => t + f.effectiveWeight, 0)), 100);
   const expected = Math.round(used.reduce((t, f) => t + (f.score as number) * f.weight, 0) / used.reduce((t, f) => t + f.weight, 0));
-  assert.equal(result.overall, expected);
+  // No rating and no real results: the reweighted average is shown as an estimate, capped.
+  assert.equal(result.estimate, true);
+  assert.equal(result.overall, Math.min(expected, ESTIMATE_CAP));
 
   const rated = scoreVideoPost({ ...base, ownerRating: 10, similarPerformance: { similarCount: 5, avgViews: 2000, avgLikes: 120, channelAvgViews: 1000 } });
   assert.equal(rated.factors.find((f) => f.key === "ownerRating")!.score, 100);
