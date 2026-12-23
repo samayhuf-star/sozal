@@ -6,6 +6,7 @@ import { registerJob } from "@/lib/jobs/orchestrator";
 import { publishPost, refreshMetrics, reconcileStuckTargets, sweepDuePosts, syncPublishingPosts } from "@/lib/publishing";
 import { syncStatsTracked } from "@/lib/stats/sync";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
+import { runApprovalReminders } from "@/lib/youtube/approval-reminder";
 
 /** Job names used in JobRun.name. Keep stable: rows in the database refer to them. */
 export const JOBS = {
@@ -20,6 +21,7 @@ export const JOBS = {
   autopilot: "autopilot-batch",
   creative: "creative-render",
   dailySummary: "daily-posting-summary",
+  approvalReminder: "youtube-approval-reminder",
 } as const;
 
 function str(value: unknown) {
@@ -63,5 +65,6 @@ export function registerAllJobs() {
     },
     { label: "Account sync", kind: "accounts" },
   );
+  registerJob(JOBS.approvalReminder, async () => runApprovalReminders(), { label: "YouTube approval reminder", kind: "email", maxAttempts: 3 });
   registerJob(JOBS.dailySummary, async () => runDailySummary(), { label: "Daily posting summary email", kind: "email", maxAttempts: 3 });
 }

@@ -13,6 +13,7 @@ export const NOTIFICATION_KINDS = [
   "SYNC_FAILED",
   "JOB_FAILED",
   "QUOTA",
+  "APPROVAL_DUE",
   "INFO",
 ] as const;
 

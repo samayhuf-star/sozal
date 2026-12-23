@@ -3,7 +3,7 @@
 import { Copy, Download, ExternalLink, LayoutGrid, List, Search, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { fmt, fmtDate, type ChannelData } from "@/components/channel/types";
+import { fmt, fmtDate, type ChannelData, type ScheduledItem } from "@/components/channel/types";
 import { PreviewButton, PreviewThumb, VideoPreviewModal } from "@/components/channel/video-preview-modal";
 import {
   countBy,
@@ -23,6 +23,22 @@ const PRESETS: Array<{ label: string; apply: (f: VideoFilters) => VideoFilters }
   { label: "> 1,000", apply: (f) => ({ ...f, viewsGt: 1000, viewsLt: null }) },
   { label: "Clear", apply: (f) => ({ ...f, viewsGt: null, viewsLt: null }) },
 ];
+
+function whenText(value: string | null) {
+  if (!value) return "No date";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "No date" : date.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function UpcomingBadge() {
+  return <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">Upcoming</span>;
+}
+
+function UpcomingThumb({ item }: { item: ScheduledItem }) {
+  const src = (item.media.find((m) => m.thumbnailUrl) ?? item.media[0])?.thumbnailUrl ?? null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return src ? <img src={src} alt="" loading="lazy" className="aspect-video w-28 rounded-md bg-secondary object-cover" /> : <div className="grid aspect-video w-28 place-items-center rounded-md bg-secondary text-[10px] text-muted-foreground">No preview</div>;
+}
 
 const VIS_BADGE: Record<string, string> = {
   public: "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -83,9 +99,21 @@ export function VideosTab({
   const [view, setView] = useState<"table" | "grid">("table");
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<ChannelVideo | null>(null);
+  const [scheduledOnly, setScheduledOnly] = useState(false);
 
   const counts = useMemo(() => countBy(data.videos), [data.videos]);
-  const visible = useMemo(() => sortVideos(filterVideos(data.videos, filters), sort), [data.videos, filters, sort]);
+  const upcomingAll = useMemo(
+    () => (data.kind === "oauth" ? data.schedule.upcoming.filter((item) => item.targets.some((target) => target.accountId === data.account.id)) : []),
+    [data.kind, data.schedule.upcoming, data.account.id],
+  );
+  // Upcoming posts have no views yet, so they hide when a view-count or visibility/type filter is active.
+  const plainList = filters.visibility === "all" && filters.type === "all" && filters.viewsLt === null && filters.viewsGt === null;
+  const upcoming = useMemo(() => {
+    if (!scheduledOnly && !plainList) return [];
+    const term = filters.search.trim().toLowerCase();
+    return upcomingAll.filter((item) => !term || item.title.toLowerCase().includes(term) || (item.episode ?? "").toLowerCase().includes(term));
+  }, [upcomingAll, scheduledOnly, plainList, filters.search]);
+  const visible = useMemo(() => (scheduledOnly ? [] : sortVideos(filterVideos(data.videos, filters), sort)), [data.videos, filters, sort, scheduledOnly]);
   const allVisibleSelected = visible.length > 0 && visible.every((video) => selected.has(video.id));
   const chosen = data.videos.filter((video) => selected.has(video.id));
 
@@ -147,10 +175,11 @@ export function VideosTab({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {(["all", "public", "unlisted", "private"] as const).map((key) => (
-            <Pill key={key} active={filters.visibility === key} onClick={() => setFilters({ ...filters, visibility: key })}>
+            <Pill key={key} active={!scheduledOnly && filters.visibility === key} onClick={() => { setScheduledOnly(false); setFilters({ ...filters, visibility: key }); }}>
               <span className="capitalize">{key}</span> ({counts[key]})
             </Pill>
           ))}
+          <Pill active={scheduledOnly} onClick={() => setScheduledOnly(!scheduledOnly)}>Scheduled ({upcomingAll.length})</Pill>
           <span className="mx-1 h-4 w-px bg-border" />
           <Pill active={filters.type === "all"} onClick={() => setFilters({ ...filters, type: "all" })}>All types ({counts.all})</Pill>
           <Pill active={filters.type === "video"} onClick={() => setFilters({ ...filters, type: "video" })}>Videos ({counts.videos})</Pill>
@@ -187,8 +216,8 @@ export function VideosTab({
         <span>Showing {fmt(visible.length)} of {fmt(data.videos.length)}</span>
       </div>
 
-      {visible.length === 0 ? (
-        <p className="rounded-xl border border-border bg-card p-6 text-sm text-ink-secondary">No videos match these filters.</p>
+      {visible.length === 0 && upcoming.length === 0 ? (
+        <p className="rounded-xl border border-border bg-card p-6 text-sm text-ink-secondary">{scheduledOnly ? "Nothing is scheduled for this channel." : "No videos match these filters."}</p>
       ) : view === "table" ? (
         <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
           <table className="w-full min-w-[720px] text-left text-sm">
@@ -204,6 +233,23 @@ export function VideosTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
+              {upcoming.map((item) => (
+                <tr key={"up-" + item.id} className="bg-sky-50/40">
+                  <td className="p-3" />
+                  <td className="p-3">
+                    <div className="flex items-center gap-3">
+                      <UpcomingThumb item={item} />
+                      <div className="min-w-0 space-y-1">
+                        <p className="line-clamp-2 font-medium text-foreground">{item.episode ?? item.title}</p>
+                        <UpcomingBadge />
+                      </div>
+                    </div>
+                  </td>
+                  <td colSpan={3} className="p-3 text-right text-xs text-muted-foreground">Not published yet</td>
+                  <td className="p-3 whitespace-nowrap text-ink-secondary">{whenText(item.scheduledAt)}</td>
+                  <td className="p-3 text-xs"><a href="/dashboard/youtube-schedule" className="font-medium text-primary hover:underline">Schedule</a></td>
+                </tr>
+              ))}
               {visible.map((video) => (
                 <tr key={video.id} className={selected.has(video.id) ? "bg-primary/5" : undefined}>
                   <td className="p-3"><input type="checkbox" checked={selected.has(video.id)} onChange={() => toggle(video.id)} aria-label={`Select ${video.title}`} className="size-4 accent-[#FF5A1F]" /></td>
@@ -228,6 +274,16 @@ export function VideosTab({
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {upcoming.map((item) => (
+            <div key={"up-" + item.id} className="overflow-hidden rounded-xl border border-sky-200 bg-card shadow-sm">
+              <div className="bg-secondary [&>*]:w-full [&>*]:rounded-none"><UpcomingThumb item={item} /></div>
+              <div className="space-y-2 p-3">
+                <p className="line-clamp-2 text-sm font-medium text-foreground">{item.episode ?? item.title}</p>
+                <UpcomingBadge />
+                <p className="text-xs text-ink-secondary">Scheduled {whenText(item.scheduledAt)}</p>
+              </div>
+            </div>
+          ))}
           {visible.map((video) => (
             <div key={video.id} className={`overflow-hidden rounded-xl border bg-card shadow-sm ${selected.has(video.id) ? "border-primary" : "border-border"}`}>
               <div className="relative aspect-video bg-secondary">
