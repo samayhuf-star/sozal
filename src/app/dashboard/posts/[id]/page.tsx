@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { MascotCue } from "@/components/mascot-cue";
+import { PostRating } from "@/components/post-rating";
 import { PostChangeButton } from "@/components/post-change-button";
 import { PlatformBadge, PlatformBadges } from "@/components/platform-badge";
 import { PostActions, ReminderPostedForm } from "@/components/post-actions";
@@ -61,6 +62,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         </div>
       </div>
       {post.failureReason ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-sm break-words text-danger-ink">{post.failureReason}</p> : null}
+      <PostRating postId={post.id} initial={post.ownerRating} title={post.title || post.caption.slice(0, 60) || "Untitled"} />
       <p className="whitespace-pre-wrap text-sm">{post.caption}</p>
       <div className="flex flex-wrap gap-3">
         {post.media.map((item) =>

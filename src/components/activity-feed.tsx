@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { LayoutGrid, List, SlidersHorizontal, Star } from "lucide-react";
+import { LayoutGrid, List, SlidersHorizontal } from "lucide-react";
 
 import { approveAllQueuePosts, approveQueuePosts, deletePost, replacePostMedia, skipQueuePosts } from "@/actions/posts";
 import { BulkActions, StickyBulkBar, bulkBarButton, bulkBarPrimary, type BulkAccount } from "@/components/bulk-actions";
 import { ViewAllBrandsButton } from "@/components/view-all-brands-button";
+import { PostRating } from "@/components/post-rating";
 import { PostChangeButton } from "@/components/post-change-button";
 import { PlatformBadge } from "@/components/platform-badge";
 import { PostMediaPreview, type PostMediaItem } from "@/components/post-media-preview";
@@ -59,6 +60,7 @@ export interface FeedCard {
   section: QueueSection;
   /** Part of the post is live or it was handed to Post for Me: it can be dismissed but not deleted. */
   sent?: boolean;
+  ownerRating?: number | null;
 }
 
 const SECTION_TITLE: Record<QueueSection, string> = { upcoming: "Upcoming / Needs approval", undated: "Undated drafts", past: "Failed / Past" };
@@ -364,14 +366,12 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
                             aria-label={`Select: ${card.title}`}
                           />
                         ) : null}
-                        <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${card.kind === "failed" ? "bg-danger-soft text-destructive" : "bg-brand-50 text-primary"}`}>
-                          <Star className="size-4" strokeWidth={1.75} />
-                        </span>
                         <div className="min-w-0 flex-1">
                           <span className={`mb-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}>{badge.label}</span>
                           <Link href={`/dashboard/posts/${card.id}`} className="block text-[15px] leading-snug font-medium text-foreground hover:text-primary-active">{card.title}</Link>
                           <p className="mt-0.5 text-sm text-muted-foreground">{card.subline}</p>
                           <PostMediaPreview media={card.media} />
+                          <PostRating postId={card.id} initial={card.ownerRating ?? null} title={card.title} />
                           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                             {card.destinations.length === 0 ? (
                               <span className="rounded-full border border-border bg-secondary px-2.5 py-1 text-[13px] whitespace-nowrap">{card.network}</span>

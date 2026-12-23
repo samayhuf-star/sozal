@@ -51,7 +51,7 @@ function asStringList(value: unknown): string[] {
   return [];
 }
 
-function prompt(input: { brand: string; notes: string; recent: string[]; batch: ReturnType<typeof slots> }) {
+function prompt(input: { brand: string; notes: string; recent: string[]; taste?: string; batch: ReturnType<typeof slots> }) {
   const items = input.batch
     .map((slot, n) => `${n + 1}. ${slot.kind} for ${slot.scheduledLocal.replace("T", " ")} (${SLIDES[slot.kind][0]}-${SLIDES[slot.kind][1]} slides)`)
     .join("\n");
@@ -61,7 +61,7 @@ ${input.notes || "(no notes: infer the brand's business from its name and keep p
 
 Recent captions already used (do not repeat these ideas):
 ${input.recent.slice(0, 15).map((caption) => `- ${caption.slice(0, 120)}`).join("\n") || "- none"}
-
+${input.taste ? `\n${input.taste}\n` : ""}
 Write ${input.batch.length} distinct posts, in this order:
 ${items}
 
@@ -98,7 +98,7 @@ function mockPost(brand: string, slot: ReturnType<typeof slots>[number]): Writte
   };
 }
 
-export async function writePlan(input: { brand: string; settings: AutopilotSettings; recent: string[]; onChunk?: (done: number) => Promise<void> }) {
+export async function writePlan(input: { brand: string; settings: AutopilotSettings; recent: string[]; taste?: string; onChunk?: (done: number) => Promise<void> }) {
   const all = slots(input.settings);
   const plan: PlannedPost[] = [];
   const provider = input.settings.captionProvider ?? "OLLAMA";
@@ -111,7 +111,7 @@ export async function writePlan(input: { brand: string; settings: AutopilotSetti
       written = batch.map((slot) => mockPost(input.brand, slot));
     } else {
       const result = await writeJson<Written>(
-        prompt({ brand: input.brand, notes: input.settings.notes, recent: [...input.recent, ...plan.map((item) => item.caption)], batch }),
+        prompt({ brand: input.brand, notes: input.settings.notes, recent: [...input.recent, ...plan.map((item) => item.caption)], taste: input.taste, batch }),
         provider,
       );
       written = Array.isArray(result.posts) ? result.posts : [];

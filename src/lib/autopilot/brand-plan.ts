@@ -345,7 +345,7 @@ function propsOf(brand: BrandProfile) {
  * Prompt for one batch. It demands a concrete hook, a specific benefit from the brand's own facts, one CTA, and
  * forbids invented numbers. Failed captions are listed again with the reasons.
  */
-export function buildHighValuePrompt(input: { brand: BrandProfile; type: BrandType; links: LinkChoice; slots: PromptSlot[]; recent: string[]; retry?: { index: number; caption: string; problems: string[] }[] }) {
+export function buildHighValuePrompt(input: { brand: BrandProfile; type: BrandType; links: LinkChoice; slots: PromptSlot[]; recent: string[]; taste?: string; retry?: { index: number; caption: string; problems: string[] }[] }) {
   const { brand, type, links } = input;
   const props = propsOf(brand);
   const facts = [
@@ -364,7 +364,7 @@ ${facts.join("\n")}
 
 Recent captions (do not repeat their ideas):
 ${input.recent.slice(0, 12).map((caption) => `- ${caption.slice(0, 100)}`).join("\n") || "- none"}
-${retry}
+${retry}${input.taste ? `\n${input.taste}\n` : ""}
 Write ${input.slots.length} posts, in this order:
 ${input.slots.map((slot, n) => `${n + 1}. ${slot.kind === "GIF" ? "GIF (looping, 3-4 punchy frames)" : "Reel (vertical short, 4-5 scenes)"} for ${slot.date}`).join("\n")}
 

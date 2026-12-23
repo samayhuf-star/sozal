@@ -61,7 +61,7 @@ function linkText(links: LinkChoice) {
  * writer with the reasons (up to MAX_ROUNDS), and anything still failing is replaced by a caption built from the
  * brand's own facts, so no filler is saved.
  */
-export async function writeHighValuePlan(input: { brand: BrandProfile; settings: AutopilotSettings; recent: string[]; onChunk?: (done: number) => Promise<void> }) {
+export async function writeHighValuePlan(input: { brand: BrandProfile; settings: AutopilotSettings; recent: string[]; taste?: string; onChunk?: (done: number) => Promise<void> }) {
   const type = inferBrandType(input.brand);
   const links = selectLinks(input.brand, type);
   const all = slots(input.settings);
@@ -84,6 +84,7 @@ export async function writeHighValuePlan(input: { brand: BrandProfile; settings:
           links,
           slots: pending.map((slot) => ({ index: slot.index, kind: slot.kind, date: slot.scheduledLocal.slice(0, 10) })),
           recent: [...input.recent, ...plan.map((item) => item.caption)],
+          taste: input.taste,
           retry,
         }),
         provider,

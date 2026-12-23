@@ -5,6 +5,7 @@ import type { Prisma, SocialPlatform } from "@prisma/client";
 import { AutopilotSetupError, autopilotMock, falConfigured, geminiConfigured, generateImage, generateVideoClip } from "@/lib/autopilot/ai";
 import { renderGeminiVideo } from "@/lib/autopilot/gemini-video";
 import { captionFor, youtubeTitle } from "@/lib/autopilot/captions";
+import { loadTasteBlock } from "@/lib/autopilot/learning-data";
 import { writePlan } from "@/lib/autopilot/planner";
 import { renderCarousel, renderGif, renderVideo, type Look } from "@/lib/autopilot/render";
 import { PRICES, type AutopilotSettings, type PlannedPost } from "@/lib/autopilot/types";
@@ -237,11 +238,12 @@ export async function runAutopilotBatch(batchId: string) {
         take: 20,
         select: { caption: true },
       });
+      const taste = await loadTasteBlock(batch.workspaceId);
       const onChunk = async (done: number) => logLine(batchId, `Wrote ${done} of ${settings.count}.`);
       plan =
         settings.mode === "ALTERNATE_30"
-          ? await writeHighValuePlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), onChunk })
-          : await writePlan({ brand: batch.workspace.name, settings, recent: recent.map((item) => item.caption), onChunk });
+          ? await writeHighValuePlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), taste, onChunk })
+          : await writePlan({ brand: batch.workspace.name, settings, recent: recent.map((item) => item.caption), taste, onChunk });
       await prisma.autopilotBatch.update({
         where: { id: batchId },
         data: { plan: plan as unknown as Prisma.InputJsonValue, total: plan.length },

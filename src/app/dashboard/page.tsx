@@ -115,6 +115,7 @@ async function QueueContent({ searchParams }: { searchParams: Promise<{ network?
       network,
       brand: workspace.name,
       section: queueSection(post, now),
+      ownerRating: post.ownerRating,
       sent: post.status === "PARTIAL" || Boolean(post.postformePostId),
       destinations,
       time: post.status === "DRAFT" && !post.scheduledAt ? "no date" : relative(when),
