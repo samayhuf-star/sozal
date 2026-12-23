@@ -16,6 +16,8 @@ import { statsReport, type AccountStatsRow, type Cell, type CellStatus } from "@
 import { formatInZone } from "@/lib/time";
 import { aggregateViewsLabel, VIEWS_LABEL_TEXT } from "@/lib/views-label";
 
+export const metadata = { title: "Stats" };
+
 export const dynamic = "force-dynamic";
 
 const LABELS = { views: "Views", likes: "Likes", comments: "Comments", shares: "Shares" } as const;

@@ -4,6 +4,8 @@ import { clipperHealthy, type EngineClip } from "@/lib/clipper";
 import { prisma } from "@/lib/db";
 import { listYoutubeAccounts } from "@/lib/youtube/channel";
 
+export const metadata = { title: "Clips" };
+
 export const dynamic = "force-dynamic";
 
 export default async function ClipsPage() {

@@ -13,6 +13,8 @@ import { effectiveDate, effectiveDateWhere, isLiveStatus } from "@/lib/post-date
 import { platformById } from "@/lib/platforms";
 import { dayKey, formatInZone, monthGrid, monthKey, mondayIndex, shiftDayKey, timeInZone, zonedInputToUtc } from "@/lib/time";
 
+export const metadata = { title: "Calendar" };
+
 export default async function CalendarPage({
   searchParams,
 }: {

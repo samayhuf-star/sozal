@@ -15,6 +15,8 @@ import { load } from "@/lib/load";
 import { UPCOMING_STATUSES } from "@/lib/post-dates";
 import { formatInZone } from "@/lib/time";
 
+export const metadata = { title: "Next 30 days" };
+
 export const dynamic = "force-dynamic";
 
 const DAYS = 30;
