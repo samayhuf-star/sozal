@@ -2,7 +2,6 @@ import { DailySummarySettings } from "@/components/daily-summary-settings";
 import { SUMMARY_SEND_TIME_LABEL } from "@/lib/daily-summary/format";
 import { getSummarySettings } from "@/lib/daily-summary/send";
 import { AdminSettingsForm } from "@/components/admin-settings-form";
-import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
 import { env } from "@/lib/env";
 import { TRIAL_DAYS } from "@/lib/pricing";
 import { getAppName, getEmailFrom, getSetting, getTagline, getTrialDays, SETTING_KEYS, signupsEnabled } from "@/lib/settings";

@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { appUrl } from "@/lib/env";
 import { presentBilling } from "@/lib/entitlements";
-import { getAppName, getTrialDays, setSetting, SETTING_KEYS, INTEGRATION_KEY_LIST } from "@/lib/settings";
+import { getAppName, setSetting, SETTING_KEYS, INTEGRATION_KEY_LIST } from "@/lib/settings";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLANS: PlanTier[] = ["TRIAL", "INDIVIDUAL", "AGENCY", "ENTERPRISE"];
