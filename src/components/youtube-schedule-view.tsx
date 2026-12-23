@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { CalendarClock, Check, ChevronDown, ChevronUp, ExternalLink, Film, Loader2, Pencil, Play, RefreshCw, ShieldCheck, Trash2, Undo2, X } from "lucide-react";
+import { CalendarClock, Check, Sparkles, ChevronDown, ChevronUp, ExternalLink, Film, Loader2, Pencil, Play, RefreshCw, ShieldCheck, Trash2, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -46,7 +46,7 @@ const DECISION_STYLE: Record<Decision, string> = {
 const DECISION_LABEL: Record<Decision, string> = { PENDING: "Pending Approval", APPROVED: "Approved", REMOVED: "Removed" };
 
 function scoreTone(score: number) {
-  return score >= 75 ? "border-emerald-300 bg-emerald-50 text-emerald-800" : score >= 50 ? "border-amber-300 bg-amber-50 text-amber-800" : "border-red-300 bg-red-50 text-red-800";
+  return score >= 90 ? "border-emerald-400 bg-emerald-100 text-emerald-900" : score >= 75 ? "border-emerald-300 bg-emerald-50 text-emerald-800" : score >= 50 ? "border-amber-300 bg-amber-50 text-amber-800" : "border-red-300 bg-red-50 text-red-800";
 }
 
 function scoreOf(item: Pick<VideoItem, "title" | "description" | "hashtags" | "thumbnailUrl" | "customThumbnail" | "course">): VideoScore {
@@ -148,12 +148,27 @@ interface CardProps {
   busy: boolean;
   onSelect: (checked: boolean) => void;
   onAction: (action: "approve" | "remove" | "reset") => void;
+  onOptimize: () => void;
   onEdit: () => void;
   onSchedule: () => void;
   onPreview: () => void;
 }
 
-function VideoCard({ item, selected, canDecide, busy, onSelect, onAction, onEdit, onSchedule, onPreview }: CardProps) {
+function OptimizeNote({ log, kind }: { log: NonNullable<VideoItem["optimize"]>; kind: VideoItem["kind"] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-900">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between gap-2 text-left font-medium">
+        <span className="inline-flex items-center gap-1"><Sparkles className="size-3.5" aria-hidden /> {log.auto ? "Auto-optimized" : "Optimized"}: score {log.before} → {log.after}{log.changes.length ? " · " + log.changes.length + " change" + (log.changes.length === 1 ? "" : "s") : " · nothing needed"}</span>
+        {log.changes.length ? (open ? <ChevronUp className="size-3" aria-hidden /> : <ChevronDown className="size-3" aria-hidden />) : null}
+      </button>
+      {open && log.changes.length ? <ul className="mt-1.5 list-disc space-y-0.5 pl-4 break-words">{log.changes.map((change) => <li key={change}>{change}</li>)}</ul> : null}
+      {log.at ? <p className="mt-1 text-[10px] text-violet-700">Saved {new Date(log.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" })} BDT. {kind === "post" ? "YouTube gets this text. Other networks keep their own captions." : "Saved in this schedule."}</p> : null}
+    </div>
+  );
+}
+
+function VideoCard({ item, selected, canDecide, busy, onSelect, onAction, onOptimize, onEdit, onSchedule, onPreview }: CardProps) {
   const [showScore, setShowScore] = useState(false);
   const score = useMemo(() => scoreOf(item), [item]);
   const removed = item.decision === "REMOVED";
@@ -193,6 +208,7 @@ function VideoCard({ item, selected, canDecide, busy, onSelect, onAction, onEdit
         <Chips tags={item.hashtags} />
         {item.accounts.length > 0 ? <p className="text-[11px] text-muted-foreground">Goes to: {item.accounts.join(", ")}</p> : null}
         {item.note ? <p className="text-[11px] text-muted-foreground">{item.note}</p> : null}
+        {item.optimize ? <OptimizeNote log={item.optimize} kind={item.kind} /> : null}
         {showScore ? <ScoreBreakdown score={score} /> : null}
 
         <div className="flex flex-wrap gap-1.5">
@@ -208,6 +224,7 @@ function VideoCard({ item, selected, canDecide, busy, onSelect, onAction, onEdit
                   <button type="button" disabled={busy} onClick={() => onAction("remove")} className={button + "border-red-300 bg-red-50 text-red-800 hover:bg-red-100"}><Trash2 className="size-3.5" aria-hidden /> Remove</button>
                 </>
               )}
+              {!removed ? <button type="button" disabled={busy} onClick={onOptimize} title="Improve the title, description and hashtags to raise the score" className={button + "border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100"}><Sparkles className="size-3.5" aria-hidden /> {score.overall >= 90 ? "Re-optimize" : "Optimize"}</button> : null}
               {!removed ? <button type="button" disabled={busy} onClick={onEdit} className={button + "border-border bg-card text-foreground hover:bg-secondary"}><Pencil className="size-3.5" aria-hidden /> Edit</button> : null}
               {!removed ? <button type="button" disabled={busy} onClick={onSchedule} className={button + "border-border bg-card text-foreground hover:bg-secondary"}><CalendarClock className="size-3.5" aria-hidden /> Schedule for later</button> : null}
             </>
@@ -308,8 +325,14 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
   const today = dhakaDay(now);
   const lastDay = dhakaDay(now + (range - 1) * DAY_MS);
 
+  // Counts follow the chosen 14/15/30-day window, so they always match the list below.
+  const inRange = (item: VideoItem) => !item.publishAt || (dhakaDay(item.publishAt) >= today && dhakaDay(item.publishAt) <= lastDay);
   const counts = { PENDING: 0, APPROVED: 0, REMOVED: 0 } as Record<Decision, number>;
-  for (const item of items) counts[item.decision] += 1;
+  const later = { PENDING: 0, APPROVED: 0, REMOVED: 0 } as Record<Decision, number>;
+  for (const item of items) {
+    if (inRange(item)) counts[item.decision] += 1;
+    else if (item.publishAt && dhakaDay(item.publishAt) > lastDay) later[item.decision] += 1;
+  }
 
   const visible = items.filter((item) => {
     if (filter === "active" ? item.decision === "REMOVED" : item.decision !== filter) return false;
@@ -326,12 +349,14 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
     setMessage(null);
     try {
       const response = await fetch("/api/youtube-schedule/decisions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const json = (await response.json().catch(() => null)) as { ok?: boolean; results?: Array<{ key: string; ok: boolean; error?: string }>; error?: { message?: string } } | null;
+      const json = (await response.json().catch(() => null)) as { ok?: boolean; results?: Array<{ key: string; ok: boolean; error?: string; optimized?: { before: number; after: number; changes: string[] } }>; error?: { message?: string } } | null;
       if (!response.ok || !json?.results) throw new Error(json?.error?.message ?? "The request failed (HTTP " + response.status + ").");
       const failed = json.results.filter((r) => !r.ok);
       const okKeys = json.results.filter((r) => r.ok).map((r) => r.key);
       setSelected((current) => { const next = new Set(current); for (const key of okKeys) next.delete(key); return next; });
-      setMessage(failed.length === 0 ? { tone: "ok", text: doneText } : { tone: "error", text: okKeys.length + " done, " + failed.length + " failed: " + [...new Set(failed.map((r) => r.error))].join("; ") });
+      const opt = json.results.filter((r) => r.ok && r.optimized).map((r) => r.optimized!);
+      const optText = opt.length ? " Average score " + Math.round(opt.reduce((t, o) => t + o.before, 0) / opt.length) + " → " + Math.round(opt.reduce((t, o) => t + o.after, 0) / opt.length) + "." : "";
+      setMessage(failed.length === 0 ? { tone: "ok", text: doneText + optText } : { tone: "error", text: okKeys.length + " done, " + failed.length + " failed: " + [...new Set(failed.map((r) => r.error))].join("; ") });
       if (failed.length === 0) setModal(null);
       startTransition(() => router.refresh());
     } catch (error) {
@@ -341,8 +366,8 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
     }
   }
 
-  const act = (keys: string[], action: "approve" | "remove" | "reset") =>
-    post({ action, keys }, (action === "approve" ? "Approved " : action === "remove" ? "Removed " : "Reset to pending: ") + keys.length + " video" + (keys.length === 1 ? "" : "s") + ".");
+  const act = (keys: string[], action: "approve" | "remove" | "reset" | "optimize") =>
+    post({ action, keys }, (action === "approve" ? "Approved " : action === "remove" ? "Removed " : action === "optimize" ? "Optimized and saved " : "Reset to pending: ") + keys.length + " video" + (keys.length === 1 ? "" : "s") + ".");
 
   async function refreshFeed() {
     setBusy(true);
@@ -384,6 +409,7 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
               busy={busy || pending}
               onSelect={(checked) => setSelected((current) => { const next = new Set(current); if (checked) next.add(item.key); else next.delete(item.key); return next; })}
               onAction={(action) => void act([item.key], action)}
+              onOptimize={() => void act([item.key], "optimize")}
               onEdit={() => setModal({ type: "edit", key: item.key })}
               onSchedule={() => setModal({ type: "schedule", keys: [item.key] })}
               onPreview={() => setModal({ type: "preview", key: item.key })}
@@ -432,6 +458,7 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
             <p className="text-xs text-muted-foreground">{label}</p>
             <p className="mt-0.5 text-2xl font-semibold text-foreground">{value}</p>
             <p className="text-xs text-ink-secondary">{filter === key ? "Showing only these. Click to reset" : "Click to filter"}</p>
+            {later[key] > 0 ? <p className="text-[11px] text-muted-foreground">+{later[key]} after day {range}</p> : null}
           </button>
         ))}
         <div className="rounded-xl border border-border bg-card p-3">
@@ -458,6 +485,7 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
         <div className="sticky top-14 z-40 flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-card/95 p-3 shadow-lg backdrop-blur md:top-2" role="toolbar" aria-label="Bulk actions">
           <span className="text-sm font-semibold text-foreground">{selectedKeys.length} selected</span>
           <button type="button" disabled={busy || pending} onClick={() => void act(selectedKeys, "approve")} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"><Check className="size-3.5" aria-hidden /> Approve selected</button>
+          <button type="button" disabled={busy || pending} onClick={() => void act(selectedKeys, "optimize")} className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-800 hover:bg-violet-100 disabled:opacity-50"><Sparkles className="size-3.5" aria-hidden /> Optimize selected</button>
           <button type="button" disabled={busy || pending} onClick={() => setModal({ type: "schedule", keys: selectedKeys })} className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"><CalendarClock className="size-3.5" aria-hidden /> Schedule for later</button>
           <button type="button" disabled={busy || pending} onClick={() => { if (window.confirm("Remove " + selectedKeys.length + " selected video" + (selectedKeys.length === 1 ? "" : "s") + "? Scheduled Sozal posts go back to drafts. You can undo this from the Removed filter.")) void act(selectedKeys, "remove"); }} className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"><Trash2 className="size-3.5" aria-hidden /> Remove selected</button>
           <button type="button" disabled={busy || pending} onClick={() => void act(selectedKeys, "reset")} className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-secondary disabled:opacity-50"><Undo2 className="size-3.5" aria-hidden /> Back to pending</button>

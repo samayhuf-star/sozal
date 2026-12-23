@@ -15,6 +15,16 @@ export interface DecisionView {
   publishAtOverride: string | null;
   previousScheduledAt: string | null;
   decidedAt: string | null;
+  optimizeLog?: OptimizeSummary | null;
+}
+
+/** What the last Optimize run changed (stored as JSON on the decision row). */
+export interface OptimizeSummary {
+  before: number;
+  after: number;
+  changes: string[];
+  at: string;
+  auto: boolean;
 }
 
 export interface VideoItem {
@@ -40,6 +50,7 @@ export interface VideoItem {
   accounts: string[];
   note: string | null;
   mediaLabel: string | null;
+  optimize: OptimizeSummary | null;
 }
 
 const tags = (value: string | null) => (value === null ? null : value.split(/\s+/).filter(Boolean));
@@ -70,6 +81,7 @@ export function feedItem(slot: EpisodeSlot, row?: DecisionView | null): VideoIte
     accounts: [],
     note: slot.proposed ? "Proposed slot from the shared schedule" : null,
     mediaLabel: null,
+    optimize: row?.optimizeLog ?? null,
   };
 }
 
@@ -101,6 +113,7 @@ export function postItem(item: ScheduledItem & { brand: string }, row?: Decision
     accounts: item.targets.filter((t) => t.connected).map((t) => t.account),
     note: null,
     mediaLabel: media ? media.filename + (media.resolution ? " · " + media.resolution : "") : null,
+    optimize: row?.optimizeLog ?? null,
   };
 }
 
@@ -109,7 +122,14 @@ function formatSeconds(seconds: number) {
   return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
 }
 
-export function toDecisionView(row: { decision: Decision; titleOverride: string | null; descriptionOverride: string | null; hashtagsOverride: string | null; thumbnailUrlOverride: string | null; publishAtOverride: Date | null; previousScheduledAt: Date | null; decidedAt: Date | null }): DecisionView {
+function readLog(value: unknown): OptimizeSummary | null {
+  if (!value || typeof value !== "object") return null;
+  const log = value as Record<string, unknown>;
+  if (typeof log.before !== "number" || typeof log.after !== "number" || !Array.isArray(log.changes)) return null;
+  return { before: log.before, after: log.after, changes: log.changes.filter((c): c is string => typeof c === "string"), at: typeof log.at === "string" ? log.at : "", auto: log.auto === true };
+}
+
+export function toDecisionView(row: { decision: Decision; titleOverride: string | null; descriptionOverride: string | null; hashtagsOverride: string | null; thumbnailUrlOverride: string | null; publishAtOverride: Date | null; previousScheduledAt: Date | null; decidedAt: Date | null; optimizeLog?: unknown }): DecisionView {
   return {
     decision: row.decision,
     titleOverride: row.titleOverride,
@@ -119,5 +139,6 @@ export function toDecisionView(row: { decision: Decision; titleOverride: string 
     publishAtOverride: row.publishAtOverride?.toISOString() ?? null,
     previousScheduledAt: row.previousScheduledAt?.toISOString() ?? null,
     decidedAt: row.decidedAt?.toISOString() ?? null,
+    optimizeLog: readLog(row.optimizeLog),
   };
 }

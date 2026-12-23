@@ -6,13 +6,14 @@ import { getCurrentUser, isSameOriginRequest, userIsAdmin } from "@/lib/auth";
 import { applyAction, cleanHashtags } from "@/lib/youtube/decisions";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const keys = z.array(z.string().min(3).max(140)).min(1).max(200);
 const thumb = z.union([z.literal(""), z.string().max(500).url().refine((value) => /^https?:\/\//i.test(value), "Use an http(s) image URL.")]).nullable().optional();
 
 const body = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["approve", "remove", "reset"]), keys, note: z.string().max(500).optional() }),
+  z.object({ action: z.literal("optimize"), keys }),
   z.object({
     action: z.literal("reschedule"),
     keys,
