@@ -50,8 +50,8 @@ function scoreTone(score: number) {
   return score >= 90 ? "border-emerald-400 bg-emerald-100 text-emerald-900" : score >= 75 ? "border-emerald-300 bg-emerald-50 text-emerald-800" : score >= 50 ? "border-amber-300 bg-amber-50 text-amber-800" : "border-red-300 bg-red-50 text-red-800";
 }
 
-function scoreOf(item: Pick<VideoItem, "title" | "description" | "hashtags" | "thumbnailUrl" | "course" | "thumbnailAnalysis" | "siblingTitles">): VideoScore {
-  return scoreVideoPost({ title: item.title, description: item.description, hashtags: item.hashtags, thumbnailUrl: item.thumbnailUrl, course: item.course, thumbnailAnalysis: item.thumbnailAnalysis, siblingTitles: item.siblingTitles });
+function scoreOf(item: Pick<VideoItem, "title" | "description" | "hashtags" | "thumbnailUrl" | "course" | "thumbnailAnalysis" | "siblingTitles" | "ownerRating" | "similarPerformance">): VideoScore {
+  return scoreVideoPost({ title: item.title, description: item.description, hashtags: item.hashtags, thumbnailUrl: item.thumbnailUrl, course: item.course, thumbnailAnalysis: item.thumbnailAnalysis, siblingTitles: item.siblingTitles, ownerRating: item.ownerRating, similarPerformance: item.similarPerformance });
 }
 
 function ScoreBreakdown({ score }: { score: VideoScore }) {
@@ -196,8 +196,8 @@ function VideoCard({ item, selected, canDecide, busy, onSelect, onAction, onOpti
             {item.subtitle ? <p className="break-words text-xs text-ink-secondary">{item.subtitle}</p> : null}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-            <button type="button" onClick={() => setShowScore((v) => !v)} aria-expanded={showScore} aria-label={"Post score " + score.overall + " out of 100. Show breakdown"} className={"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold " + scoreTone(score.overall)}>
-              {score.overall} / 100 {showScore ? <ChevronUp className="size-3" aria-hidden /> : <ChevronDown className="size-3" aria-hidden />}
+            <button type="button" onClick={() => setShowScore((v) => !v)} aria-expanded={showScore} aria-label={(score.estimate ? "Estimated post score " : "Post score ") + score.overall + " out of 100. Show breakdown"} className={"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold " + scoreTone(score.overall)}>
+              {score.overall} / 100{score.estimate ? " est." : ""} {showScore ? <ChevronUp className="size-3" aria-hidden /> : <ChevronDown className="size-3" aria-hidden />}
             </button>
             <span className={"rounded-full border px-2 py-0.5 text-xs font-medium " + DECISION_STYLE[item.decision]}>{DECISION_LABEL[item.decision]}</span>
           </div>
@@ -270,7 +270,7 @@ function EditForm({ item, onSave, onCancel, busy }: { item: VideoItem; onSave: (
     }, 600);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [thumbUrl, item.thumbnailAnalysis]);
-  const live = useMemo(() => scoreVideoPost({ title, description, hashtags: tags, thumbnailUrl: thumbUrl || null, course: item.course, thumbnailAnalysis: resolveAnalysis(thumbUrl, measured), siblingTitles: item.siblingTitles }), [title, description, tags, thumbUrl, item.course, item.siblingTitles, measured]);
+  const live = useMemo(() => scoreVideoPost({ title, description, hashtags: tags, thumbnailUrl: thumbUrl || null, course: item.course, thumbnailAnalysis: resolveAnalysis(thumbUrl, measured), siblingTitles: item.siblingTitles, ownerRating: item.ownerRating, similarPerformance: item.similarPerformance }), [title, description, tags, thumbUrl, item.course, item.siblingTitles, item.ownerRating, item.similarPerformance, measured]);
   const field = "w-full rounded-lg border border-border bg-card px-3 py-2 text-sm";
   const label = "mb-1 block text-xs font-medium text-ink-secondary";
   return (
@@ -293,7 +293,7 @@ function EditForm({ item, onSave, onCancel, busy }: { item: VideoItem; onSave: (
         </div>
       </div>
       <div className="space-y-2">
-        <div className={"rounded-xl border px-3 py-2 text-center " + scoreTone(live.overall)}><p className="text-[11px] font-medium uppercase tracking-wide">Post score</p><p className="text-3xl font-bold">{live.overall} / 100</p></div>
+        <div className={"rounded-xl border px-3 py-2 text-center " + scoreTone(live.overall)}><p className="text-[11px] font-medium uppercase tracking-wide">{live.estimate ? "Estimate" : "Post score"}</p><p className="text-3xl font-bold">{live.overall} / 100</p>{live.estimate ? <p className="text-[11px]">Capped at 80 until you rate it or it has real views.</p> : null}</div>
         <ScoreBreakdown score={live} />
       </div>
     </form>
@@ -337,7 +337,7 @@ function PreviewBody({ item }: { item: VideoItem }) {
         <Chips tags={item.hashtags} />
       </div>
       <div className="space-y-2">
-        <div className={"rounded-xl border px-3 py-2 text-center " + scoreTone(score.overall)}><p className="text-[11px] font-medium uppercase tracking-wide">Post score</p><p className="text-2xl font-bold">{score.overall} / 100</p></div>
+        <div className={"rounded-xl border px-3 py-2 text-center " + scoreTone(score.overall)}><p className="text-[11px] font-medium uppercase tracking-wide">{score.estimate ? "Estimate" : "Post score"}</p><p className="text-2xl font-bold">{score.overall} / 100</p></div>
         <ScoreBreakdown score={score} />
       </div>
     </div>

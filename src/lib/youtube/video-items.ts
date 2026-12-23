@@ -6,6 +6,7 @@ import type { ScheduledItem } from "@/lib/youtube/channel";
 import { applyOverrides, DEFAULT_DECISION, feedSlotKey, postSlotKey, splitCaption, toBdtLocal, type Decision } from "@/lib/youtube/approval";
 import type { EpisodeSlot } from "@/lib/youtube/episode-feed";
 import type { ThumbnailAnalysis } from "@/lib/youtube/thumbnail-analysis";
+import type { SimilarPerformance } from "@/lib/youtube/post-score";
 
 export interface DecisionView {
   decision: Decision;
@@ -56,6 +57,10 @@ export interface VideoItem {
   thumbnailAnalysis?: ThumbnailAnalysis | null;
   /** Titles of the other videos in the same course, used to catch repeated openers. */
   siblingTitles?: string[];
+  /** The owner's 1-10 rating of the Sozal post behind this item (set by the page). */
+  ownerRating?: number | null;
+  /** Real results of similar past YouTube videos on the same channels (set by the page). */
+  similarPerformance?: SimilarPerformance | null;
 }
 
 /** Fill `siblingTitles` for every item that belongs to a course. Removed videos do not count. */
