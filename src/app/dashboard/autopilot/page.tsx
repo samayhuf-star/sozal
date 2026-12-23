@@ -1,3 +1,5 @@
+import { AutopilotTasteCard } from "@/components/autopilot-taste-card";
+import { loadTasteProfile } from "@/lib/autopilot/learning-data";
 import { AutopilotPanel, type BatchView } from "@/components/autopilot-panel";
 import type { AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
@@ -71,8 +73,11 @@ export default async function AutopilotPage() {
     };
   });
 
+  const taste = await loadTasteProfile(current.workspaceId).catch(() => null);
   const today = dayKey(new Date(), zone);
   return (
+    <>
+    {taste ? <AutopilotTasteCard brand={current.workspace.name} profile={taste} /> : null}
     <AutopilotPanel
       brand={current.workspace.name}
       canEdit={hasRole(current.role, "EDITOR")}
@@ -90,5 +95,6 @@ export default async function AutopilotPage() {
         .map((account) => ({ id: account.id, platform: account.platform, username: account.username }))}
       batches={views}
     />
+    </>
   );
 }

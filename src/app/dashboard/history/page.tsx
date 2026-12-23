@@ -5,6 +5,7 @@ import { retryPost } from "@/actions/posts";
 import { EmptyState } from "@/components/empty-state";
 import { InlineError } from "@/components/inline-error";
 import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empty";
+import { PostRating } from "@/components/post-rating";
 import { PlatformBadge, PlatformBadges } from "@/components/platform-badge";
 import { StatusPill } from "@/components/status-pill";
 import { SyncButton } from "@/components/sync-button";
@@ -271,6 +272,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <Link href={`/dashboard/posts/${post.id}`} className="mt-2 block truncate text-sm font-medium hover:underline">
                       {post.title || post.caption.slice(0, 110) || "Untitled"}
                     </Link>
+                    <PostRating postId={post.id} initial={post.ownerRating} title={post.title || post.caption.slice(0, 60) || "Untitled"} />
                     {post.failureReason && post.status !== "PUBLISHED" ? <p role="alert" className="mt-2 rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs leading-5 break-words text-danger-ink">{post.failureReason}</p> : null}
                   </div>
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">

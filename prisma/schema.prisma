@@ -297,6 +297,9 @@ model Post {
   failureReason    String?
   /// Set when the user dismisses the post from the Queue. It stays in Post history.
   dismissedAt      DateTime?
+  /// The owner's score for this post, 1 (dislike) to 10 (love). Content Autopilot learns from it.
+  ownerRating      Int?
+  ownerRatedAt     DateTime?
   /// Set when the user dismisses this post's failure from the failed-posts banner/review.
   /// Cleared when the post fails again, so a new failure always resurfaces.
   failureDismissedAt DateTime?
