@@ -8,6 +8,8 @@ import { runDailySummary } from "@/lib/daily-summary/send";
 import { JOBS } from "@/lib/jobs/handlers";
 import { runTracked, sweepJobRuns } from "@/lib/jobs/orchestrator";
 import { syncStatsTracked } from "@/lib/stats/sync";
+import { runApprovalReminders } from "@/lib/youtube/approval-reminder";
+import { REMINDER_CRON, REMINDER_QUEUE } from "@/lib/youtube/approval-window";
 
 export const STATS_QUEUE = "social-stats-daily";
 /** Every day 02:30 UTC (8:00 AM India time). Was weekly (Mondays only), which left Stats up to 7 days stale. */
@@ -45,6 +47,14 @@ export async function startStatsSchedule(boss: PgBoss) {
   await boss.work(SUMMARY_QUEUE, async () => {
     const result = await runTracked({ name: JOBS.dailySummary, kind: "email", handler: () => runDailySummary() });
     console.info("[sozal] daily summary", result);
+  });
+
+  // Hourly; the handler only acts for approvers whose workspace-local time is 09:00, once per local day, and skips when nothing is pending.
+  await boss.createQueue(REMINDER_QUEUE);
+  await boss.schedule(REMINDER_QUEUE, REMINDER_CRON, {}, { tz: "UTC", missed: "once" });
+  await boss.work(REMINDER_QUEUE, async () => {
+    const result = await runTracked({ name: JOBS.approvalReminder, kind: "email", handler: () => runApprovalReminders(), isNoop: (r) => r.reminders === 0 && r.warnings === 0 });
+    console.info("[sozal] youtube approval reminder", result);
   });
 
   await boss.createQueue(JOB_SWEEP_QUEUE);

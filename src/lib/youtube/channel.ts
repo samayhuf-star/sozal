@@ -62,7 +62,7 @@ export interface ScheduledItem {
   timezone: string;
   createdAt: string;
   media: ScheduledMedia[];
-  targets: Array<{ account: string; status: string; connected: boolean }>;
+  targets: Array<{ account: string; accountId: string; status: string; connected: boolean }>;
   /** Visibility Sozal sends to YouTube on publish (platform_configurations.youtube.privacy_status). */
   publishVisibility: string;
   /** Earlier scheduled posts that use the same caption text and/or the same video file. */
@@ -306,7 +306,7 @@ export async function loadSchedule(workspaceId: string, options: { until?: Date;
     select: {
       status: true,
       captionOverride: true,
-      socialAccount: { select: { displayName: true, username: true, disconnectedAt: true, connectedAt: true } },
+      socialAccount: { select: { id: true, displayName: true, username: true, disconnectedAt: true, connectedAt: true } },
       post: {
         select: {
           id: true,
@@ -370,7 +370,7 @@ export async function loadSchedule(workspaceId: string, options: { until?: Date;
       timezone: post.timezone,
       createdAt: post.createdAt.toISOString(),
       media,
-      targets: samePost.map((other) => ({ account: other.socialAccount.displayName || other.socialAccount.username, status: other.status, connected: other.socialAccount.disconnectedAt === null })),
+      targets: samePost.map((other) => ({ account: other.socialAccount.displayName || other.socialAccount.username, accountId: other.socialAccount.id, status: other.status, connected: other.socialAccount.disconnectedAt === null })),
       publishVisibility: "public",
       repeats: [],
     };
