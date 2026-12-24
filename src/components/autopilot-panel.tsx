@@ -35,6 +35,8 @@ export type BatchView = {
     thumb: string | null;
     thumbKind: string | null;
     mediaCount: number;
+    /** Text for places Sozal cannot post to. */
+    pasteText: { youtubePost: string; community: string } | null;
     networks: { platform: string; username: string; caption: string }[];
   }[];
 };
@@ -64,6 +66,18 @@ function Chip({ active, onClick, children, disabled }: { active: boolean; onClic
       className={`rounded-full px-4 py-2 text-sm transition ${active ? "bg-brand-50 font-medium text-brand-700 ring-1 ring-brand-300 ring-inset" : "bg-card text-ink-secondary ring-1 ring-border ring-inset hover:text-foreground hover:ring-border-strong"} disabled:opacity-50`}
     >
       {children}
+    </button>
+  );
+}
+
+function CopyText({ label, text }: { label: string; text: string }) {
+  return (
+    <button
+      type="button"
+      className="rounded-full px-2 py-1 text-[11px] text-ink-secondary ring-1 ring-border ring-inset hover:text-foreground"
+      onClick={() => navigator.clipboard.writeText(text).then(() => toast.success(`${label} text copied.`), () => toast.error("Could not copy the text."))}
+    >
+      Copy for {label}
     </button>
   );
 }
@@ -334,7 +348,8 @@ export function AutopilotPanel({
               {batch.posts.length ? (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                   {batch.posts.map((post) => (
-                    <Link key={post.id} href={`/dashboard/compose/${post.id}`} className="group space-y-2 rounded-xl p-2 border border-border bg-card shadow-card hover:border-border-strong">
+                    <div key={post.id} className="space-y-1">
+                    <Link href={`/dashboard/compose/${post.id}`} className="group block space-y-2 rounded-xl p-2 border border-border bg-card shadow-card hover:border-border-strong">
                       <div className="relative aspect-[4/5] overflow-hidden rounded-lg bg-secondary">
                         {post.thumb && post.thumbKind === "IMAGE" ? (
                           // eslint-disable-next-line @next/next/no-img-element
@@ -353,6 +368,13 @@ export function AutopilotPanel({
                       <p className="line-clamp-3 text-xs">{post.caption}</p>
                       <StatusPill status={post.status} />
                     </Link>
+                    {post.pasteText ? (
+                      <div className="flex flex-wrap gap-1">
+                        <CopyText label="YouTube post" text={post.pasteText.youtubePost} />
+                        <CopyText label="Skool" text={post.pasteText.community} />
+                      </div>
+                    ) : null}
+                    </div>
                   ))}
                 </div>
               ) : null}
