@@ -5,6 +5,7 @@
  */
 import { extractHashtags, cleanTags, removeHashtags } from "@/lib/hashtags";
 import { platformById } from "@/lib/platforms";
+import { tappableCaption } from "@/lib/social-copy/links";
 import { truncateWeighted, weightedLength } from "@/lib/social-copy/weight";
 
 export const MIN_TAGS = 7;
@@ -101,7 +102,8 @@ export function fitCaptionForPlatform(platform: string, caption: string, extraHa
 
 /**
  * Publish-time safety net: per-account captions for X and Bluesky targets whose effective caption
- * (override, else the main caption) is over the limit. Nothing is saved; the result is sent as is.
+ * (override, else the main caption) is over the limit, and for Instagram and TikTok targets whose caption
+ * holds a URL nobody could tap there. Nothing is saved; the result is sent as is.
  */
 export function publishOverrides<T extends { platform: string; accountId: string; override?: string | null }>(caption: string, targets: T[]) {
   const out: { accountId: string; caption: string }[] = [];
@@ -110,8 +112,9 @@ export function publishOverrides<T extends { platform: string; accountId: string
     const effective = own ?? caption;
     if (isMicroblog(target.platform) && weightedLength(effective) > captionLimitOf(target.platform)) {
       out.push({ accountId: target.accountId, caption: fitCaptionForPlatform(target.platform, effective) });
-    } else if (own) {
-      out.push({ accountId: target.accountId, caption: own });
+    } else {
+      const sent = tappableCaption(target.platform, effective);
+      if (own || sent !== caption) out.push({ accountId: target.accountId, caption: sent });
     }
   }
   return out;
