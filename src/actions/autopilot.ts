@@ -5,9 +5,10 @@ import { revalidatePath } from "next/cache";
 
 import { runAutopilotBatch, scheduleAutopilotBatch } from "@/lib/autopilot/engine";
 import { estimateCents, type AutopilotKind, type AutopilotLook, type AutopilotSettings, type CaptionProvider } from "@/lib/autopilot/types";
+import { publicHttpsUrl } from "@/lib/autopilot/tool-posts";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { falConfigured } from "@/lib/autopilot/ai";
+import { autopilotMock, falConfigured, geminiConfigured } from "@/lib/autopilot/ai";
 import { enqueueAutopilot } from "@/lib/jobs/queue";
 import { isReminderPlatform } from "@/lib/platforms";
 import { dayKey } from "@/lib/time";
@@ -99,6 +100,51 @@ export async function createAutopilotBatch(input: {
       total: count,
       estCents: estimateCents(settings, { fal: await falConfigured() }),
     },
+  });
+  startJob(batch.id);
+  revalidatePath("/dashboard/autopilot");
+  return { ok: true as const, batchId: batch.id };
+}
+
+/** One screenshot post a day about the tools on a page, written by Gemini. */
+export async function createToolPostsBatch(input: { sourceUrl: string; youtubeUrl: string; joinUrl: string; startDate: string; time: string; days: number; autoSchedule: boolean }) {
+  const context = await editor();
+  if ("error" in context) return { ok: false as const, error: context.error };
+  const { user, current } = context;
+  const timezone = current.workspace.timezone;
+  const sourceUrl = publicHttpsUrl(input.sourceUrl);
+  const youtubeUrl = publicHttpsUrl(input.youtubeUrl);
+  const joinUrl = publicHttpsUrl(input.joinUrl);
+  if (!sourceUrl) return { ok: false as const, error: "The tools page must be a public https link." };
+  if (!youtubeUrl) return { ok: false as const, error: "The YouTube link must be a public https link." };
+  if (!joinUrl) return { ok: false as const, error: "The join link must be a public https link." };
+  // Long links would leave no room for words on X, Bluesky and Pinterest.
+  if ([sourceUrl, youtubeUrl, joinUrl].some((url) => url.length > 90)) return { ok: false as const, error: "Use links under 90 characters." };
+  const days = Math.round(Number(input.days));
+  if (!Number.isFinite(days) || days < 1 || days > 30) return { ok: false as const, error: "Pick between 1 and 30 days." };
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) return { ok: false as const, error: "Pick a time." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate) || input.startDate < dayKey(new Date(), timezone)) return { ok: false as const, error: "Pick today or a later day." };
+  if (!autopilotMock() && !(await geminiConfigured())) return { ok: false as const, error: "Add your Gemini keys in Admin > Integrations first." };
+  const running = await prisma.autopilotBatch.count({ where: { workspaceId: current.workspaceId, status: { in: ["QUEUED", "PLANNING", "RENDERING"] } } });
+  if (running) return { ok: false as const, error: "A batch is already running for this brand." };
+
+  const settings: AutopilotSettings = {
+    mode: "TOOL_OF_DAY",
+    count: days,
+    startDate: input.startDate,
+    times: [input.time],
+    perDay: 1,
+    kinds: [],
+    look: "TEMPLATE",
+    accountIds: [],
+    notes: "",
+    colors: { background: "#101828", accent: "#F97316", text: "#FFFFFF" },
+    timezone,
+    captionProvider: "GEMINI",
+    toolPosts: { sourceUrl, youtubeUrl, joinUrl, autoSchedule: Boolean(input.autoSchedule) },
+  };
+  const batch = await prisma.autopilotBatch.create({
+    data: { workspaceId: current.workspaceId, createdById: user.id, settings: settings as unknown as Prisma.InputJsonValue, total: days, estCents: 0 },
   });
   startJob(batch.id);
   revalidatePath("/dashboard/autopilot");
