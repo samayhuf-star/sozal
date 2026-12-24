@@ -1,19 +1,16 @@
 import "server-only";
 
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { promisify } from "node:util";
 
 import { autopilotMock, writeJsonFromMedia } from "@/lib/autopilot/ai";
 import type { BrandProfile } from "@/lib/autopilot/brand-plan";
 import { appStoreRefs, readScreens, SCREEN_PROMPT, type ReadScreen } from "@/lib/autopilot/shorts-screens";
 import { publicHttpsUrl } from "@/lib/autopilot/tool-posts";
+import { hyperframesBin } from "@/lib/creative/render";
+import { clip } from "@/lib/creative/spec";
 import type { ShortApp } from "@/lib/creative/shorts-spec";
 import { getSetting, setSetting } from "@/lib/settings";
-
-const run = promisify(execFile);
 
 /** One thing a Short can promote, with real screens of it. */
 export type ShortProduct = { key: string; name: string; facts: string; url: string; screens: string; app: ShortApp };
@@ -21,6 +18,7 @@ export type ShortProduct = { key: string; name: string; facts: string; url: stri
 type StoreApp = { wrapperType?: string; trackId: number; trackName: string; trackViewUrl: string; description?: string; artworkUrl512?: string; screenshotUrls?: string[] };
 
 const MAX_SHOTS = 5;
+const MAX_PAGES = 20;
 const TTL_MS = 6 * 60 * 60_000;
 const cache = new Map<string, { at: number; product: ShortProduct }>();
 
@@ -80,25 +78,58 @@ async function storeProduct(item: StoreApp): Promise<ShortProduct> {
   return { key: `app:${item.trackId}`, name: item.trackName.split(/[:\-–|]/)[0].trim(), facts: `${item.trackName}\n${(item.description ?? "").slice(0, 3000)}`, url: item.trackViewUrl.split("?")[0], screens: describe(app, found.map((screen) => screen.title)), app };
 }
 
-/** A website opened at phone size, for brands without an app. */
-async function siteProduct(url: string, name: string): Promise<ShortProduct> {
-  const dir = await mkdtemp(path.join(tmpdir(), "sozal-site-"));
+type Page = {
+  setViewport(value: object): Promise<void>;
+  goto(url: string, options: object): Promise<unknown>;
+  evaluate<T, A extends unknown[]>(fn: (...args: A) => T, ...args: A): Promise<T>;
+  screenshot(options: object): Promise<Uint8Array>;
+};
+type Puppeteer = { launch(options: object): Promise<{ newPage(): Promise<Page>; close(): Promise<void> }> };
+
+/** HyperFrames ships puppeteer-core next to its CLI, so nothing extra is installed. */
+function puppeteer(): Puppeteer {
+  const bin = hyperframesBin();
+  if (!bin) throw new Error("the motion-graphics engine is not installed");
+  return createRequire(path.join(path.dirname(path.dirname(bin)), "index.js"))("puppeteer-core") as Puppeteer;
+}
+
+/** A website page as a phone shows it: the top and two screens further down, plus its own words as facts. */
+async function siteProduct(url: string, brandName: string): Promise<ShortProduct> {
+  const browser = await puppeteer().launch({ executablePath: process.env.HYPERFRAMES_BROWSER_PATH || "/usr/bin/chromium", args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"], headless: true });
   try {
-    const file = path.join(dir, "shot.png");
-    await run(
-      process.env.HYPERFRAMES_BROWSER_PATH || "/usr/bin/chromium",
-      ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars", "--no-first-run", "--force-device-scale-factor=2", "--virtual-time-budget=8000", `--user-data-dir=${path.join(dir, "profile")}`, "--window-size=500,1080", `--screenshot=${file}`, url],
-      { timeout: 60_000, maxBuffer: 4 * 1024 * 1024 },
-    );
-    const body = await readFile(file);
-    // A blank page compresses to a few KB; a real page never does.
-    if (body.length < 15_000) throw new Error("The website picture came out blank.");
-    const found = await findScreens(`site:${url}`, "phone-v1", [{ mimeType: "image/png", body }]);
-    const shot = { src: `data:image/png;base64,${body.toString("base64")}`, width: body.readUInt32BE(16), height: body.readUInt32BE(20), screen: { x: 0, y: 0, w: 1, h: 1 }, elements: found[0]?.elements ?? [] };
-    const app: ShortApp = { shots: [shot] };
-    return { key: `site:${url}`, name, facts: "", url, screens: describe(app, [found[0]?.title ?? "the website"]), app };
+    const page = await browser.newPage();
+    await page.setViewport({ width: 430, height: 932, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+    // Pages with chat widgets never go fully quiet, so a slow finish is not a failure.
+    await page.goto(url, { waitUntil: "networkidle2", timeout: 30_000 }).catch(() => undefined);
+    const text = await page.evaluate(() => {
+      const meta = document.querySelector('meta[name="description"]')?.getAttribute("content") ?? "";
+      return { title: document.querySelector("h1")?.textContent?.trim() || document.title, body: `${document.title}\n${meta}\n${document.body.innerText.slice(0, 2500)}` };
+    });
+    if (text.body.trim().length < 200) throw new Error("the page came out empty");
+    const bodies: Buffer[] = [];
+    for (const step of [0, 1, 2]) {
+      const moved = await page.evaluate((n: number) => {
+        const before = window.scrollY;
+        window.scrollTo({ top: n * 760, behavior: "instant" });
+        // Cookie notices cover the page and are not part of the product.
+        document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
+          if (getComputedStyle(el).position === "fixed" && /cookie/i.test(el.innerText ?? "")) el.style.visibility = "hidden";
+        });
+        return n === 0 || window.scrollY - before > 300;
+      }, step);
+      if (!moved) break;
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      bodies.push(Buffer.from(await page.screenshot({ type: "jpeg", quality: 85 })));
+    }
+    const full = { x: 0, y: 0, w: 1, h: 1 };
+    const found = await findScreens(`site:${url}`, `phone-v2:${bodies.length}`, bodies.map((body) => ({ mimeType: "image/jpeg", body })));
+    const titles = bodies.map((_, i) => found.find((item) => item.index === i)?.title ?? `Page, part ${i + 1}`);
+    const app: ShortApp = { shots: bodies.map((body, i) => ({ src: `data:image/jpeg;base64,${body.toString("base64")}`, ...jpegSize(body), screen: full, elements: found.find((item) => item.index === i)?.elements ?? [] })) };
+    // The home page stands for the brand; any other page for the tool or course it is about.
+    const name = new URL(url).pathname === "/" ? brandName : clip(text.title, 28);
+    return { key: `site:${url}`, name, facts: text.body, url, screens: describe(app, titles), app };
   } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    await browser.close();
   }
 }
 
@@ -118,8 +149,10 @@ export async function productKeys(brand: BrandProfile): Promise<string[]> {
   const ids = new Set(refs.apps);
   for (const developer of refs.developers) for (const app of await lookup(`id=${developer}&entity=software&limit=200`)) ids.add(String(app.trackId));
   if (ids.size) return [...ids].map((id) => `app:${id}`);
-  const site = publicHttpsUrl(brand.primaryUrl ?? "") ?? publicHttpsUrl(/https:\/\/[^\s)]+/.exec(brand.notes ?? "")?.[0] ?? "");
-  return site ? [`site:${site}`] : [];
+  // Without an app: every page linked in the instructions, or else the brand's own website.
+  const pages = [...(brand.notes ?? "").matchAll(/https:\/\/[^\s)<>"']+/g)].map((match) => publicHttpsUrl(match[0].replace(/[.,;]+$/, "")));
+  const sites = [...new Set((pages.length ? pages : [publicHttpsUrl(brand.primaryUrl ?? "")]).filter((url): url is string => Boolean(url)))];
+  return sites.slice(0, MAX_PAGES).map((url) => `site:${url}`);
 }
 
 export function loadProduct(key: string, brandName: string): Promise<ShortProduct> {

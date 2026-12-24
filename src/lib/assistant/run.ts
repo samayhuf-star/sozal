@@ -42,7 +42,7 @@ const TOOLS = {
   delete_posts: { about: "Delete posts for good. The user gets a Confirm button; nothing is deleted until they press it.", input: z.object({ postIds: ids }) },
   make_shorts: {
     about: "Make a run of motion-graphics Shorts (under 25 seconds, with music), one a day, up to 60. Saved as drafts to review. Takes a few minutes per video.",
-    input: z.object({ brandId: id, count: z.number().int().min(1).max(60), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), time: z.string().max(5).optional(), notes: z.string().max(2000).optional().describe("What to promote and any facts to use, in the user's own words. App Store links make the videos show those real apps; an App Store developer link covers all of its apps") }),
+    input: z.object({ brandId: id, count: z.number().int().min(1).max(60), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), time: z.string().max(5).optional(), notes: z.string().max(2000).optional().describe("What to promote and any facts to use, in the user's own words. App Store links make the videos show those real apps; an App Store developer link covers all of its apps, and website links show those pages") }),
   },
   schedule_batch: { about: "Schedule every draft of a finished Shorts run. The user gets a Confirm button.", input: z.object({ batchId: id }) },
   list_tasks: { about: "The user's task list: what is done, running and pending.", input: z.object({}) },

@@ -70,6 +70,7 @@ async function draft(input: {
   mediaIds: string[];
   /** High-value mode: caption per account (platform variant, link placement, tag limits). */
   captionFor?: (account: Account) => string;
+  keepDraft?: boolean;
 }) {
   if (input.accounts.length === 0) return null;
   const written = await writePost({
@@ -84,6 +85,7 @@ async function draft(input: {
     overrides: input.captionFor ? input.accounts.map((account) => ({ accountId: account.id, caption: input.captionFor!(account) })) : overrides(input.accounts, input.post),
     mediaIds: input.mediaIds,
     autoTargets: true,
+    keepDraft: input.keepDraft,
   });
   if (!written.ok || !written.post) throw new Error(written.ok ? "The post was not saved." : written.error);
   await prisma.post.update({ where: { id: written.post.id }, data: { autopilotBatchId: input.batchId } });
@@ -200,7 +202,7 @@ async function makeCreativePost(input: {
   if (short && !post.short) throw new Error(`Gemini's script did not pass the checks: ${post.error ?? "unknown reason"}`);
   const seed = hashSeed(`${brand.name}|${post.index}|${post.scheduledLocal}`);
   const product = short && post.product ? await loadProduct(post.product.key, brand.name) : null;
-  const rendered = short ? await renderShort(buildShortSpec({ brand: product?.name ?? brand.name, app: product?.app, hook: post.short!.hook, scenes: post.short!.scenes, cta: post.cta, linkText: post.linkText, colors: settings.colors, logoDataUri: input.look.logo ?? null, seed })) : await renderCreative(buildCreativeSpec({
+  const rendered = short ? await renderShort(buildShortSpec({ brand: product?.key.startsWith("app:") ? product.name : brand.name, app: product?.app, hook: post.short!.hook, scenes: post.short!.scenes, cta: post.cta, linkText: post.linkText, colors: settings.colors, logoDataUri: input.look.logo ?? null, seed })) : await renderCreative(buildCreativeSpec({
     format: post.kind === "GIF" ? "GIF" : "REEL",
     brand: brand.name,
     hook: post.hook ?? post.slides[0]?.heading ?? post.title,
@@ -216,7 +218,7 @@ async function makeCreativePost(input: {
   const captionFor = (account: Account) => platformVariant(account.platform, draftCaption, brand, links).caption;
   post.firstComment = platformVariant("INSTAGRAM", draftCaption, brand, links).firstComment;
 
-  const base = { batchId: input.batchId, workspaceId: input.workspaceId, authorId: input.authorId, timezone: settings.timezone, post, captionFor };
+  const base = { batchId: input.batchId, workspaceId: input.workspaceId, authorId: input.authorId, timezone: settings.timezone, post, captionFor, keepDraft: short };
   const slug = `post-${String(post.index + 1).padStart(2, "0")}`;
   const ids: (string | null)[] = [];
   if (post.kind === "GIF") {

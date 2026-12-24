@@ -20,6 +20,8 @@ export async function writePost(input: {
   intent: PostIntent;
   /** Server-side automatic creation expands to all currently healthy matching accounts. */
   autoTargets?: boolean;
+  /** Stay a draft even when the brand approves automatic posts: the user was promised a review. */
+  keepDraft?: boolean;
   accountIds: string[];
   overrides?: { accountId: string; caption: string }[];
   mediaIds?: string[];
@@ -58,7 +60,7 @@ export async function writePost(input: {
     ? await automaticTargetAccounts(workspace.id, media.map((item) => item.kind))
     : null;
   const accountIds = automaticAccounts?.map((account) => account.id) ?? input.accountIds;
-  const intent = input.autoTargets && workspace.autopilotAutoApprove && input.intent === "draft" && caption.length > 0 && (input.scheduledAt || input.scheduledLocal)
+  const intent = !input.keepDraft && input.autoTargets && workspace.autopilotAutoApprove && input.intent === "draft" && caption.length > 0 && (input.scheduledAt || input.scheduledLocal)
     ? "schedule"
     : input.intent;
   if (intent !== "draft" && accountIds.length === 0) {
