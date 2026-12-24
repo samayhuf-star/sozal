@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
 import { presentBilling } from "@/lib/entitlements";
@@ -57,3 +58,5 @@ export const POST = withApi(async (request: Request) => {
   if (!result.ok) return jsonError(result.error, 400);
   return jsonOk({ user: result.user }, 201);
 });
+
+export const OPTIONS = corsPreflight;

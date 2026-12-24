@@ -1,22 +1,26 @@
 import { PickBrand } from "@/components/pick-brand";
 import { SettingsHub } from "@/components/settings-hub";
+import { ApiIntegrations } from "@/components/api-integrations";
 import { SettingsForm } from "@/components/settings-form";
 import { BrandProfileForm } from "@/components/brand-profile-form";
 import { inferBrandType } from "@/lib/autopilot/brand-plan";
 import { prisma } from "@/lib/db";
+import { listApiTokens } from "@/lib/api-tokens";
 import { hasRole, requireUser, resolveWorkspace, userIsAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const { current, all } = await resolveWorkspace(user.id);
+  const { current, all, memberships } = await resolveWorkspace(user.id);
   if (!current) return null;
+  const apiTokens = JSON.parse(JSON.stringify(await listApiTokens(user.id)));
   if (all) {
     return (
       <div className="space-y-6">
         <SettingsHub isAdmin={userIsAdmin(user)} />
         <PickBrand what="Business Profile" />
+        <ApiIntegrations brands={memberships.map((m) => ({ id: m.workspaceId, name: m.workspace.name }))} initialTokens={apiTokens} />
       </div>
     );
   }
@@ -53,6 +57,7 @@ export default async function SettingsPage() {
           }}
         />
       </div>
+      <ApiIntegrations brands={memberships.map((m) => ({ id: m.workspaceId, name: m.workspace.name }))} initialTokens={apiTokens} />
     </div>
   );
 }

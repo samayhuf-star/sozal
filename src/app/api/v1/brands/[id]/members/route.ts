@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { adminSetMember } from "@/lib/admin-brand-ops";
 import { withApi } from "@/lib/api-error";
@@ -25,3 +26,5 @@ export const POST = withApi(async (request: Request, ctx: { params: Promise<{ id
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ brand: result.brand });
 });
+
+export const OPTIONS = corsPreflight;

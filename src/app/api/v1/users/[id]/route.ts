@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { deleteAdminUser, updateAdminUser } from "@/lib/admin-ops";
 import { prisma } from "@/lib/db";
@@ -105,3 +106,5 @@ export const DELETE = withApi(async (request: Request, ctx: { params: Promise<{ 
   if (!result.ok) return jsonError(result.error, 400);
   return jsonOk({ deleted: true, id });
 });
+
+export const OPTIONS = corsPreflight;

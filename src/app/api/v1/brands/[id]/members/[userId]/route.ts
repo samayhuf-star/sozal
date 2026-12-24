@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { adminRemoveMember, adminSetMember } from "@/lib/admin-brand-ops";
 import { withApi } from "@/lib/api-error";
@@ -29,3 +30,5 @@ export const DELETE = withApi(async (request: Request, ctx: { params: Promise<{ 
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ removed: true });
 });
+
+export const OPTIONS = corsPreflight;

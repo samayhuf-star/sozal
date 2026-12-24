@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
 import { presentBilling } from "@/lib/entitlements";
@@ -54,6 +55,17 @@ export const PATCH = withApi(async (request: Request, ctx: { params: Promise<{ i
     return jsonError("invalid json", 400);
   }
   const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : undefined);
+  if (auth.principal.source === "token" && auth.principal.userId) {
+    // Personal tokens edit the brand exactly like the signed-in owner does in the app (name, description, timezone, logo),
+    // and only if that user is an admin/owner of the brand.
+    const { updateBrandForUser } = await import("@/lib/brand-update");
+    const input: Record<string, unknown> = {};
+    for (const k of ["name", "description", "timezone", "logoUrl"]) if (k in body) input[k] = body[k];
+    if ("logo" in body && !("logoUrl" in body)) input.logoUrl = body.logo;
+    const outcome = await updateBrandForUser(auth.principal.userId, id, input);
+    if (!outcome.ok) return jsonError(outcome.error, outcome.status);
+    return jsonOk({ brand: outcome.brand });
+  }
   const adminOnly = ["slug", "ownerEmail", "plan", "billingStatus", "trialEndsAt"].filter((k) => k in body);
   if (adminOnly.length && !auth.principal.superadmin) return jsonError(`superadmin token required for: ${adminOnly.join(", ")}`, 403);
   const { adminUpdateBrand } = await import("@/lib/admin-brand-ops");
@@ -92,3 +104,5 @@ export const DELETE = withApi(async (request: Request, ctx: { params: Promise<{ 
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ deleted: true, id });
 });
+
+export const OPTIONS = corsPreflight;

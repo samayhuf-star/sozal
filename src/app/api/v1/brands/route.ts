@@ -1,4 +1,5 @@
-import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { corsPreflight } from "@/lib/api-auth";
+import { jsonError, jsonOk, requireApiAuth, workspaceFilter } from "@/lib/api-auth";
 import { adminCreateBrand } from "@/lib/admin-brand-ops";
 import { prisma } from "@/lib/db";
 import { presentBilling } from "@/lib/entitlements";
@@ -10,11 +11,11 @@ export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
-  const scope = workspaceScope(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
-  if (scope === "__denied__") return jsonDenied();
+  const filter = workspaceFilter(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
+  if ("error" in filter) return jsonDenied();
 
   const brands = await prisma.workspace.findMany({
-    where: scope && scope !== "__none__" ? { id: scope } : scope === "__none__" ? { id: "__none__" } : undefined,
+    where: filter.ids === null ? undefined : { id: { in: filter.ids } },
     orderBy: { createdAt: "asc" },
     select: {
       id: true,
@@ -71,3 +72,5 @@ export const POST = withApi(async (request: Request) => {
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ brand: result.brand }, 201);
 });
+
+export const OPTIONS = corsPreflight;

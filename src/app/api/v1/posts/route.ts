@@ -1,4 +1,5 @@
-import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { corsPreflight } from "@/lib/api-auth";
+import { jsonError, jsonOk, requireApiAuth, workspaceFilter, workspaceScope, workspaceWhere } from "@/lib/api-auth";
 import { writePost, type PostIntent } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
 import { withApi } from "@/lib/api-error";
@@ -11,19 +12,20 @@ export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
-  const scope = workspaceScope(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
-  if (scope === "__denied__") return jsonError("forbidden", 403);
-  if (scope === "__none__") return jsonOk({ posts: [] });
+  const filter = workspaceFilter(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
+  if ("error" in filter) return jsonError("forbidden", 403);
   const status = url.searchParams.get("status")?.toUpperCase();
   const take = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") ?? 50) || 50));
+  const skip = Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0);
 
   const posts = await prisma.post.findMany({
     where: {
-      ...(scope ? { workspaceId: scope } : {}),
+      ...workspaceWhere(filter),
       ...(status && (STATUSES as readonly string[]).includes(status) ? { status: status as (typeof STATUSES)[number] } : {}),
     },
     orderBy: [{ scheduledAt: "asc" }, { createdAt: "desc" }],
     take,
+    skip,
     select: {
       id: true,
       workspaceId: true,
@@ -80,9 +82,13 @@ export const POST = withApi(async (request: Request) => {
 
   const intent = (String(body.intent ?? "draft") as PostIntent);
   if (!["draft", "schedule", "now"].includes(intent)) return jsonError("intent must be draft, schedule, or now", 400);
+  if (auth.principal.source === "token" && intent === "now") {
+    return jsonError("Personal API tokens can create draft or scheduled posts only. Publishing now stays in the Sozal app.", 400);
+  }
 
   const result = await writePost({
     workspaceId: brandId,
+    authorId: auth.principal.source === "token" ? auth.principal.userId ?? null : undefined,
     postId: typeof body.postId === "string" ? body.postId : undefined,
     title: typeof body.title === "string" ? body.title : undefined,
     caption: String(body.caption ?? ""),
@@ -103,3 +109,5 @@ export const POST = withApi(async (request: Request) => {
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ post: result.post }, result.post && !body.postId ? 201 : 200);
 });
+
+export const OPTIONS = corsPreflight;

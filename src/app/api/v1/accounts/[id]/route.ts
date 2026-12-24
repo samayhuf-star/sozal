@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
@@ -25,3 +26,5 @@ export const DELETE = withApi(async (request: Request, ctx: { params: Promise<{ 
   await audit({ actorId: null, action: "api.account.disconnect", entityType: "social_account", entityId: account.id, metadata: { token: auth.principal.name } });
   return jsonOk({ disconnected: true, id: account.id });
 });
+
+export const OPTIONS = corsPreflight;

@@ -1,4 +1,5 @@
-import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { corsPreflight } from "@/lib/api-auth";
+import { jsonError, jsonOk, requireApiAuth, workspaceFilter, workspaceScope, workspaceWhere } from "@/lib/api-auth";
 import { fetchRemoteMedia, storeApiMedia } from "@/lib/api-media";
 import { prisma } from "@/lib/db";
 import { withApi } from "@/lib/api-error";
@@ -10,15 +11,17 @@ export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
-  const requested = url.searchParams.get("brandId");
-  const scope = workspaceScope(auth.principal, requested);
-  if (scope === "__denied__") return jsonError("forbidden", 403);
-  if (scope === "__none__") return jsonOk({ media: [] });
-  if (!scope) return jsonError("brandId is required", 400);
+  const requested = url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId");
+  const filter = workspaceFilter(auth.principal, requested);
+  if ("error" in filter) return jsonError("forbidden", 403);
+  if (filter.ids !== null && filter.ids.length === 0) return jsonOk({ media: [] });
+  if (filter.ids === null && !requested) return jsonError("brandId is required", 400);
+  const kind = (url.searchParams.get("type") ?? url.searchParams.get("kind") ?? "").toUpperCase();
+  const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") ?? 100) || 100));
   const media = await prisma.mediaAsset.findMany({
-    where: { workspaceId: scope, status: "ready" },
+    where: { ...workspaceWhere(filter), status: "ready", ...(kind === "IMAGE" || kind === "VIDEO" ? { kind: kind as "IMAGE" | "VIDEO" } : {}) },
     orderBy: { createdAt: "desc" },
-    take: 100,
+    take: limit,
     select: { id: true, kind: true, filename: true, contentType: true, sizeBytes: true, publicUrl: true, createdAt: true },
   });
   return jsonOk({ media });
@@ -64,3 +67,5 @@ export const POST = withApi(async (request: Request) => {
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ media: result.media }, 201);
 });
+
+export const OPTIONS = corsPreflight;

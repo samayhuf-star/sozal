@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
 import { appUrl } from "@/lib/env";
@@ -49,3 +50,5 @@ export const POST = withApi(async (request: Request) => {
     return jsonError(`Post for Me did not return an auth URL${status ? ` (${status})` : ""}.`, 502);
   }
 });
+
+export const OPTIONS = corsPreflight;

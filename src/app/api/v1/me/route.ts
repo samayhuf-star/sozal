@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { withApi } from "@/lib/api-error";
 
@@ -18,3 +19,5 @@ export const GET = withApi(async (request: Request) => {
     },
   });
 });
+
+export const OPTIONS = corsPreflight;

@@ -1,3 +1,4 @@
+import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 import { withApi } from "@/lib/api-error";
@@ -25,3 +26,5 @@ export const POST = withApi(async (request: Request) => {
     return jsonError("Sync with Post for Me failed. Try again.", 502);
   }
 });
+
+export const OPTIONS = corsPreflight;

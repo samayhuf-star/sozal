@@ -1,4 +1,5 @@
-import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { corsPreflight } from "@/lib/api-auth";
+import { jsonError, jsonOk, requireApiAuth, workspaceFilter, workspaceScope, workspaceWhere } from "@/lib/api-auth";
 import { writePost } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
 import { withApi } from "@/lib/api-error";
@@ -9,14 +10,13 @@ export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
-  const scope = workspaceScope(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
-  if (scope === "__denied__") return jsonError("forbidden", 403);
-  if (scope === "__none__") return jsonOk({ posts: [] });
+  const filter = workspaceFilter(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
+  if ("error" in filter) return jsonError("forbidden", 403);
 
   const posts = await prisma.post.findMany({
     where: {
       status: { in: ["SCHEDULED", "PUBLISHING"] },
-      ...(scope ? { workspaceId: scope } : {}),
+      ...workspaceWhere(filter),
     },
     orderBy: { scheduledAt: "asc" },
     take: 200,
@@ -60,6 +60,9 @@ export const POST = withApi(async (request: Request) => {
   if (!brandId) return jsonError("brandId is required", 400);
   const scope = workspaceScope(auth.principal, brandId);
   if (scope === "__denied__" || scope === "__none__") return jsonError("forbidden", 403);
+  if (auth.principal.source === "token" && body.intent === "now") {
+    return jsonError("Personal API tokens can create draft or scheduled posts only. Publishing now stays in the Sozal app.", 400);
+  }
   const result = await writePost({
     workspaceId: brandId,
     title: typeof body.title === "string" ? body.title : undefined,
@@ -75,3 +78,5 @@ export const POST = withApi(async (request: Request) => {
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ post: result.post }, 201);
 });
+
+export const OPTIONS = corsPreflight;

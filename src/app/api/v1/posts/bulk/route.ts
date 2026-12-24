@@ -1,4 +1,5 @@
-import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { corsPreflight } from "@/lib/api-auth";
+import { jsonError, jsonOk, requireApiAuth, workspaceFilter } from "@/lib/api-auth";
 import { withApi } from "@/lib/api-error";
 import { bulkRequestSchema } from "@/lib/bulk-posts";
 import { runBulk } from "@/lib/bulk-posts-exec";
@@ -32,10 +33,10 @@ export const POST = withApi(async (request: Request) => {
   }
   const { brandId, ...body } = parsed.data;
 
-  const scope = workspaceScope(principal, brandId ?? null);
-  if (scope === "__denied__" || scope === "__none__") return jsonError("forbidden", 403);
+  const filter = workspaceFilter(principal, brandId ?? null);
+  if ("error" in filter) return jsonError("forbidden", 403);
   // null = superadmin without a brand filter: every brand.
-  const workspaceIds = scope === null ? null : [scope];
+  const workspaceIds = filter.ids;
 
   const result = await runBulk(body, {
     userId: null,
@@ -45,3 +46,5 @@ export const POST = withApi(async (request: Request) => {
   });
   return jsonOk({ ...result });
 });
+
+export const OPTIONS = corsPreflight;

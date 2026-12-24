@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Activity, BarChart3, Bell, Bookmark, CalendarClock, CalendarDays, ChevronRight, CreditCard, Layers, Scissors, ShieldCheck, Sparkles, TrendingUp, Users } from "lucide-react";
+import { Activity, BarChart3, Bell, Bookmark, CalendarClock, CalendarDays, ChevronRight, CreditCard, Layers, Scissors, KeyRound, ShieldCheck, Sparkles, TrendingUp, Users } from "lucide-react";
 
 type HubLink = {
   href: string;
@@ -49,6 +49,7 @@ const sections: { title: string; links: HubLink[] }[] = [
   {
     title: "System",
     links: [
+      { href: "/dashboard/settings#api-integrations", label: "API Integrations", description: "API tokens and endpoints to link Sozal to external apps.", icon: KeyRound },
       { href: "/dashboard/settings/jobs", label: "Jobs & activity", description: "Background publishing, syncs and connection checks, with retries.", icon: Activity },
       { href: "/admin", label: "Admin", description: "Platform administration.", icon: ShieldCheck, adminOnly: true },
     ],

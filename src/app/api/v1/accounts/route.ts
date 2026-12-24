@@ -1,4 +1,5 @@
-import { jsonError, jsonOk, requireApiAuth, workspaceScope } from "@/lib/api-auth";
+import { corsPreflight } from "@/lib/api-auth";
+import { jsonError, jsonOk, requireApiAuth, workspaceFilter, workspaceWhere } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
 import { withApi } from "@/lib/api-error";
 
@@ -8,12 +9,13 @@ export const GET = withApi(async (request: Request) => {
   const auth = await requireApiAuth(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
-  const scope = workspaceScope(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
-  if (scope === "__denied__") return jsonError("forbidden", 403);
-  if (scope === "__none__") return jsonOk({ accounts: [] });
+  const platformRaw = (url.searchParams.get("platform") ?? "").toUpperCase();
+  const platform = ["INSTAGRAM","FACEBOOK","TIKTOK","TIKTOK_BUSINESS","LINKEDIN","X","YOUTUBE","THREADS","PINTEREST","BLUESKY","QUORA"].includes(platformRaw) ? platformRaw : null;
+  const filter = workspaceFilter(auth.principal, url.searchParams.get("brandId") ?? url.searchParams.get("workspaceId"));
+  if ("error" in filter) return jsonError("forbidden", 403);
 
   const accounts = await prisma.socialAccount.findMany({
-    where: scope ? { workspaceId: scope } : undefined,
+    where: { ...workspaceWhere(filter), ...(platform ? { platform: platform as never } : {}) },
     orderBy: { createdAt: "asc" },
     select: {
       id: true,
@@ -44,3 +46,5 @@ export const GET = withApi(async (request: Request) => {
     })),
   });
 });
+
+export const OPTIONS = corsPreflight;

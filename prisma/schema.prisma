@@ -100,6 +100,7 @@ model User {
   media         MediaAsset[]
   apiKeys       ApiKey[]
   notifications Notification[]
+  apiTokens     ApiToken[]
 }
 
 model OtpChallenge {
@@ -199,6 +200,7 @@ model Workspace {
   jobRuns          JobRun[]
 
   clipJobs ClipJob[]
+  apiTokens ApiToken[]
 
   @@index([billingAccountId])
 }
@@ -695,5 +697,31 @@ model YoutubePublicChannel {
   updatedAt    DateTime  @updatedAt
 
   @@unique([workspaceId, channelId])
+  @@index([workspaceId])
+}
+
+/// Personal API tokens created by a user in Settings -> API Integrations, used by external apps on /api/v1/*.
+/// Only the SHA-256 hash of the token is stored; the raw token is shown once at creation.
+model ApiToken {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null = every brand the user belongs to; otherwise limited to this one brand.
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  /// First characters of the token, e.g. "szl_live_ab12cd", shown in the list.
+  tokenPrefix String
+  /// SHA-256 hex digest of the raw token.
+  tokenHash   String     @unique
+  /// "read" and/or "write".
+  scopes      String[]   @default(["read"])
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([userId])
   @@index([workspaceId])
 }
