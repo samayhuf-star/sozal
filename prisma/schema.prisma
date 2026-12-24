@@ -101,6 +101,7 @@ model User {
   apiKeys       ApiKey[]
   notifications Notification[]
   apiTokens     ApiToken[]
+  assistantTasks AssistantTask[]
 }
 
 model OtpChallenge {
@@ -502,6 +503,25 @@ enum AutopilotStatus {
 }
 
 /// Content Autopilot: one request to write, design and lay out a run of posts for a brand.
+/// One instruction given to the chat assistant, and what became of it.
+model AssistantTask {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  detail      String?
+  /// PENDING | IN_PROGRESS | DONE | FAILED | CANCELED
+  status      String    @default("PENDING")
+  result      String?
+  /// Set when the task is a Shorts run: its status then follows the batch.
+  batchId     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
+
+  @@index([userId, status, createdAt])
+}
+
 model AutopilotBatch {
   id          String          @id @default(cuid())
   workspaceId String

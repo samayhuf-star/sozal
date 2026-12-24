@@ -44,6 +44,7 @@ export type BatchView = {
 const COUNTS = [3, 7, 14, 30, 60];
 const PROVIDERS: CaptionProvider[] = ["GEMINI"];
 const MIXES: { id: string; label: string; kinds: AutopilotKind[] }[] = [
+  { id: "shorts", label: "Shorts only (motion graphics, fast cuts, music)", kinds: ["VIDEO"] },
   { id: "mix", label: "Mix of all", kinds: ["CAROUSEL", "GIF", "VIDEO"] },
   { id: "carousel", label: "Carousels", kinds: ["CAROUSEL"] },
   { id: "gif", label: "GIFs", kinds: ["GIF"] },
@@ -107,7 +108,7 @@ export function AutopilotPanel({
   const [perDay, setPerDay] = useState(1);
   const [times, setTimes] = useState(DEFAULT_TIMES);
   const [startDate, setStartDate] = useState(defaultStart);
-  const [mix, setMix] = useState("mix");
+  const [mix, setMix] = useState("shorts");
   const [look, setLook] = useState<AutopilotLook>("TEMPLATE");
   const [captionProvider] = useState<CaptionProvider>("GEMINI");
   const [picked, setPicked] = useState<string[]>(accounts.map((account) => account.id));
@@ -146,7 +147,7 @@ export function AutopilotPanel({
   function create() {
     if (!validate()) return;
     startTransition(async () => {
-      const result = await createAutopilotBatch({ count, startDate, perDay, times: times.slice(0, perDay), kinds, look, accountIds: picked, notes, colors, captionProvider, mode: mix === "alternate" ? "ALTERNATE_30" : undefined });
+      const result = await createAutopilotBatch({ count, startDate, perDay, times: times.slice(0, perDay), kinds, look, accountIds: picked, notes, colors, captionProvider, mode: mix === "alternate" ? "ALTERNATE_30" : mix === "shorts" ? "SHORTS" : undefined });
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -286,7 +287,7 @@ export function AutopilotPanel({
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               rows={3}
-              placeholder="What the brand sells, who it is for, offers to mention, topics to avoid."
+              placeholder="What the brand sells, who it is for, offers to mention, topics to avoid. Paste App Store links, your developer page or website pages, and Shorts will show those real screens."
               className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm"
             />
           </div>

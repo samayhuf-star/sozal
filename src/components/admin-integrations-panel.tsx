@@ -31,6 +31,9 @@ const LABELS: Record<string, string> = {
   RESEND_API_KEY: "Resend API key",
   EMAIL_FROM: "Email sender",
   GEMINI_API_KEY: "Gemini API keys (managed in the Gemini API Keys panel below)",
+  ANTHROPIC_API_KEY: "Claude API key (chat assistant)",
+  OPENAI_API_KEY: "ChatGPT / OpenAI API key (chat assistant)",
+  XAI_API_KEY: "Grok / xAI API key (chat assistant)",
   FAL_KEY: "fal.ai key (disabled — Sozal uses Gemini exclusively)",
 };
 

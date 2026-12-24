@@ -28,8 +28,7 @@ function parsePlanJson<T>(raw: string): T {
   }
 }
 
-async function writeJsonGemini<T>(prompt: string): Promise<T> {
-  const model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash";
+async function writeJsonGemini<T>(prompt: string, model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash"): Promise<T> {
   const parts = await gemini(model, {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: { responseMimeType: "application/json", temperature: 0.9 },
@@ -41,6 +40,32 @@ async function writeJsonGemini<T>(prompt: string): Promise<T> {
 export async function writeJson<T>(prompt: string, _provider?: CaptionProvider): Promise<T> {
   void _provider;
   return writeJsonGemini<T>(prompt);
+}
+
+/** Models that just failed for a reason of their own (overload, no access) rest, so a long run does not wait on them each time. */
+const resting = new Map<string, number>();
+const REST_MS = 10 * 60_000;
+
+/**
+ * For work where quality shows on screen: the stronger model first, the everyday one when the keys cannot use it.
+ * Gemini 3.x no longer takes a temperature, so none is sent.
+ */
+export async function writeJsonBest<T>(prompt: string, media: { mimeType: string; body: Buffer }[] = []): Promise<T> {
+  const contents = [{ role: "user", parts: [...media.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.body.toString("base64") } })), { text: prompt }] }];
+  const models = [...new Set([env("AUTOPILOT_BEST_MODEL") ?? "gemini-3.6-flash", "gemini-3.5-flash", env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash"])];
+  const ready = models.filter((model, i) => i === models.length - 1 || (resting.get(model) ?? 0) < Date.now());
+  let last: unknown;
+  for (const model of ready) {
+    try {
+      const parts = await gemini(model, { contents, generationConfig: { responseMimeType: "application/json" } });
+      return parsePlanJson<T>(parts.map((part) => part.text ?? "").join("").trim());
+    } catch (error) {
+      last = error;
+      resting.set(model, Date.now() + REST_MS);
+      console.warn(`[sozal] ${model} could not answer:`, error instanceof Error ? error.message.slice(0, 160) : error);
+    }
+  }
+  throw last;
 }
 
 /** One AI picture, returned as image bytes. */

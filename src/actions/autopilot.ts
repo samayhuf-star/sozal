@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { runAutopilotBatch, scheduleAutopilotBatch } from "@/lib/autopilot/engine";
 import { estimateCents, type AutopilotKind, type AutopilotLook, type AutopilotSettings, type CaptionProvider } from "@/lib/autopilot/types";
+import { startShortsBatch } from "@/lib/autopilot/shorts";
 import { publicHttpsUrl } from "@/lib/autopilot/tool-posts";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -52,6 +53,11 @@ export async function createAutopilotBatch(input: {
   const { user, current } = context;
   const timezone = current.workspace.timezone;
 
+  if (input.mode === "SHORTS") {
+    const made = await startShortsBatch({ workspaceId: current.workspaceId, userId: user.id, count: input.count, startDate: input.startDate, time: input.times[0], notes: input.notes, colors: input.colors });
+    revalidatePath("/dashboard/autopilot");
+    return made.ok ? { ok: true as const, batchId: made.batchId } : { ok: false as const, error: made.error };
+  }
   const alternate = input.mode === "ALTERNATE_30";
   const count = alternate ? 30 : Math.round(Number(input.count));
   if (!Number.isFinite(count) || count < 1 || count > 90) return { ok: false as const, error: "Pick between 1 and 90 posts." };

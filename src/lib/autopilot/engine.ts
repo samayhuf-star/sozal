@@ -20,7 +20,10 @@ import { inferBrandType, platformVariant, selectLinks, type BrandProfile } from 
 import { writeHighValuePlan } from "@/lib/autopilot/high-value";
 import { ensureHashtags } from "@/lib/social-copy/generate";
 import { buildCreativeSpec, hashSeed } from "@/lib/creative/spec";
-import { renderCreative } from "@/lib/creative/render";
+import { renderCreative, renderShort } from "@/lib/creative/render";
+import { buildShortSpec } from "@/lib/creative/shorts-spec";
+import { loadProduct } from "@/lib/autopilot/shorts-products";
+import { writeShortsPlan } from "@/lib/autopilot/shorts";
 
 type Account = { id: string; platform: SocialPlatform; username: string };
 
@@ -67,6 +70,7 @@ async function draft(input: {
   mediaIds: string[];
   /** High-value mode: caption per account (platform variant, link placement, tag limits). */
   captionFor?: (account: Account) => string;
+  keepDraft?: boolean;
 }) {
   if (input.accounts.length === 0) return null;
   const written = await writePost({
@@ -81,6 +85,7 @@ async function draft(input: {
     overrides: input.captionFor ? input.accounts.map((account) => ({ accountId: account.id, caption: input.captionFor!(account) })) : overrides(input.accounts, input.post),
     mediaIds: input.mediaIds,
     autoTargets: true,
+    keepDraft: input.keepDraft,
   });
   if (!written.ok || !written.post) throw new Error(written.ok ? "The post was not saved." : written.error);
   await prisma.post.update({ where: { id: written.post.id }, data: { autopilotBatchId: input.batchId } });
@@ -99,7 +104,7 @@ async function makePost(input: {
 }) {
   const { post, settings } = input;
   if (settings.mode === "TOOL_OF_DAY") return makeToolPost(input);
-  if (settings.mode === "ALTERNATE_30") return makeCreativePost(input);
+  if (settings.mode === "ALTERNATE_30" || settings.mode === "SHORTS") return makeCreativePost(input);
   let spent = 0;
   const look: Look = { ...input.look };
   const useAi = settings.look !== "TEMPLATE" && !autopilotMock();
@@ -192,8 +197,12 @@ async function makeCreativePost(input: {
   const { post, settings } = input;
   const brand = await brandProfile(input.workspaceId, settings.notes, input.accounts);
   const type = inferBrandType(brand);
-  const links = selectLinks(brand, type);
-  const spec = buildCreativeSpec({
+  const links = post.product ? { label: post.product.name, urls: [{ label: post.product.key.startsWith("app:") ? "App Store" : "Website", url: post.product.url }] } : selectLinks(brand, type);
+  const short = settings.mode === "SHORTS";
+  if (short && !post.short) throw new Error(`Gemini's script did not pass the checks: ${post.error ?? "unknown reason"}`);
+  const seed = hashSeed(`${brand.name}|${post.index}|${post.scheduledLocal}`);
+  const product = short && post.product ? await loadProduct(post.product.key, brand.name) : null;
+  const rendered = short ? await renderShort(buildShortSpec({ brand: product?.key.startsWith("app:") ? product.name : brand.name, app: product?.app, hook: post.short!.hook, scenes: post.short!.scenes, cta: post.cta, linkText: post.linkText, colors: settings.colors, logoDataUri: input.look.logo ?? null, seed })) : await renderCreative(buildCreativeSpec({
     format: post.kind === "GIF" ? "GIF" : "REEL",
     brand: brand.name,
     hook: post.hook ?? post.slides[0]?.heading ?? post.title,
@@ -203,20 +212,19 @@ async function makeCreativePost(input: {
     linkText: post.linkText,
     colors: settings.colors,
     logoDataUri: input.look.logo ?? null,
-    seed: hashSeed(`${brand.name}|${post.index}|${post.scheduledLocal}`),
-  });
-  const rendered = await renderCreative(spec);
+    seed,
+  }));
   const draftCaption = { caption: post.caption, topicTags: ensureHashtags(post.topicTags ?? post.hashtags, { brand, topic: post.topic, title: post.title, caption: post.caption }), title: post.title };
   const captionFor = (account: Account) => platformVariant(account.platform, draftCaption, brand, links).caption;
   post.firstComment = platformVariant("INSTAGRAM", draftCaption, brand, links).firstComment;
 
-  const base = { batchId: input.batchId, workspaceId: input.workspaceId, authorId: input.authorId, timezone: settings.timezone, post, captionFor };
+  const base = { batchId: input.batchId, workspaceId: input.workspaceId, authorId: input.authorId, timezone: settings.timezone, post, captionFor, keepDraft: short };
   const slug = `post-${String(post.index + 1).padStart(2, "0")}`;
   const ids: (string | null)[] = [];
   if (post.kind === "GIF") {
     const gifAccounts = input.accounts.filter((account) => GIF_OK.has(account.platform));
     const videoAccounts = input.accounts.filter((account) => !GIF_OK.has(account.platform));
-    if (gifAccounts.length && rendered.gif) ids.push(await draft({ ...base, accounts: gifAccounts, mediaIds: [await store(input.workspaceId, `${slug}.gif`, "image/gif", rendered.gif)] }));
+    if (gifAccounts.length && "gif" in rendered && rendered.gif) ids.push(await draft({ ...base, accounts: gifAccounts, mediaIds: [await store(input.workspaceId, `${slug}.gif`, "image/gif", rendered.gif)] }));
     if (videoAccounts.length && rendered.mp4) ids.push(await draft({ ...base, accounts: videoAccounts, mediaIds: [await store(input.workspaceId, `${slug}-loop.mp4`, "video/mp4", rendered.mp4)] }));
   } else if (rendered.mp4) {
     ids.push(await draft({ ...base, accounts: input.accounts, mediaIds: [await store(input.workspaceId, `${slug}-reel.mp4`, "video/mp4", rendered.mp4)] }));
@@ -294,6 +302,8 @@ export async function runAutopilotBatch(batchId: string) {
       plan =
         settings.mode === "TOOL_OF_DAY"
           ? await writeToolPlan(settings)
+          : settings.mode === "SHORTS"
+          ? await writeShortsPlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), onChunk, onNote: (line) => logLine(batchId, line) })
           : settings.mode === "ALTERNATE_30"
           ? await writeHighValuePlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), taste, onChunk })
           : await writePlan({ brand: batch.workspace.name, settings, recent: recent.map((item) => item.caption), taste, onChunk });
