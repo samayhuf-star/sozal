@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { jsonError, jsonOk, requireApiAuth } from "@/lib/api-auth";
 import { principalActorId, principalIsAdmin } from "@/lib/api-permissions";
 import { applyAction, cleanHashtags } from "@/lib/youtube/decisions";
 
