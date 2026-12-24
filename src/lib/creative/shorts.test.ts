@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { appStoreRefs, readScreens } from "@/lib/autopilot/shorts-screens";
+import { appStoreRefs, isBlockPage, readCheck, readScreens } from "@/lib/autopilot/shorts-screens";
 import { brandFacts, buildShortsPrompt, shortProblems } from "@/lib/autopilot/shorts-prompt";
 import { shortSoundtrack } from "@/lib/creative/shorts-audio";
-import { shortCompositionHtml } from "@/lib/creative/shorts-composition";
+import { shortCompositionHtml, textWidth } from "@/lib/creative/shorts-composition";
 import { buildShortSpec, cleanScene, shortTimeline, SHORT_MAX_SEC, stackRows } from "@/lib/creative/shorts-spec";
 
 const colors = { background: "#0B1030", accent: "#38BDF8", text: "#FFFFFF" };
@@ -68,4 +68,12 @@ test("App Store links and Gemini's boxes are read safely", () => {
   assert.equal(read.elements.length, 1);
   assert.equal(readScreens({ pictures: [good, { ...good, n: 7 }] }, 2).length, 1);
   assert.deepEqual(readScreens(null, 2), []);
+});
+
+test("wide words are measured, and only confirmed parts are kept", () => {
+  assert.ok(textWidth("LOG HOW") > textWidth("LITTLE"));
+  const html = shortCompositionHtml(buildShortSpec({ brand: "B", hook: "WOW MOM WHO", scenes, colors, seed: 2 }));
+  for (const row of html.matchAll(/class="ri[^"]*" style="font-size:(\d+)px">([^<]+)</g)) assert.ok(Number(row[1]) * textWidth(row[2].toUpperCase()) <= 937);
+  assert.ok(isBlockPage("krosz.com\nPerforming security verification") && !isBlockPage("Passport & Visa Photo Checker. Free travel tool."));
+  assert.deepEqual([...readCheck({ good: [1, 9, "0"] }, 3)], [1]);
 });

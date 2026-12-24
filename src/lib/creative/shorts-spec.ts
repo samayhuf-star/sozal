@@ -92,7 +92,12 @@ function appMove(input: SceneInput, app: ShortApp, index: number): AppMove {
   const to = valid(input.to) && input.to !== shot ? (input.to as number) : (shot + 1) % app.shots.length;
   const label = String(input.element ?? "").trim().toLowerCase();
   const { elements, screen } = app.shots[shot];
-  const element = (elements.find((item) => item.label.toLowerCase() === label) ?? elements[0])?.box ?? null;
+  // The very top and bottom of the screen sit under the headline or off the frame, so the camera cannot use them.
+  const reachable = elements.filter(({ box }) => {
+    const middle = (box.y + box.h / 2 - screen.y) / screen.h;
+    return middle > 0.12 && middle < 0.82;
+  });
+  const element = (reachable.find((item) => item.label.toLowerCase() === label) ?? reachable[0])?.box ?? null;
   let effect = APP_EFFECTS.includes(input.effect as AppEffect) ? (input.effect as AppEffect) : APP_EFFECTS[index % APP_EFFECTS.length];
   if (effect === "fan" && app.shots.length < 3) effect = "scan";
   if ((effect === "tap" || effect === "lift") && !element) effect = "scan";

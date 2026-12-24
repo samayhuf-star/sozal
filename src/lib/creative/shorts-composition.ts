@@ -11,13 +11,23 @@ const W = 1080;
 const H = 1920;
 const PAD = 72;
 
+/** Advance widths of Outfit Bold for ASCII 32 to 126, in hundredths of the font size. */
+const WIDTHS = [19, 29, 46, 66, 60, 68, 69, 25, 31, 31, 49, 56, 28, 46, 30, 38, 67, 38, 56, 56, 61, 56, 57, 53, 56, 57, 29, 28, 56, 56, 56, 50, 76, 73, 64, 69, 75, 62, 59, 78, 73, 29, 53, 70, 56, 86, 74, 81, 63, 82, 65, 58, 64, 70, 71, 100, 72, 69, 61, 35, 38, 35, 47, 50, 32, 60, 60, 50, 60, 55, 44, 58, 57, 26, 27, 55, 26, 87, 57, 58, 60, 60, 44, 46, 40, 54, 54, 78, 54, 53, 48, 34, 30, 34, 56];
+
+/** How wide a line is at font size 1. Letters outside ASCII are counted as wide ones. */
+export function textWidth(text: string) {
+  let total = 0;
+  for (const ch of text) total += WIDTHS[ch.charCodeAt(0) - 32] ?? 90;
+  return total / 100;
+}
+
 /** Rows of type, each sized to fill the width. */
 function rows(text: string, maxRows: number, maxSize: number, highlight = false) {
   const lines = stackRows(text, maxRows);
   const longest = lines.reduce((best, line, i) => (line.length > lines[best].length ? i : best), 0);
   return lines
     .map((line, i) => {
-      const size = Math.min(maxSize, Math.floor((W - PAD * 2 - (highlight && i === longest ? 60 : 0)) / (line.length * 0.655)));
+      const size = Math.min(maxSize, Math.floor((W - PAD * 2 - (highlight && i === longest ? 60 : 0)) / textWidth(line.toUpperCase())));
       return `<div class="row"><span class="ri${highlight && i === longest ? " hl" : ""}" style="font-size:${size}px">${escapeHtml(line)}</span></div>`;
     })
     .join("");
@@ -29,7 +39,7 @@ function logo(spec: ShortSpec, cls: string) {
     : `<span class="${cls} mono">${escapeHtml(spec.brand.slice(0, 1).toUpperCase())}</span>`;
 }
 
-const fit = (text: string, width: number, max: number) => Math.min(max, Math.floor(width / (Math.max(3, text.length) * 0.58)));
+const fit = (text: string, width: number, max: number) => Math.min(max, Math.floor(width / Math.max(1.2, textWidth(text))));
 
 /** The phone: 640px of screen inside an 18px bezel. */
 const PHONE = 640;
@@ -274,9 +284,9 @@ DATA.s.forEach((sec) => {
       put(S + " .glare", { xPercent: 0 }, { xPercent: 520, duration: B * 1.6, ease: "power1.inOut" }, B * 0.6);
     }
     // Frame 0 is already the whole hook (it is also the cover): it only punches harder from there.
-    tl.fromTo(S + " .stack", { scale: 1.16 }, { scale: 1, duration: B * 0.8, ease: "expo.out" }, 0);
+    tl.fromTo(S + " .stack", { scale: 1.07 }, { scale: 1, duration: B * 0.8, ease: "expo.out" }, 0);
     shake(S + " .stack", B * 0.8, 26);
-    q(S + " .ri").forEach((el, i) => put(el, { scale: 1 }, { scale: 1.09, duration: B * 0.25, yoyo: true, repeat: 1, ease: "power2.out" }, B * (1 + i * 0.5)));
+    q(S + " .ri").forEach((el, i) => put(el, { scale: 1 }, { scale: 1.05, duration: B * 0.25, yoyo: true, repeat: 1, ease: "power2.out" }, B * (1 + i * 0.5)));
     put(S, { filter: "invert(0)" }, { filter: "invert(1)", duration: 0.001 }, B * 2);
     put(S, { filter: "invert(1)" }, { filter: "invert(0)", duration: 0.001 }, B * 2.5);
     put(S + " .ring", { scale: 0.2, opacity: 1 }, { scale: 2.6, opacity: 0, duration: B * 1.4, ease: "power2.out" }, B * 3);

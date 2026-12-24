@@ -1,12 +1,16 @@
 import "server-only";
 
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { autopilotMock, writeJsonFromMedia } from "@/lib/autopilot/ai";
+import { autopilotMock, writeJsonBest } from "@/lib/autopilot/ai";
 import type { BrandProfile } from "@/lib/autopilot/brand-plan";
-import { appStoreRefs, readScreens, SCREEN_PROMPT, type ReadScreen } from "@/lib/autopilot/shorts-screens";
+import { appStoreRefs, CHECK_PROMPT, isBlockPage, readCheck, readScreens, SCREEN_PROMPT, type ReadScreen } from "@/lib/autopilot/shorts-screens";
 import { publicHttpsUrl } from "@/lib/autopilot/tool-posts";
+import { ffmpegBin } from "@/lib/creative/audio";
 import { hyperframesBin } from "@/lib/creative/render";
 import { clip } from "@/lib/creative/spec";
 import type { ShortApp } from "@/lib/creative/shorts-spec";
@@ -46,9 +50,28 @@ function jpegSize(body: Buffer) {
   throw new Error("An App Store picture could not be read.");
 }
 
+function cut(body: Buffer, box: { x: number; y: number; w: number; h: number }): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const filter = `crop=iw*${box.w.toFixed(4)}:ih*${box.h.toFixed(4)}:iw*${box.x.toFixed(4)}:ih*${box.y.toFixed(4)}`;
+    const child = execFile(ffmpegBin(), ["-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-i", "-", "-vf", filter, "-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "-"], { encoding: "buffer", maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(body);
+  });
+}
+
+/** Keep only the parts whose cut-out really shows them. */
+async function checkElements(screens: ReadScreen[], images: { body: Buffer }[]): Promise<ReadScreen[]> {
+  const all = screens.flatMap((screen) => screen.elements.map((element) => ({ screen, element })));
+  if (!all.length) return screens;
+  const cuts = await Promise.all(all.map(({ screen, element }) => cut(images[screen.index].body, element.box)));
+  const good = readCheck(await writeJsonBest<unknown>(CHECK_PROMPT(all.map(({ element }) => element.label)), cuts.map((body) => ({ mimeType: "image/jpeg", body }))), all.length);
+  const kept = new Set(all.filter((_, i) => good.has(i)).map(({ element }) => element));
+  return screens.map((screen) => ({ ...screen, elements: screen.elements.filter((element) => kept.has(element)) }));
+}
+
 /** Ask Gemini where the app screen and its buttons are, once per set of pictures. */
 async function findScreens(key: string, fingerprint: string, images: { body: Buffer; mimeType: string }[]): Promise<ReadScreen[]> {
-  const setting = `shortsScreens:${key}`;
+  const setting = `shortsScreens2:${key}`;
   const saved = await getSetting(setting);
   if (saved) {
     try {
@@ -58,7 +81,7 @@ async function findScreens(key: string, fingerprint: string, images: { body: Buf
       // Damaged cache: look again.
     }
   }
-  const screens = autopilotMock() ? [] : readScreens(await writeJsonFromMedia<unknown>(SCREEN_PROMPT(images.length), images), images.length);
+  const screens = autopilotMock() ? [] : await checkElements(readScreens(await writeJsonBest<unknown>(SCREEN_PROMPT(images.length), images), images.length), images);
   if (screens.length) await setSetting(setting, JSON.stringify({ fingerprint, screens }));
   return screens;
 }
@@ -93,8 +116,12 @@ function puppeteer(): Puppeteer {
   return createRequire(path.join(path.dirname(path.dirname(bin)), "index.js"))("puppeteer-core") as Puppeteer;
 }
 
-/** A website page as a phone shows it: the top and two screens further down, plus its own words as facts. */
-async function siteProduct(url: string, brandName: string): Promise<ShortProduct> {
+type Capture = { title: string; body: string; shots: string[] };
+
+/** Captures outlive restarts, and stand in when a site turns the server away. */
+const captureFile = (url: string) => path.join(process.cwd(), "storage", "shorts-pages", `${createHash("sha256").update(url).digest("hex").slice(0, 32)}.json`);
+
+async function capturePage(url: string): Promise<Capture> {
   const browser = await puppeteer().launch({ executablePath: process.env.HYPERFRAMES_BROWSER_PATH || "/usr/bin/chromium", args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"], headless: true });
   try {
     const page = await browser.newPage();
@@ -106,6 +133,7 @@ async function siteProduct(url: string, brandName: string): Promise<ShortProduct
       return { title: document.querySelector("h1")?.textContent?.trim() || document.title, body: `${document.title}\n${meta}\n${document.body.innerText.slice(0, 2500)}` };
     });
     if (text.body.trim().length < 200) throw new Error("the page came out empty");
+    if (isBlockPage(text.body)) throw new Error("the website showed a security check instead of the page");
     const bodies: Buffer[] = [];
     for (const step of [0, 1, 2]) {
       const moved = await page.evaluate((n: number) => {
@@ -121,16 +149,31 @@ async function siteProduct(url: string, brandName: string): Promise<ShortProduct
       await new Promise((resolve) => setTimeout(resolve, 900));
       bodies.push(Buffer.from(await page.screenshot({ type: "jpeg", quality: 85 })));
     }
-    const full = { x: 0, y: 0, w: 1, h: 1 };
-    const found = await findScreens(`site:${url}`, `phone-v2:${bodies.length}`, bodies.map((body) => ({ mimeType: "image/jpeg", body })));
-    const titles = bodies.map((_, i) => found.find((item) => item.index === i)?.title ?? `Page, part ${i + 1}`);
-    const app: ShortApp = { shots: bodies.map((body, i) => ({ src: `data:image/jpeg;base64,${body.toString("base64")}`, ...jpegSize(body), screen: full, elements: found.find((item) => item.index === i)?.elements ?? [] })) };
-    // The home page stands for the brand; any other page for the tool or course it is about.
-    const name = new URL(url).pathname === "/" ? brandName : clip(text.title, 28);
-    return { key: `site:${url}`, name, facts: text.body, url, screens: describe(app, titles), app };
+    return { ...text, shots: bodies.map((body) => body.toString("base64")) };
   } finally {
     await browser.close();
   }
+}
+
+/** A website page as a phone shows it: the top and two screens further down, plus its own words as facts. */
+async function siteProduct(url: string, brandName: string): Promise<ShortProduct> {
+  const file = captureFile(url);
+  let page: Capture;
+  try {
+    page = await capturePage(url);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(page));
+  } catch (error) {
+    page = await readFile(file, "utf8").then((raw) => JSON.parse(raw) as Capture, () => { throw error; });
+  }
+  const bodies = page.shots.map((shot) => Buffer.from(shot, "base64"));
+  const fingerprint = createHash("sha256").update(page.body).digest("hex").slice(0, 16);
+  const found = await findScreens(`site:${url}`, `${fingerprint}:${bodies.length}`, bodies.map((body) => ({ mimeType: "image/jpeg", body })));
+  const titles = bodies.map((_, i) => found.find((item) => item.index === i)?.title ?? `Page, part ${i + 1}`);
+  const app: ShortApp = { shots: bodies.map((body, i) => ({ src: `data:image/jpeg;base64,${body.toString("base64")}`, ...jpegSize(body), screen: { x: 0, y: 0, w: 1, h: 1 }, elements: found.find((item) => item.index === i)?.elements ?? [] })) };
+  // The home page stands for the brand; any other page for the tool or course it is about.
+  const name = new URL(url).pathname === "/" ? brandName : clip(page.title, 28);
+  return { key: `site:${url}`, name, facts: page.body, url, screens: describe(app, titles), app };
 }
 
 async function cached(key: string, load: () => Promise<ShortProduct>) {

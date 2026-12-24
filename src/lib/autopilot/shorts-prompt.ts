@@ -67,8 +67,8 @@ THE FIRST 2 SECONDS DECIDE EVERYTHING
 - Rotate the hook type across the batch: painful truth, mistake, challenge, "stop doing this", surprising contrast, unfinished question.
 
 THE STORY
-- ${SHORT_SCENES.min} to ${SHORT_SCENES.max} scenes. Problem, why it hurts, the turn, proof of how it works, what the viewer gets. One idea per scene, and each scene makes the next one necessary.
-- heading: 2 to 5 words, 30 characters at most. Plain spoken words. No emoji, no hashtags.
+- 4 or ${SHORT_SCENES.max} scenes. Problem, why it hurts, the turn, proof of how it works, what the viewer gets. One idea per scene, and each scene makes the next one necessary.
+- heading: 2 to 5 words, 30 characters at most. Plain spoken words that make sense read alone, in correct English. No emoji, no hashtags.
 - visual: the graphic that proves the heading. Use at least three different ones per video:
   - "versus": items = [the bad old way, the better way]
   - "swipe": items = 3 or 4 labels, one or two words each, thrown off screen one by one; the last one stays

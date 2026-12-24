@@ -2,7 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
-import { autopilotMock, geminiConfigured, writeJson } from "@/lib/autopilot/ai";
+import { autopilotMock, geminiConfigured, writeJsonBest } from "@/lib/autopilot/ai";
 import { inferBrandType, selectLinks, type BrandProfile } from "@/lib/autopilot/brand-plan";
 import { slots } from "@/lib/autopilot/planner";
 import { loadProduct, productKeys, type ShortProduct } from "@/lib/autopilot/shorts-products";
@@ -49,7 +49,7 @@ export async function writeShortsPlan(input: { brand: BrandProfile; settings: Au
     const why = new Map<number, string>();
     const made = new Map<number, WrittenShort>();
     for (let round = 0; round < ROUNDS && pending.length; round += 1) {
-      const result = await writeJson<{ posts?: WrittenShort[] }>(
+      const result = await writeJsonBest<{ posts?: WrittenShort[] }>(
         buildShortsPrompt({ brand: input.brand, products: pending.map((slot) => productFor(slot.index)), dates: pending.map((slot) => slot.scheduledLocal.slice(0, 10)), recent: input.recent, usedHooks, retry }),
       );
       retry = [];
