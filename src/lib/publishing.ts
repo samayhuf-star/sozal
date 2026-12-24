@@ -13,7 +13,7 @@ import { GENERIC_FAILURE } from "@/lib/postforme/error-text";
 import { judgeStuckTarget, STUCK_GRACE_MS, type RemoteResultLike } from "@/lib/stuck-targets";
 import { sendDueReminders } from "@/lib/reminders";
 import { GATE_FAILURE_REASON, partitionForGate } from "@/lib/youtube/approval";
-import { isPostYoutubeApproved } from "@/lib/youtube/gate";
+import { isPostYoutubeApproved, youtubeUploadExtras } from "@/lib/youtube/gate";
 import { publishOverrides } from "@/lib/social-copy/platform";
 
 export async function schedulePostJob(postId: string, when: Date) {
@@ -128,7 +128,9 @@ export async function publishPost(postId: string) {
     const adapter = postForMe();
     // Omit scheduled_at so Post for Me publishes immediately. Sending "now"
     // arrives in the past and is rejected with "scheduled_at must be in the future".
+    const youtube = accounts.some((account) => account.platform === "YOUTUBE") ? await youtubeUploadExtras(postId) : undefined;
     const created = await adapter.createPost({
+      youtube,
       postId: post.id,
       caption: post.caption,
       title: post.title,

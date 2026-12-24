@@ -272,3 +272,13 @@ export async function generateVideoClip(prompt: string, seconds: 5 | 10) {
   if (!file.ok) throw new Error(`Could not download the clip (${file.status}).`);
   return Buffer.from(await file.arrayBuffer());
 }
+
+/** Ask Gemini for JSON about real media (audio and still frames sent inline). Used to describe a video from what is in it. */
+export async function writeJsonFromMedia<T>(prompt: string, media: { mimeType: string; body: Buffer }[]): Promise<T> {
+  const model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash";
+  const parts = await gemini(model, {
+    contents: [{ role: "user", parts: [...media.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.body.toString("base64") } })), { text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0.5 },
+  });
+  return parsePlanJson<T>(parts.map((part) => part.text ?? "").join("").trim());
+}
