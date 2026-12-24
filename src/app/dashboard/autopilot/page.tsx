@@ -1,5 +1,6 @@
 import { AutopilotTasteCard } from "@/components/autopilot-taste-card";
 import { loadTasteProfile } from "@/lib/autopilot/learning-data";
+import { ToolPostsCard } from "@/components/tool-posts-card";
 import { AutopilotPanel, type BatchView } from "@/components/autopilot-panel";
 import type { AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
@@ -54,7 +55,9 @@ export default async function AutopilotPage() {
       spentCents: batch.spentCents,
       error: batch.error,
       log: batch.log.slice(-6),
-      summary: `${settings.count} posts from ${settings.startDate}, ${settings.perDay} a day · ${settings.kinds.join(", ").toLowerCase()} · ${settings.look.replace("_", " ").toLowerCase()}`,
+      summary: settings.mode === "TOOL_OF_DAY"
+        ? `Tool of the day · ${batch.total} posts from ${settings.startDate} at ${settings.times[0]} · ${settings.toolPosts?.sourceUrl ?? ""}`
+        : `${settings.count} posts from ${settings.startDate}, ${settings.perDay} a day · ${settings.kinds.join(", ").toLowerCase()} · ${settings.look.replace("_", " ").toLowerCase()}`,
       failedItems: plan.filter((item) => item.status === "error").map((item) => ({ index: item.index + 1, error: item.error ?? "" })),
       posts: batch.posts.map((post) => ({
         id: post.id,
@@ -64,6 +67,7 @@ export default async function AutopilotPage() {
         thumb: post.media[0]?.mediaAsset.publicUrl ?? null,
         thumbKind: post.media[0]?.mediaAsset.kind ?? null,
         mediaCount: post.media.length,
+        pasteText: plan.find((item) => item.postIds?.includes(post.id))?.pasteText ?? null,
         networks: post.targets.map((target) => ({
           platform: target.socialAccount.platform,
           username: target.socialAccount.username,
@@ -78,6 +82,17 @@ export default async function AutopilotPage() {
   return (
     <>
     {taste ? <AutopilotTasteCard brand={current.workspace.name} profile={taste} /> : null}
+    {hasRole(current.role, "EDITOR") ? (
+      <ToolPostsCard
+        brand={current.workspace.name}
+        timezone={zone}
+        minStart={today}
+        defaultStart={shiftDayKey(today, 1, zone)}
+        defaultYoutube={current.workspace.youtubeChannelUrl ?? "https://www.youtube.com/@buildwithsamay"}
+        geminiReady={parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS")).length > 0 || process.env.AUTOPILOT_MOCK === "1"}
+        running={views.some((view) => ["QUEUED", "PLANNING", "RENDERING"].includes(view.status))}
+      />
+    ) : null}
     <AutopilotPanel
       brand={current.workspace.name}
       canEdit={hasRole(current.role, "EDITOR")}

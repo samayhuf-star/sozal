@@ -6,6 +6,8 @@ import { AutopilotSetupError, autopilotMock, falConfigured, geminiConfigured, ge
 import { renderGeminiVideo } from "@/lib/autopilot/gemini-video";
 import { captionFor, youtubeTitle } from "@/lib/autopilot/captions";
 import { loadTasteBlock } from "@/lib/autopilot/learning-data";
+import { toolCaption } from "@/lib/autopilot/tool-posts";
+import { makeToolContent, planToolSlots } from "@/lib/autopilot/tool-posts-run";
 import { writePlan } from "@/lib/autopilot/planner";
 import { renderCarousel, renderGif, renderVideo, type Look } from "@/lib/autopilot/render";
 import { PRICES, type AutopilotSettings, type PlannedPost } from "@/lib/autopilot/types";
@@ -13,6 +15,7 @@ import { automaticTargetAccounts } from "@/lib/auto-targets";
 import { storeApiMedia } from "@/lib/api-media";
 import { writePost } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
+import { shiftDayKey } from "@/lib/time";
 import { inferBrandType, platformVariant, selectLinks, type BrandProfile } from "@/lib/autopilot/brand-plan";
 import { writeHighValuePlan } from "@/lib/autopilot/high-value";
 import { ensureHashtags } from "@/lib/social-copy/generate";
@@ -95,6 +98,7 @@ async function makePost(input: {
   post: PlannedPost;
 }) {
   const { post, settings } = input;
+  if (settings.mode === "TOOL_OF_DAY") return makeToolPost(input);
   if (settings.mode === "ALTERNATE_30") return makeCreativePost(input);
   let spent = 0;
   const look: Look = { ...input.look };
@@ -220,6 +224,53 @@ async function makeCreativePost(input: {
   return { postIds: ids.filter((id): id is string => Boolean(id)), spent: 0 };
 }
 
+async function writeToolPlan(settings: AutopilotSettings): Promise<PlannedPost[]> {
+  if (!settings.toolPosts) throw new Error("This batch has no tools page.");
+  const slots = await planToolSlots(settings.toolPosts, settings.count);
+  return slots.map((tool, index) => ({
+    index,
+    kind: "CAROUSEL",
+    scheduledLocal: `${shiftDayKey(settings.startDate, index, settings.timezone)}T${settings.times[0]}`,
+    topic: tool.pageUrl,
+    title: "",
+    slides: [],
+    caption: "",
+    hashtags: [],
+    imagePrompt: "",
+    videoPrompt: "",
+    tool,
+  }));
+}
+
+/** Tool of the day: Gemini's words, a real screenshot, and one draft that fits every connected network. */
+async function makeToolPost(input: { batchId: string; workspaceId: string; authorId: string | null; settings: AutopilotSettings; accounts: Account[]; post: PlannedPost }) {
+  const { post, settings } = input;
+  if (!post.tool || !settings.toolPosts) throw new Error("This post has no tool page.");
+  const made = await makeToolContent(post.tool);
+  const caption = { name: made.name, copy: made.copy, link: post.tool.toolUrl, signUp: made.signUp, settings: settings.toolPosts };
+  post.title = `Free tool of the day: ${made.name}`;
+  post.caption = toolCaption("FACEBOOK", caption);
+  post.pasteText = { youtubePost: toolCaption("YOUTUBE_POST", caption), community: toolCaption("COMMUNITY", caption) };
+  const slug = new URL(post.tool.pageUrl).pathname.split("/").filter(Boolean).pop() ?? "tool";
+  const mediaId = await store(input.workspaceId, `${slug}.png`, "image/png", made.png);
+  const written = await writePost({
+    workspaceId: input.workspaceId,
+    authorId: input.authorId,
+    title: youtubeTitle(post.title),
+    caption: post.caption,
+    timezone: settings.timezone,
+    scheduledLocal: post.scheduledLocal,
+    intent: "draft",
+    autoTargets: true,
+    accountIds: input.accounts.map((account) => account.id),
+    overrides: input.accounts.map((account) => ({ accountId: account.id, caption: toolCaption(account.platform, caption) })),
+    mediaIds: [mediaId],
+  });
+  if (!written.ok || !written.post) throw new Error(written.ok ? "The post was not saved." : written.error);
+  await prisma.post.update({ where: { id: written.post.id }, data: { autopilotBatchId: input.batchId } });
+  return { postIds: [written.post.id], spent: 0 };
+}
+
 export async function runAutopilotBatch(batchId: string) {
   const batch = await prisma.autopilotBatch.findUnique({ where: { id: batchId }, include: { workspace: true } });
   if (!batch || batch.status === "READY" || batch.status === "SCHEDULED") return;
@@ -241,7 +292,9 @@ export async function runAutopilotBatch(batchId: string) {
       const taste = await loadTasteBlock(batch.workspaceId);
       const onChunk = async (done: number) => logLine(batchId, `Wrote ${done} of ${settings.count}.`);
       plan =
-        settings.mode === "ALTERNATE_30"
+        settings.mode === "TOOL_OF_DAY"
+          ? await writeToolPlan(settings)
+          : settings.mode === "ALTERNATE_30"
           ? await writeHighValuePlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), taste, onChunk })
           : await writePlan({ brand: batch.workspace.name, settings, recent: recent.map((item) => item.caption), taste, onChunk });
       await prisma.autopilotBatch.update({
@@ -277,6 +330,13 @@ export async function runAutopilotBatch(batchId: string) {
     const failed = plan.filter((item) => item.status === "error").length;
     await prisma.autopilotBatch.update({ where: { id: batchId }, data: { status: "READY", error: failed ? `${failed} post${failed === 1 ? "" : "s"} could not be made.` : null } });
     await logLine(batchId, `Ready: ${done} posts saved as drafts.`);
+    if (settings.mode === "TOOL_OF_DAY" && settings.toolPosts?.autoSchedule && done > 0) {
+      const result = await scheduleAutopilotBatch(batchId, batch.workspaceId, batch.createdById);
+      await logLine(batchId, `Scheduled ${result.scheduled} posts.`);
+      // Keep the batch open when something is left to do, so "Retry failed posts" still works.
+      const left = [failed ? `${failed} post${failed === 1 ? "" : "s"} could not be made.` : "", ...result.problems.slice(0, 2)].filter(Boolean);
+      if (left.length) await prisma.autopilotBatch.update({ where: { id: batchId }, data: { status: "READY", error: left.join(" ") } });
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 400) : "The batch failed.";
     await prisma.autopilotBatch.update({ where: { id: batchId }, data: { status: "FAILED", error: message } });
@@ -285,7 +345,7 @@ export async function runAutopilotBatch(batchId: string) {
 }
 
 /** Turn a batch's drafts into scheduled posts. Drafts whose time has passed stay drafts. */
-export async function scheduleAutopilotBatch(batchId: string, workspaceId: string, authorId: string) {
+export async function scheduleAutopilotBatch(batchId: string, workspaceId: string, authorId: string | null) {
   const posts = await prisma.post.findMany({
     where: { autopilotBatchId: batchId, workspaceId, status: "DRAFT" },
     include: { targets: true, media: { orderBy: { sortOrder: "asc" } } },

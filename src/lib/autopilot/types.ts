@@ -1,3 +1,5 @@
+import type { ToolPostSettings, ToolSlot } from "@/lib/autopilot/tool-posts";
+
 export type AutopilotKind = "CAROUSEL" | "GIF" | "VIDEO";
 export type AutopilotLook = "TEMPLATE" | "AI_IMAGES" | "AI_VIDEO";
 export type CaptionProvider = "OLLAMA" | "GEMINI";
@@ -19,8 +21,9 @@ export const CAPTION_PROVIDER_LABELS: Record<CaptionProvider, string> = {
   GEMINI: "Gemini",
 };
 
-/** CLASSIC: the original kinds rotation. ALTERNATE_30: high-value 30-day plan, GIF on even days, Reel on odd days. */
-export type AutopilotMode = "CLASSIC" | "ALTERNATE_30";
+/** CLASSIC: the original kinds rotation. ALTERNATE_30: high-value 30-day plan, GIF on even days, Reel on odd days.
+ * TOOL_OF_DAY: one screenshot post a day about a tool on the brand's site. */
+export type AutopilotMode = "CLASSIC" | "ALTERNATE_30" | "TOOL_OF_DAY";
 
 export type AutopilotSettings = {
   /** Absent means CLASSIC, so older batches keep working. */
@@ -39,6 +42,8 @@ export type AutopilotSettings = {
   timezone: string;
   /** Who writes captions. Defaults to local Ollama. */
   captionProvider: CaptionProvider;
+  /** TOOL_OF_DAY only. */
+  toolPosts?: ToolPostSettings;
 };
 
 export type PlannedSlide = { heading: string; body: string };
@@ -64,6 +69,9 @@ export type PlannedPost = {
   firstComment?: string;
   /** Why a caption was rewritten by the quality gate. */
   qualityNotes?: string[];
+  /** TOOL_OF_DAY: the page this post is about, and text to paste where Sozal cannot post. */
+  tool?: ToolSlot;
+  pasteText?: { youtubePost: string; community: string };
   /** Filled after rendering. */
   postIds?: string[];
   status?: "planned" | "done" | "error";
