@@ -22,8 +22,9 @@ export const CAPTION_PROVIDER_LABELS: Record<CaptionProvider, string> = {
 };
 
 /** CLASSIC: the original kinds rotation. ALTERNATE_30: high-value 30-day plan, GIF on even days, Reel on odd days.
+ * SHORTS: motion-graphics Shorts only, under 25 seconds, cut to the beat.
  * TOOL_OF_DAY: one screenshot post a day about a tool on the brand's site. */
-export type AutopilotMode = "CLASSIC" | "ALTERNATE_30" | "TOOL_OF_DAY";
+export type AutopilotMode = "CLASSIC" | "ALTERNATE_30" | "TOOL_OF_DAY" | "SHORTS";
 
 export type AutopilotSettings = {
   /** Absent means CLASSIC, so older batches keep working. */
@@ -72,6 +73,8 @@ export type PlannedPost = {
   /** TOOL_OF_DAY: the page this post is about, and text to paste where Sozal cannot post. */
   tool?: ToolSlot;
   pasteText?: { youtubePost: string; community: string };
+  /** SHORTS: the written script; the renderer cleans and fits it. */
+  short?: { hook: string; scenes: { heading?: string; visual?: string; items?: string[] }[] };
   /** Filled after rendering. */
   postIds?: string[];
   status?: "planned" | "done" | "error";

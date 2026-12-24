@@ -12,9 +12,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { ffmpegBin, muxAudio, synthesizeMusic } from "@/lib/creative/audio";
+import { ffmpegBin, muxAudio, normaliseLoudness, synthesizeMusic } from "@/lib/creative/audio";
 import { compositionHtml } from "@/lib/creative/composition";
 import { renderFfmpegBase } from "@/lib/creative/ffmpeg-engine";
+import { shortSoundtrack } from "@/lib/creative/shorts-audio";
+import { shortCompositionHtml } from "@/lib/creative/shorts-composition";
+import { shortTimeline, type ShortSpec } from "@/lib/creative/shorts-spec";
 import { GIF_LIMITS, type CreativeSpec } from "@/lib/creative/spec";
 
 const run = promisify(execFile);
@@ -63,7 +66,7 @@ async function ff(args: string[], timeout = 180_000) {
   await run(ffmpegBin(), ["-hide_banner", "-loglevel", "error", "-y", ...args], { maxBuffer: 16 * 1024 * 1024, timeout });
 }
 
-async function renderHyperframesBase(spec: CreativeSpec, dir: string, outPath: string) {
+async function renderHyperframesBase(html: string, fps: number, dir: string, outPath: string, timeoutMs = 4 * 60_000) {
   const bin = hyperframesBin();
   const gsap = gsapPath();
   if (!bin || !gsap) throw new Error("HyperFrames is not installed here.");
@@ -71,7 +74,7 @@ async function renderHyperframesBase(spec: CreativeSpec, dir: string, outPath: s
   await mkdir(path.join(project, "fonts"), { recursive: true });
   await copyFile(gsap, path.join(project, "gsap.min.js"));
   for (const file of ["Outfit-Bold.ttf", "Outfit-Regular.ttf"]) await copyFile(path.join(fontDir(), file), path.join(project, "fonts", file));
-  await writeFile(path.join(project, "index.html"), compositionHtml(spec));
+  await writeFile(path.join(project, "index.html"), html);
   await writeFile(path.join(project, "meta.json"), JSON.stringify({ id: "creative", name: "creative" }));
   const env = {
     ...process.env,
@@ -82,7 +85,7 @@ async function renderHyperframesBase(spec: CreativeSpec, dir: string, outPath: s
     PRODUCER_LOW_MEMORY_MODE: "1",
     HYPERFRAMES_BROWSER_PATH: process.env.HYPERFRAMES_BROWSER_PATH || "/usr/bin/chromium",
   };
-  await run(bin, ["render", project, "-o", outPath, "-w", "1", "-f", String(spec.fps), "--quiet"], { env, timeout: 4 * 60_000, killSignal: "SIGKILL", maxBuffer: 8 * 1024 * 1024, cwd: dir });
+  await run(bin, ["render", project, "-o", outPath, "-w", "1", "-f", String(fps), "--quiet"], { env, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 8 * 1024 * 1024, cwd: dir });
   if (!existsSync(outPath)) throw new Error("HyperFrames produced no file.");
   return outPath;
 }
@@ -115,7 +118,7 @@ export async function renderCreative(spec: CreativeSpec, options: { preferEngine
       let engine: RenderEngine = "ffmpeg";
       if (options.preferEngine !== "ffmpeg" && hyperframesBin()) {
         try {
-          await renderHyperframesBase(spec, dir, base);
+          await renderHyperframesBase(compositionHtml(spec), spec.fps, dir, base);
           engine = "hyperframes";
         } catch (error) {
           warnings.push(`HyperFrames failed, used ffmpeg instead: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`);
@@ -136,6 +139,30 @@ export async function renderCreative(spec: CreativeSpec, options: { preferEngine
       await ff(["-i", base, "-frames:v", "1", "-vf", "scale=1080:-1", thumb]);
       const gif = spec.format === "GIF" ? await toGif(base, dir, spec.durationSec, warnings) : undefined;
       return { engine, gif, mp4: await readFile(mp4Path), thumbnailPng: await readFile(thumb), durationSec: spec.durationSec, hasAudio, warnings };
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+/**
+ * Render a Short to an MP4 with its soundtrack. There is no plain-ffmpeg fallback on purpose: without the
+ * motion-graphics engine the result would be a slideshow, so the post fails with a clear message instead.
+ */
+export async function renderShort(spec: ShortSpec): Promise<{ mp4: Buffer; durationSec: number }> {
+  return withRenderLock(async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "sozal-short-"));
+    try {
+      const { durationSec } = shortTimeline(spec);
+      const base = path.join(dir, "base.mp4");
+      await renderHyperframesBase(shortCompositionHtml(spec), spec.fps, dir, base, 15 * 60_000);
+      const raw = path.join(dir, "raw.wav");
+      const wav = path.join(dir, "music.wav");
+      const out = path.join(dir, "short.mp4");
+      await writeFile(raw, shortSoundtrack(spec));
+      await normaliseLoudness({ rawPath: raw, durationSec, outPath: wav });
+      await muxAudio({ videoPath: base, audioPath: wav, outPath: out });
+      return { mp4: await readFile(out), durationSec };
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

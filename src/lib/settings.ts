@@ -25,6 +25,9 @@ const INTEGRATION_KEYS = [
   "EMAIL_FROM",
   "GEMINI_API_KEY",
   "FAL_KEY",
+  "ANTHROPIC_API_KEY",
+  "OPENAI_API_KEY",
+  "XAI_API_KEY",
 ] as const;
 
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];

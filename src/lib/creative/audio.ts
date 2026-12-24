@@ -98,6 +98,12 @@ export async function synthesizeMusic(input: { durationSec: number; bpm: number;
   const raw = input.rawPath ?? `${input.outPath}.raw.wav`;
   const graph = musicFilterGraph(input).join(";");
   await ff(["-filter_complex", graph, "-map", "[mix]", "-t", input.durationSec.toFixed(3), "-ar", "44100", "-ac", "2", raw]);
+  return normaliseLoudness({ rawPath: raw, durationSec: input.durationSec, outPath: input.outPath });
+}
+
+/** Bring a WAV to -14 LUFS with safe peaks (two-pass loudnorm, then a gain trim). */
+export async function normaliseLoudness(input: { rawPath: string; durationSec: number; outPath: string }) {
+  const raw = input.rawPath;
   const stats = await loudnormStats(raw);
   const filter = `loudnorm=I=${TARGET_LUFS}:TP=-1.5:LRA=11:measured_I=${stats.input_i}:measured_TP=${stats.input_tp}:measured_LRA=${stats.input_lra}:measured_thresh=${stats.input_thresh}:offset=${stats.target_offset}:linear=true:print_format=summary,alimiter=limit=0.84`;
   const first = `${input.outPath}.pass1.wav`;

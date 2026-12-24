@@ -1,0 +1,121 @@
+import "server-only";
+
+import type { Prisma } from "@prisma/client";
+
+import { autopilotMock, geminiConfigured, writeJson } from "@/lib/autopilot/ai";
+import { inferBrandType, selectLinks, type BrandProfile } from "@/lib/autopilot/brand-plan";
+import { slots } from "@/lib/autopilot/planner";
+import { brandFacts, buildShortsPrompt, shortProblems, type WrittenShort } from "@/lib/autopilot/shorts-prompt";
+import type { AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
+import { hashSeed } from "@/lib/creative/spec";
+import { hyperframesBin } from "@/lib/creative/render";
+import { prisma } from "@/lib/db";
+import { enqueueAutopilot } from "@/lib/jobs/queue";
+import { ensureHashtags } from "@/lib/social-copy/generate";
+import { dayKey } from "@/lib/time";
+
+const CHUNK = 5;
+const ROUNDS = 3;
+/** Used when nobody picked brand colours, so each brand still keeps one look. */
+const ACCENTS = ["#F97316", "#38BDF8", "#22C55E", "#FACC15", "#FB7185", "#A78BFA"];
+
+/** Write every script. A script that still fails its checks is marked as an error, never padded with filler. */
+export async function writeShortsPlan(input: { brand: BrandProfile; settings: AutopilotSettings; recent: string[]; onChunk?: (done: number) => Promise<void> }) {
+  const all = slots(input.settings);
+  const plan: PlannedPost[] = [];
+  const usedHooks: string[] = [];
+  const facts = brandFacts(input.brand);
+  const link = selectLinks(input.brand, inferBrandType(input.brand)).urls[0]?.url;
+
+  for (let start = 0; start < all.length; start += CHUNK) {
+    let pending = all.slice(start, start + CHUNK);
+    let retry: string[] = [];
+    const why = new Map<number, string>();
+    const made = new Map<number, WrittenShort>();
+    for (let round = 0; round < ROUNDS && pending.length; round += 1) {
+      const result = await writeJson<{ posts?: WrittenShort[] }>(
+        buildShortsPrompt({ brand: input.brand, dates: pending.map((slot) => slot.scheduledLocal.slice(0, 10)), recent: input.recent, usedHooks, retry }),
+      );
+      retry = [];
+      pending = pending.filter((slot, n) => {
+        const post = result.posts?.[n];
+        const problems = post ? shortProblems(post, { facts, usedHooks }) : ["No script came back."];
+        if (post && !problems.length) {
+          made.set(slot.index, post);
+          usedHooks.push(String(post.hook).trim());
+          return false;
+        }
+        why.set(slot.index, problems.join(" "));
+        retry.push(...problems);
+        return true;
+      });
+    }
+    for (const slot of all.slice(start, start + CHUNK)) {
+      const post = made.get(slot.index);
+      const hook = String(post?.hook ?? "").trim();
+      const caption = String(post?.caption ?? "").trim();
+      const tags = ensureHashtags(post?.hashtags ?? [], { brand: input.brand, topic: String(post?.topic ?? ""), title: String(post?.title ?? hook), caption });
+      plan.push({
+        index: slot.index,
+        kind: "VIDEO",
+        scheduledLocal: slot.scheduledLocal,
+        topic: String(post?.topic ?? hook).slice(0, 120),
+        title: String(post?.title ?? hook).slice(0, 100),
+        slides: [],
+        short: post ? { hook, scenes: post.scenes ?? [] } : undefined,
+        caption,
+        hashtags: tags,
+        topicTags: tags,
+        hook,
+        cta: String(post?.cta ?? "").trim(),
+        linkText: link,
+        imagePrompt: "",
+        videoPrompt: "",
+        status: "planned",
+        error: post ? undefined : why.get(slot.index),
+      });
+    }
+    await input.onChunk?.(plan.length);
+  }
+  return plan;
+}
+
+/** Start a run of Shorts for one brand. Everything is saved as drafts for review. */
+export async function startShortsBatch(input: { workspaceId: string; userId: string; count: number; startDate?: string; time?: string; notes?: string; colors?: AutopilotSettings["colors"] }) {
+  const workspace = await prisma.workspace.findUnique({ where: { id: input.workspaceId }, select: { id: true, name: true, timezone: true } });
+  if (!workspace) return { ok: false as const, error: "Brand not found." };
+  const count = Math.round(Number(input.count));
+  if (!Number.isFinite(count) || count < 1 || count > 60) return { ok: false as const, error: "Pick between 1 and 60 Shorts." };
+  const time = input.time || "19:00";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false as const, error: "Use a time like 19:00." };
+  const today = dayKey(new Date(), workspace.timezone);
+  const startDate = input.startDate || dayKey(new Date(Date.now() + 86_400_000), workspace.timezone);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || startDate < today) return { ok: false as const, error: "Pick today or a later start date." };
+  if (!autopilotMock() && !(await geminiConfigured())) return { ok: false as const, error: "Add a Gemini API key in Admin > Integrations first." };
+  if (!hyperframesBin()) return { ok: false as const, error: "The motion-graphics engine (HyperFrames) is not installed on this server." };
+  const running = await prisma.autopilotBatch.count({ where: { workspaceId: workspace.id, status: { in: ["QUEUED", "PLANNING", "RENDERING"] } } });
+  if (running) return { ok: false as const, error: `A batch is already running for ${workspace.name}.` };
+  const settings: AutopilotSettings = {
+    mode: "SHORTS",
+    count,
+    startDate,
+    times: [time],
+    perDay: 1,
+    kinds: ["VIDEO"],
+    look: "TEMPLATE",
+    accountIds: [],
+    notes: (input.notes ?? "").trim().slice(0, 2000),
+    colors: input.colors ?? { background: "#101828", accent: ACCENTS[hashSeed(workspace.name) % ACCENTS.length], text: "#FFFFFF" },
+    timezone: workspace.timezone,
+    captionProvider: "GEMINI",
+  };
+  const batch = await prisma.autopilotBatch.create({ data: { workspaceId: workspace.id, createdById: input.userId, settings: settings as unknown as Prisma.InputJsonValue, total: count, estCents: 0 } });
+  try {
+    await enqueueAutopilot(batch.id);
+  } catch (error) {
+    console.error("[sozal] shorts batch could not be queued", error);
+    await prisma.autopilotBatch.update({ where: { id: batch.id }, data: { status: "FAILED", error: "The job queue is not reachable. Press Retry in Autopilot." } });
+    return { ok: false as const, error: "The job queue is not reachable. Try again in a few minutes." };
+  }
+  return { ok: true as const, batchId: batch.id, brand: workspace.name, count, startDate, time };
+}

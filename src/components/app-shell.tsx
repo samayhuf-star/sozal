@@ -4,7 +4,8 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { AtSign, CalendarClock, History, ListChecks, Inbox, Layers, Megaphone, Menu, PlaySquare, Plus, Settings, Sparkles, X } from "lucide-react";
+import { AtSign, CalendarClock, History, ListChecks, ListTodo, Inbox, Layers, Megaphone, Menu, PlaySquare, Plus, Settings, Sparkles, X } from "lucide-react";
+import { AssistantChat } from "@/components/assistant-chat";
 import { BrandAvatar } from "@/components/brand-avatar";
 
 import { logout } from "@/actions/auth";
@@ -20,6 +21,7 @@ import { BrandMark } from "@/components/brand-mark";
 const links = [
   { href: "/dashboard", label: "Publish", icon: Inbox },
   { href: "/dashboard/autopilot", label: "Content Autopilot", icon: Sparkles },
+  { href: "/dashboard/tasks", label: "Tasks", icon: ListTodo },
   { href: "/dashboard/history", label: "Post history", icon: History },
   { href: "/dashboard/youtube-schedule", label: "YouTube Schedule", icon: CalendarClock },
   { href: "/dashboard/approvals", label: "Approve 10 days", icon: ListChecks },
@@ -142,6 +144,7 @@ export function AppShell({
           <AlertBanners alerts={alerts} />
           <PageEnter>{children}</PageEnter>
         </div>
+        <AssistantChat />
         <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 backdrop-blur px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] md:hidden">
           {tabs.map((tab) => {
             const active = isActive(tab.href, pathname);
