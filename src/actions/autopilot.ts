@@ -65,9 +65,9 @@ export async function createAutopilotBatch(input: {
   if (kinds.length === 0) return { ok: false as const, error: "Pick at least one post type." };
   if (!LOOKS.has(input.look as AutopilotLook)) return { ok: false as const, error: "Pick a look." };
   const look = input.look as AutopilotLook;
-  const captionProvider: CaptionProvider = PROVIDERS.has(input.captionProvider as CaptionProvider)
-    ? (input.captionProvider as CaptionProvider)
-    : "OLLAMA";
+  // Gemini is the default and only AI provider in Sozal.
+  const captionProvider: CaptionProvider = "GEMINI";
+  void PROVIDERS;
   const colors = input.colors;
   if (![colors.background, colors.accent, colors.text].every((value) => HEX.test(value))) return { ok: false as const, error: "Colours must look like #1A2B3C." };
 

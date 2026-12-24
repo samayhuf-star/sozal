@@ -1,6 +1,8 @@
 import { PickBrand } from "@/components/pick-brand";
 import { SettingsHub } from "@/components/settings-hub";
 import { ApiIntegrations } from "@/components/api-integrations";
+import { GeminiKeysPanel } from "@/components/gemini-keys-panel";
+import { listGeminiKeys } from "@/lib/gemini-pool";
 import { SettingsForm } from "@/components/settings-form";
 import { BrandProfileForm } from "@/components/brand-profile-form";
 import { inferBrandType } from "@/lib/autopilot/brand-plan";
@@ -14,6 +16,7 @@ export default async function SettingsPage() {
   const user = await requireUser();
   const { current, all, memberships } = await resolveWorkspace(user.id);
   if (!current) return null;
+  const geminiKeys = userIsAdmin(user) ? await listGeminiKeys().catch(() => []) : [];
   const apiTokens = JSON.parse(JSON.stringify(await listApiTokens(user.id)));
   if (all) {
     return (
@@ -21,6 +24,7 @@ export default async function SettingsPage() {
         <SettingsHub isAdmin={userIsAdmin(user)} />
         <PickBrand what="Business Profile" />
         <ApiIntegrations brands={memberships.map((m) => ({ id: m.workspaceId, name: m.workspace.name }))} initialTokens={apiTokens} />
+        {userIsAdmin(user) ? <GeminiKeysPanel initialKeys={geminiKeys} /> : null}
       </div>
     );
   }
@@ -58,6 +62,7 @@ export default async function SettingsPage() {
         />
       </div>
       <ApiIntegrations brands={memberships.map((m) => ({ id: m.workspaceId, name: m.workspace.name }))} initialTokens={apiTokens} />
+        {userIsAdmin(user) ? <GeminiKeysPanel initialKeys={geminiKeys} /> : null}
     </div>
   );
 }

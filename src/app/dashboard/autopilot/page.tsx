@@ -5,9 +5,7 @@ import { AutopilotPanel, type BatchView } from "@/components/autopilot-panel";
 import type { AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { ollamaReady } from "@/lib/autopilot/ai";
-import { env } from "@/lib/env";
-import { parseGeminiKeys } from "@/lib/gemini-keys";
+import { geminiConfigured } from "@/lib/autopilot/ai";
 import { isReminderPlatform } from "@/lib/platforms";
 import { loadSettings } from "@/lib/settings";
 import { dayKey, formatInZone, shiftDayKey } from "@/lib/time";
@@ -89,7 +87,7 @@ export default async function AutopilotPage() {
         minStart={today}
         defaultStart={shiftDayKey(today, 1, zone)}
         defaultYoutube={current.workspace.youtubeChannelUrl ?? "https://www.youtube.com/@buildwithsamay"}
-        geminiReady={parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS")).length > 0 || process.env.AUTOPILOT_MOCK === "1"}
+        geminiReady={(await geminiConfigured()) || process.env.AUTOPILOT_MOCK === "1"}
         running={views.some((view) => ["QUEUED", "PLANNING", "RENDERING"].includes(view.status))}
       />
     ) : null}
@@ -100,9 +98,9 @@ export default async function AutopilotPage() {
       minStart={today}
       timezone={zone}
       keys={{
-        gemini: parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS")).length > 0,
-        fal: Boolean(env("FAL_KEY")),
-        ollama: await ollamaReady(),
+        gemini: await geminiConfigured(),
+        fal: false,
+        ollama: false,
         mock: process.env.AUTOPILOT_MOCK === "1",
       }}
       accounts={accounts

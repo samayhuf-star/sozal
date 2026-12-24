@@ -106,7 +106,7 @@ async function makePost(input: {
   // AI video without fal.ai: build the whole Reel from Gemini scene visuals (Gemini key pool) instead of a fal.ai clip.
   const geminiVideo = useAi && settings.look === "AI_VIDEO" && post.kind === "VIDEO" && !(await falConfigured());
   if (geminiVideo && !(await geminiConfigured())) {
-    throw new AutopilotSetupError("AI video needs a Gemini API key (or a fal.ai key) in Admin > Integrations.");
+    throw new AutopilotSetupError("AI video needs a Gemini API key in Settings > Integrations.");
   }
   if (useAi && post.imagePrompt && !geminiVideo) {
     const aspect = post.kind === "VIDEO" ? "9:16" : post.kind === "GIF" ? "1:1" : "4:5";

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { env } from "@/lib/env";
-import { parseGeminiKeys } from "@/lib/gemini-keys";
+import { currentGeminiKey } from "@/lib/gemini-pool";
 
 /**
  * Engine adapter for OpenShorts (MIT, https://github.com/mutonby/openshorts).
@@ -12,10 +12,10 @@ export function clipperBase() {
   return (env("CLIPPER_URL") ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 }
 
-function headers(extra?: Record<string, string>) {
+async function headers(extra?: Record<string, string>) {
   const h: Record<string, string> = { ...extra };
-  // The clipper takes one key; send the first key of the pool.
-  const gemini = parseGeminiKeys(env("GEMINI_API_KEY"), env("GEMINI_API_KEYS"))[0];
+  // The clipper takes one key; send the key the Gemini pool would use next (first enabled, non-exhausted key).
+  const gemini = await currentGeminiKey();
   if (gemini) h["X-Gemini-Key"] = gemini;
   return h;
 }
@@ -55,7 +55,7 @@ export async function startEngineJob(input: {
 }) {
   const res = await fetch(`${clipperBase()}/api/process`, {
     method: "POST",
-    headers: headers({ "content-type": "application/json" }),
+    headers: await headers({ "content-type": "application/json" }),
     body: JSON.stringify({
       url: input.url,
       acknowledged: true,
@@ -82,7 +82,7 @@ function num(value: unknown) {
 
 export async function engineStatus(jobId: string): Promise<EngineStatus | null> {
   const res = await fetch(`${clipperBase()}/api/status/${encodeURIComponent(jobId)}`, {
-    headers: headers(),
+    headers: await headers(),
     signal: AbortSignal.timeout(15000),
   }).catch(() => null);
   if (!res || !res.ok) return null;
@@ -113,7 +113,7 @@ export async function engineStatus(jobId: string): Promise<EngineStatus | null> 
 
 export async function downloadClip(videoPath: string) {
   if (!videoPath.startsWith("/videos/")) return null;
-  const res = await fetch(`${clipperBase()}${videoPath}`, { headers: headers(), signal: AbortSignal.timeout(120000) }).catch(() => null);
+  const res = await fetch(`${clipperBase()}${videoPath}`, { headers: await headers(), signal: AbortSignal.timeout(120000) }).catch(() => null);
   if (!res || !res.ok) return null;
   return Buffer.from(await res.arrayBuffer());
 }

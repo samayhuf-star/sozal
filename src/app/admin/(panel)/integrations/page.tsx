@@ -1,3 +1,5 @@
+import { GeminiKeysPanel } from "@/components/gemini-keys-panel";
+import { listGeminiKeys } from "@/lib/gemini-pool";
 import { AdminIntegrationsPanel } from "@/components/admin-integrations-panel";
 import { prisma } from "@/lib/db";
 import { integrationStatus, maskSecret } from "@/lib/settings";
@@ -14,6 +16,7 @@ export default async function AdminIntegrationsPage() {
       select: { id: true, name: true },
     }),
   ]);
+  const geminiKeys = await listGeminiKeys().catch(() => []);
 
   return (
     <div className="space-y-6">
@@ -31,6 +34,7 @@ export default async function AdminIntegrationsPage() {
           maskedSecret: maskSecret(hook.secret) ?? "••••",
         }))}
       />
+      <GeminiKeysPanel initialKeys={geminiKeys} />
     </div>
   );
 }

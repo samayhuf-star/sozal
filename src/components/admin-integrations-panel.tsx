@@ -30,8 +30,8 @@ const LABELS: Record<string, string> = {
   STRIPE_WEBHOOK_SECRET: "Stripe webhook secret",
   RESEND_API_KEY: "Resend API key",
   EMAIL_FROM: "Email sender",
-  GEMINI_API_KEY: "Gemini API key (Content Autopilot writing and pictures)",
-  FAL_KEY: "fal.ai key (Content Autopilot video clips)",
+  GEMINI_API_KEY: "Gemini API keys (managed in the Gemini API Keys panel below)",
+  FAL_KEY: "fal.ai key (disabled — Sozal uses Gemini exclusively)",
 };
 
 export function AdminIntegrationsPanel({
@@ -52,7 +52,7 @@ export function AdminIntegrationsPanel({
       <section className="space-y-3">
         <h2 className="text-lg font-semibold tracking-[-0.02em]">Keys</h2>
         <ul className="divide-y divide-divider rounded-xl border border-border bg-card shadow-card">
-          {integrations.map((item) => (
+          {integrations.filter((item) => item.name !== "GEMINI_API_KEY" && item.name !== "FAL_KEY").map((item) => (
             <li key={item.name} className="space-y-3 px-4 py-4 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>

@@ -752,3 +752,30 @@ model MarketingScheduleItem {
 
   @@index([kind, date])
 }
+
+/// Gemini API key pool (Settings -> Integrations). Sozal uses Gemini exclusively; requests use the
+/// first enabled, non-exhausted key by position and fail over to the next on quota/key errors.
+/// Keys are stored the same way as the existing admin integration overrides (AppSetting values).
+model GeminiKey {
+  id             String    @id @default(cuid())
+  label          String
+  position       Int       @default(0)
+  apiKey         String    @unique
+  /// Masked preview, e.g. "AQ.A...RBtA". The full key is never returned to the browser.
+  keyMask        String
+  enabled        Boolean   @default(true)
+  dailyLimit     Int       @default(1500)
+  /// Quota day (YYYY-MM-DD, Pacific time) the counters belong to.
+  usageDate      String    @default("")
+  requestsToday  Int       @default(0)
+  tokensToday    Int       @default(0)
+  errorsToday    Int       @default(0)
+  exhaustedAt    DateTime?
+  exhaustedUntil DateTime?
+  lastUsedAt     DateTime?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([position])
+}
