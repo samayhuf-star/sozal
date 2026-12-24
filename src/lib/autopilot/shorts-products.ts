@@ -21,7 +21,7 @@ export type ShortProduct = { key: string; name: string; facts: string; url: stri
 
 type StoreApp = { wrapperType?: string; trackId: number; trackName: string; trackViewUrl: string; description?: string; artworkUrl512?: string; screenshotUrls?: string[] };
 
-const MAX_SHOTS = 5;
+const MAX_SHOTS = 6;
 const MAX_PAGES = 20;
 const TTL_MS = 6 * 60 * 60_000;
 const cache = new Map<string, { at: number; product: ShortProduct }>();
@@ -104,7 +104,7 @@ async function storeProduct(item: StoreApp): Promise<ShortProduct> {
 type Page = {
   setViewport(value: object): Promise<void>;
   goto(url: string, options: object): Promise<unknown>;
-  evaluate<T, A extends unknown[]>(fn: (...args: A) => T, ...args: A): Promise<T>;
+  evaluate<T, A extends unknown[]>(fn: string | ((...args: A) => T), ...args: A): Promise<T>;
   screenshot(options: object): Promise<Uint8Array>;
 };
 type Puppeteer = { launch(options: object): Promise<{ newPage(): Promise<Page>; close(): Promise<void> }> };
@@ -116,7 +116,7 @@ function puppeteer(): Puppeteer {
   return createRequire(path.join(path.dirname(path.dirname(bin)), "index.js"))("puppeteer-core") as Puppeteer;
 }
 
-type Capture = { title: string; body: string; shots: string[] };
+type Capture = { title: string; body: string; shots: string[]; parts?: { title: string; elements: ReadScreen["elements"] }[] };
 
 /** Captures outlive restarts, and stand in when a site turns the server away. */
 const captureFile = (url: string) => path.join(process.cwd(), "storage", "shorts-pages", `${createHash("sha256").update(url).digest("hex").slice(0, 32)}.json`);
@@ -128,6 +128,8 @@ async function capturePage(url: string): Promise<Capture> {
     await page.setViewport({ width: 430, height: 932, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
     // Pages with chat widgets never go fully quiet, so a slow finish is not a failure.
     await page.goto(url, { waitUntil: "networkidle2", timeout: 30_000 }).catch(() => undefined);
+    // esbuild-based runners (tsx) wrap functions in a __name helper that the page does not have.
+    await page.evaluate("globalThis.__name ??= (fn) => fn");
     const text = await page.evaluate(() => {
       const meta = document.querySelector('meta[name="description"]')?.getAttribute("content") ?? "";
       return { title: document.querySelector("h1")?.textContent?.trim() || document.title, body: `${document.title}\n${meta}\n${document.body.innerText.slice(0, 2500)}` };
@@ -135,24 +137,58 @@ async function capturePage(url: string): Promise<Capture> {
     if (text.body.trim().length < 200) throw new Error("the page came out empty");
     if (isBlockPage(text.body)) throw new Error("the website showed a security check instead of the page");
     const bodies: Buffer[] = [];
+    const parts: NonNullable<Capture["parts"]> = [];
     for (const step of [0, 1, 2]) {
       const moved = await page.evaluate((n: number) => {
         const before = window.scrollY;
         window.scrollTo({ top: n * 760, behavior: "instant" });
-        // Cookie notices cover the page and are not part of the product.
+        // Cookie notices, feedback prompts and chat bubbles cover the page and are not part of the product.
         document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
-          if (getComputedStyle(el).position === "fixed" && /cookie/i.test(el.innerText ?? "")) el.style.visibility = "hidden";
+          if (getComputedStyle(el).position === "fixed" && (el.getBoundingClientRect().top > window.innerHeight * 0.4 || /cookie/i.test(el.innerText ?? ""))) el.style.visibility = "hidden";
         });
         return n === 0 || window.scrollY - before > 300;
       }, step);
       if (!moved) break;
       await new Promise((resolve) => setTimeout(resolve, 900));
+      parts.push(await page.evaluate(findParts));
       bodies.push(Buffer.from(await page.screenshot({ type: "jpeg", quality: 85 })));
     }
-    return { ...text, shots: bodies.map((body) => body.toString("base64")) };
+    return { ...text, shots: bodies.map((body) => body.toString("base64")), parts };
   } finally {
     await browser.close();
   }
+}
+
+/** Runs inside the page: its buttons, fields and cards with their exact places. Exact beats asking a model to look. */
+function findParts() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const clean = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
+  const found: { label: string; box: { x: number; y: number; w: number; h: number }; rank: number }[] = [];
+  document.querySelectorAll<HTMLElement>("button, a, input, select, [role=button], div, section, article, li, form").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    const middle = (r.top + r.height / 2) / H;
+    if (r.left < 0 || r.right > W || r.top < 70 || r.bottom > H || middle < 0.14 || middle > 0.8 || r.width < W * 0.25 || r.height < 34 || r.height > H * 0.42) return;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || Number(style.opacity) < 0.5) return;
+    const filled = !/rgba?\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) || style.backgroundImage !== "none";
+    const framed = parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderLeftWidth) > 0;
+    const press = el.matches("button, a, [role=button]");
+    if (!(filled || framed) || parseFloat(style.borderTopLeftRadius) < 6) return;
+    // Only what the visitor really sees: nothing covering it.
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!top || !(el.contains(top) || top.contains(el))) return;
+    const words = el.matches("input") ? el.getAttribute("placeholder") : el.matches("select") ? (el as HTMLSelectElement).selectedOptions[0]?.text : el.querySelector("h1, h2, h3, h4, strong, label")?.textContent || el.innerText?.split("\n").find((line) => line.trim().length > 1);
+    const label = (/[a-z0-9]{2}/i.test(words ?? "") ? clean(words) : clean(el.innerText)).slice(0, 40);
+    if (!/[a-z0-9]{2}/i.test(label)) return;
+    found.push({ label, box: { x: r.left / W, y: r.top / H, w: r.width / W, h: r.height / H }, rank: press && filled ? 0 : press ? 1 : el.matches("input, select") ? 2 : 3 });
+  });
+  const elements: typeof found = [];
+  for (const item of found.sort((a, b) => a.rank - b.rank || b.box.w * b.box.h - a.box.w * a.box.h)) {
+    if (elements.length < 5 && !elements.some((kept) => kept.label === item.label)) elements.push(item);
+  }
+  const heading = [...document.querySelectorAll<HTMLElement>("h1, h2, h3")].find((el) => { const r = el.getBoundingClientRect(); return r.top > 60 && r.bottom < H * 0.85 && r.height > 0; });
+  return { title: clean(heading?.innerText).slice(0, 60), elements: elements.map(({ label, box }) => ({ label, box })) };
 }
 
 /** A website page as a phone shows it: the top and two screens further down, plus its own words as facts. */
@@ -166,11 +202,12 @@ async function siteProduct(url: string, brandName: string): Promise<ShortProduct
   } catch (error) {
     page = await readFile(file, "utf8").then((raw) => JSON.parse(raw) as Capture, () => { throw error; });
   }
-  const bodies = page.shots.map((shot) => Buffer.from(shot, "base64"));
-  const fingerprint = createHash("sha256").update(page.body).digest("hex").slice(0, 16);
-  const found = await findScreens(`site:${url}`, `${fingerprint}:${bodies.length}`, bodies.map((body) => ({ mimeType: "image/jpeg", body })));
-  const titles = bodies.map((_, i) => found.find((item) => item.index === i)?.title ?? `Page, part ${i + 1}`);
-  const app: ShortApp = { shots: bodies.map((body, i) => ({ src: `data:image/jpeg;base64,${body.toString("base64")}`, ...jpegSize(body), screen: { x: 0, y: 0, w: 1, h: 1 }, elements: found.find((item) => item.index === i)?.elements ?? [] })) };
+  // Below the top, a screen with nothing to press or read at a glance is only a wall of text.
+  const keep = page.shots.map((_, i) => i).filter((i) => i === 0 || (page.parts?.[i]?.elements.length ?? 0) > 0);
+  const bodies = keep.map((i) => Buffer.from(page.shots[i], "base64"));
+  const parts = keep.map((i) => page.parts?.[i]);
+  const titles = bodies.map((_, i) => parts[i]?.title || `Page, part ${i + 1}`);
+  const app: ShortApp = { shots: bodies.map((body, i) => ({ src: `data:image/jpeg;base64,${body.toString("base64")}`, ...jpegSize(body), screen: { x: 0, y: 0, w: 1, h: 1 }, elements: parts[i]?.elements ?? [] })) };
   // The home page stands for the brand; any other page for the tool or course it is about.
   const name = new URL(url).pathname === "/" ? brandName : clip(page.title, 28);
   return { key: `site:${url}`, name, facts: page.body, url, screens: describe(app, titles), app };

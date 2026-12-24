@@ -44,7 +44,7 @@ function toBox(value: unknown): Box | null {
 }
 
 export function readScreens(raw: unknown, count: number): ReadScreen[] {
-  const pictures = (raw as { pictures?: unknown })?.pictures;
+  const pictures = Array.isArray(raw) ? raw : (raw as { pictures?: unknown })?.pictures;
   if (!Array.isArray(pictures)) return [];
   const seen = new Set<number>();
   return pictures.flatMap((item: { n?: unknown; usable?: unknown; title?: unknown; screen?: unknown; elements?: unknown }) => {

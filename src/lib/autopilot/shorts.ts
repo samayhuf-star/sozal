@@ -49,12 +49,15 @@ export async function writeShortsPlan(input: { brand: BrandProfile; settings: Au
     const why = new Map<number, string>();
     const made = new Map<number, WrittenShort>();
     for (let round = 0; round < ROUNDS && pending.length; round += 1) {
-      const result = await writeJsonBest<{ posts?: WrittenShort[] }>(
+      const answer = await writeJsonBest<{ posts?: WrittenShort[] } | WrittenShort[]>(
         buildShortsPrompt({ brand: input.brand, products: pending.map((slot) => productFor(slot.index)), dates: pending.map((slot) => slot.scheduledLocal.slice(0, 10)), recent: input.recent, usedHooks, retry }),
       );
+      // The lighter model sometimes drops the wrapper around the list, or around a single script.
+      const posts = Array.isArray(answer) ? answer : (answer.posts ?? ((answer as WrittenShort).hook ? [answer as WrittenShort] : []));
+      if (!posts.length) console.warn("[sozal] no Shorts scripts in the answer:", JSON.stringify(answer).slice(0, 200));
       retry = [];
       pending = pending.filter((slot, n) => {
-        const post = result.posts?.[n];
+        const post = posts[n];
         const product = productFor(slot.index);
         const problems = post ? shortProblems(post, { facts: `${facts}\n${product?.facts ?? ""}`, usedHooks, screens: product ? screenCount.get(product.key) : 0 }) : ["No script came back."];
         if (post && !problems.length) {
