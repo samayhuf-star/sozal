@@ -8,6 +8,7 @@ import { ScopedEmptyState, upcomingOnOtherBrands } from "@/components/queue-empt
 import { PostRating } from "@/components/post-rating";
 import { PlatformBadge, PlatformBadges } from "@/components/platform-badge";
 import { StatusPill } from "@/components/status-pill";
+import { VideoPreviewButton } from "@/components/video-preview";
 import { SyncButton } from "@/components/sync-button";
 import { Button } from "@/components/ui/button";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
@@ -70,7 +71,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const loaded = await load("post history", () => Promise.all([
     prisma.post.findMany({
       where,
-      include: { targets: { include: { socialAccount: true } } },
+      include: { targets: { include: { socialAccount: true } }, media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } } },
       orderBy: [{ publishedAt: { sort: "desc", nulls: "last" } }, { scheduledAt: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * PAGE,
       take: PAGE,
@@ -257,6 +258,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
               (acc, t) => ({ views: acc.views + (t.views ?? 0), likes: acc.likes + (t.likes ?? 0), comments: acc.comments + (t.comments ?? 0), shares: acc.shares + (t.shares ?? 0) }),
               { views: 0, likes: 0, comments: 0, shares: 0 },
             );
+            const video = post.media.map((item) => item.mediaAsset).find((asset) => asset.status === "ready" && (asset.kind === "VIDEO" || asset.contentType.startsWith("video/")));
+            const onYoutube = post.targets.find((t) => t.socialAccount.platform === "YOUTUBE" && t.platformUrl)?.platformUrl;
+            const playUrl = video ? `/api/media/file/${video.id}` : onYoutube;
             const ok = post.targets.filter((t) => t.status === "PUBLISHED" || t.status === "REMINDED").length;
             return (
               <li key={post.id} className="rounded-xl bg-card p-4 border border-border shadow-card">
@@ -272,6 +276,18 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <Link href={`/dashboard/posts/${post.id}`} className="mt-2 block truncate text-sm font-medium hover:underline">
                       {post.title || post.caption.slice(0, 110) || "Untitled"}
                     </Link>
+                    {playUrl ? (
+                      <div className="mt-2">
+                        <VideoPreviewButton
+                          title={post.title || post.caption.slice(0, 110) || "Untitled"}
+                          url={playUrl}
+                          vertical
+                          badges={[brands.get(post.workspaceId)?.name ?? "Brand"]}
+                          facts={[{ label: "Views", value: num(sum.views) }, { label: "Likes", value: num(sum.likes) }, { label: "Comments", value: num(sum.comments) }]}
+                          when={when ? formatInZone(when, zone) : null}
+                        />
+                      </div>
+                    ) : null}
                     <PostRating postId={post.id} initial={post.ownerRating} title={post.title || post.caption.slice(0, 60) || "Untitled"} />
                     {post.failureReason && post.status !== "PUBLISHED" ? <p role="alert" className="mt-2 rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs leading-5 break-words text-danger-ink">{post.failureReason}</p> : null}
                   </div>

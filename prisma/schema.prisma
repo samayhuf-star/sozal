@@ -660,6 +660,8 @@ model YouTubeScheduleDecision {
   /// Space separated tags without #, or null when not overridden.
   hashtagsOverride     String?
   thumbnailUrlOverride String?
+  /// Real YouTube tags (snippet.tags), comma separated. Not the same as hashtags, which live in the description.
+  youtubeTags          String?
   publishAtOverride    DateTime?
   /// When a scheduled Sozal post was removed: its old date, so Undo can put it back.
   previousScheduledAt  DateTime?

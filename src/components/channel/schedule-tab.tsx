@@ -1,10 +1,11 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { Clock, Film, Info, Repeat, Video } from "lucide-react";
+import { Clock, Film, Info, Play, Repeat, Video } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { VideoPreviewButton } from "@/components/video-preview";
 import { fmtDate, type ScheduledItem, type ChannelData } from "@/components/channel/types";
 import { formatDuration } from "@/lib/youtube/schedule-meta";
 
@@ -29,12 +30,31 @@ function fmtWhen(value: string, timeZone?: string) {
   }
 }
 
+type Media = ScheduledItem["media"][number];
+
+function playableMedia(item: ScheduledItem): Media | undefined {
+  return item.media.find((m) => m.status === "ready" && (m.kind === "VIDEO" || m.contentType.startsWith("video/")));
+}
+
+function previewProps(item: ScheduledItem, media: Media) {
+  return {
+    title: item.episode ?? item.title,
+    url: `/api/media/file/${media.id}`,
+    poster: media.thumbnailUrl,
+    vertical: media.resolution ? isVertical(media.resolution) : true,
+    badges: [item.status === "DRAFT" ? "Draft" : "Scheduled", ...(media.resolution ? [media.resolution] : [])],
+    when: item.scheduledAt ? `Goes out ${fmtWhen(item.scheduledAt)}` : "No date set",
+  };
+}
+
 function Thumb({ item }: { item: ScheduledItem }) {
   const media = item.media.find((m) => m.thumbnailUrl) ?? item.media[0];
   const [failed, setFailed] = useState(false);
   const duration = media?.durationSec ?? null;
-  return (
-    <div className="relative aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary sm:w-24">
+  const playable = playableMedia(item);
+  const frame = "relative block aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary sm:w-24";
+  const inner = (
+    <>
       {media?.thumbnailUrl && !failed ? (
         <img src={media.thumbnailUrl} alt={item.episode ? `Thumbnail: ${item.episode}` : `Thumbnail: ${item.title}`} loading="lazy" className="h-full w-full object-cover" onError={() => setFailed(true)} />
       ) : (
@@ -44,8 +64,10 @@ function Thumb({ item }: { item: ScheduledItem }) {
         </div>
       )}
       {duration !== null && <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 py-0.5 text-[10px] font-medium text-white">{formatDuration(duration)}</span>}
-    </div>
+      {playable ? <span className="absolute inset-0 grid place-items-center bg-black/10 transition-colors group-hover:bg-black/35"><span className="grid size-9 place-items-center rounded-full bg-black/70 text-white"><Play className="size-4 translate-x-px fill-current" aria-hidden /></span></span> : null}
+    </>
   );
+  return playable ? <VideoPreviewButton {...previewProps(item, playable)} className={"group cursor-pointer " + frame}>{inner}</VideoPreviewButton> : <div className={frame}>{inner}</div>;
 }
 
 function Description({ text }: { text: string }) {
@@ -74,6 +96,7 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
 
 export function Row({ item, dated }: { item: ScheduledItem; dated: boolean }) {
   const media = item.media[0];
+  const playable = playableMedia(item);
   const captionRepeats = item.repeats.filter((r) => r.sameCaption);
   const mediaRepeats = item.repeats.filter((r) => r.sameMedia && !r.sameCaption);
   const connectedTargets = item.targets.filter((t) => t.connected);
@@ -101,6 +124,8 @@ export function Row({ item, dated }: { item: ScheduledItem; dated: boolean }) {
             "No date set"
           )}
         </p>
+
+        {playable ? <VideoPreviewButton {...previewProps(item, playable)} label="Preview video" /> : null}
 
         <Description text={item.description} />
 

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { fitTitle } from "@/lib/youtube/metadata-rules";
 import { env } from "@/lib/env";
 import { failureText, GENERIC_FAILURE, redactUpstream } from "@/lib/postforme/error-text";
 import { nextCursor } from "@/lib/postforme/cursor";
@@ -168,6 +169,19 @@ function withAccountChooser(platform: string, url: string) {
   }
 }
 
+/** YouTube title (100 characters at most), real tags and the thumbnail. Null when there is nothing to set. */
+export function youtubeConfiguration(input: Pick<CreateRemotePostInput, "title" | "youtube" | "mediaUrls">): Record<string, unknown> | null {
+  const tags = input.youtube?.tags ?? [];
+  const thumbnail = input.youtube?.thumbnailUrl ?? null;
+  if (!input.title && tags.length === 0 && !thumbnail) return null;
+  return {
+    ...(input.title ? { title: fitTitle(input.title) } : {}),
+    privacy_status: "public",
+    ...(tags.length ? { tags } : {}),
+    ...(thumbnail && input.mediaUrls.length ? { media: input.mediaUrls.map((url, index) => (index === 0 ? { url, thumbnail_url: thumbnail } : { url })) } : {}),
+  };
+}
+
 /** Networks where Post for Me's own project redirect must be used. */
 const NO_REDIRECT_OVERRIDE = new Set(["linkedin"]);
 
@@ -231,7 +245,8 @@ export const liveAdapter: PostForMeAdapter = {
       })),
     };
     if (input.scheduledAt) payload.scheduled_at = input.scheduledAt;
-    if (input.title) payload.platform_configurations = { youtube: { title: input.title, privacy_status: "public" } };
+    const youtube = youtubeConfiguration(input);
+    if (youtube) payload.platform_configurations = { youtube };
     const body = await request<Record<string, unknown>>("/v1/social-posts", {
       method: "POST",
       body: JSON.stringify(payload),

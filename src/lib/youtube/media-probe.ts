@@ -23,7 +23,7 @@ const CACHE_DIR = path.join(os.tmpdir(), "sozal-schedule-media");
 const probeCache = new Map<string, ProbedMedia>();
 const inflightThumb = new Map<string, Promise<Buffer | null>>();
 
-function run(args: string[], timeoutMs: number): Promise<{ ok: boolean; stdout: Buffer; stderr: string }> {
+export function runFfmpeg(args: string[], timeoutMs: number): Promise<{ ok: boolean; stdout: Buffer; stderr: string }> {
   return new Promise((resolve) => {
     execFile(ffmpegBin(), args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, encoding: "buffer" }, (error, stdout, stderr) => {
       resolve({ ok: !error, stdout: Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout ?? ""), stderr: Buffer.isBuffer(stderr) ? stderr.toString("utf8") : String(stderr ?? "") });
@@ -32,7 +32,7 @@ function run(args: string[], timeoutMs: number): Promise<{ ok: boolean; stdout: 
 }
 
 /** Local path of a stored asset, or null when it is only in remote storage / missing. */
-async function localFile(storageKey: string): Promise<string | null> {
+export async function localFile(storageKey: string): Promise<string | null> {
   if (r2Configured()) return null;
   const file = localPath(storageKey);
   try {
@@ -50,7 +50,7 @@ export async function probeMedia(assetId: string, storageKey: string, sizeBytes:
   const file = await localFile(storageKey);
   if (!file) return { durationSec: null, resolution: null };
   // ffmpeg -i with no output prints the container info on stderr and exits non-zero; that is expected.
-  const { stderr } = await run(["-hide_banner", "-i", file], 15_000);
+  const { stderr } = await runFfmpeg(["-hide_banner", "-i", file], 15_000);
   const result = { durationSec: parseFfmpegDuration(stderr), resolution: parseFfmpegResolution(stderr) };
   if (result.durationSec !== null || result.resolution !== null) probeCache.set(key, result);
   return result;
@@ -69,9 +69,9 @@ export async function thumbnailFor(assetId: string, storageKey: string, sizeByte
   const job = (async () => {
     const file = await localFile(storageKey);
     if (!file) return null;
-    let out = await run(["-hide_banner", "-loglevel", "error", "-ss", "1", "-i", file, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"], 20_000);
+    let out = await runFfmpeg(["-hide_banner", "-loglevel", "error", "-ss", "1", "-i", file, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"], 20_000);
     if (!out.ok || out.stdout.length === 0) {
-      out = await run(["-hide_banner", "-loglevel", "error", "-i", file, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"], 20_000);
+      out = await runFfmpeg(["-hide_banner", "-loglevel", "error", "-i", file, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"], 20_000);
     }
     if (!out.ok || out.stdout.length === 0) return null;
     await mkdir(CACHE_DIR, { recursive: true }).catch(() => undefined);

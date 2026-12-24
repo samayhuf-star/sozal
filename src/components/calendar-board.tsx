@@ -147,7 +147,7 @@ export function CalendarBoard({ view, days, canEdit = false, accounts = [] }: { 
               ) : null}
               <Link href={`/dashboard/posts/${post.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-3">
-                  <PostMediaPreview media={post.media ?? []} compact />
+                  <PostMediaPreview media={post.media ?? []} compact title={post.title} />
                   <span className="min-w-0">
                     <span className="text-muted-foreground tabular-nums">
                       {post.day} · {post.time}
@@ -378,7 +378,7 @@ const COMPACT_CHIP = "h-[18px] min-w-0 items-center justify-center gap-1 overflo
 function FullBody({ post }: { post: CalendarChip }) {
   return (
     <span className="flex items-start gap-2">
-      <PostMediaPreview media={post.media ?? []} compact className="size-9" />
+      <PostMediaPreview media={post.media ?? []} compact className="size-9" title={post.title} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1 text-muted-foreground">
           <span className={`inline-block size-1.5 shrink-0 rounded-full ${TONES[post.tone].dot}`} aria-hidden />

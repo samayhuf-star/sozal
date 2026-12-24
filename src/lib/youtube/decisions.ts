@@ -9,6 +9,8 @@ import { schedulePostJob } from "@/lib/publishing";
 import { feedSlotKey, isAgenticAiTitle, joinCaption, nextDecision, parseBdtLocal, parseKey, rescheduleDelta, splitCaption, type Decision, type DecisionAction } from "@/lib/youtube/approval";
 import { getYoutubeEpisodes, type EpisodeSlot } from "@/lib/youtube/episode-feed";
 import { appUrl } from "@/lib/env";
+import { optimizeEverything } from "@/lib/youtube/full-optimize";
+import { fitTags, parseTags } from "@/lib/youtube/metadata-rules";
 import { optimizeVideo, type OptimizeResult } from "@/lib/youtube/optimizer";
 import { parseHashtagInput } from "@/lib/youtube/post-score";
 import { analyseThumbnail } from "@/lib/youtube/thumbnail-fetch";
@@ -26,8 +28,9 @@ export async function loadDecisions(keys?: string[]): Promise<Map<string, Decisi
 export type ActionInput =
   | { action: DecisionAction; keys: string[]; note?: string }
   | { action: "optimize"; keys: string[] }
+  | { action: "undo-optimize"; keys: string[] }
   | { action: "reschedule"; keys: string[]; request: { mode: "shift"; days: number } | { mode: "set"; at: string } }
-  | { action: "edit"; key: string; title?: string; description?: string; hashtags?: string[]; thumbnailUrl?: string | null; publishAt?: string | null };
+  | { action: "edit"; key: string; title?: string; description?: string; hashtags?: string[]; tags?: string[]; thumbnailUrl?: string | null; publishAt?: string | null };
 
 export interface ActionResult {
   key: string;
@@ -44,20 +47,24 @@ export interface OptimizeLog {
   changes: string[];
   at: string;
   auto: boolean;
+  /** The thumbnail this feature made, so a later run may replace it (an image the owner chose is never replaced). */
+  cover?: string | null;
+  /** True after Undo: the original text is back. */
+  restored?: boolean;
   /** The text before the first run, so it can always be put back. */
   original?: { title: string | null; description?: string | null; hashtags?: string | null; caption?: string; youtubeCaption?: string | null; thumbnailUrl: string | null };
 }
 
-type PostState = { id: string; workspaceId: string; status: string; scheduledAt: Date | null; jobId: string | null; title: string | null; caption: string; postformePostId: string | null; ytTargets: number; otherTargets: number; ytCaption: string | null; hasMedia: boolean };
+type PostState = { id: string; workspaceId: string; status: string; scheduledAt: Date | null; jobId: string | null; title: string | null; caption: string; postformePostId: string | null; ytTargets: number; otherTargets: number; ytCaption: string | null; hasMedia: boolean; brand: string; video: { id: string; storageKey: string; sizeBytes: number } | null };
 
 async function loadPosts(ids: string[]): Promise<Map<string, PostState>> {
   const posts = await prisma.post.findMany({
     where: { id: { in: ids } },
-    select: { id: true, workspaceId: true, status: true, scheduledAt: true, jobId: true, title: true, caption: true, postformePostId: true, targets: { select: { captionOverride: true, socialAccount: { select: { platform: true } } } }, _count: { select: { media: true } } },
+    select: { id: true, workspaceId: true, status: true, scheduledAt: true, jobId: true, title: true, caption: true, postformePostId: true, targets: { select: { captionOverride: true, socialAccount: { select: { platform: true } } } }, _count: { select: { media: true } }, workspace: { select: { name: true } }, media: { orderBy: { sortOrder: "asc" }, select: { mediaAsset: { select: { id: true, kind: true, contentType: true, storageKey: true, sizeBytes: true, status: true } } } } },
   });
   return new Map(posts.map((post) => {
     const youtube = post.targets.filter((t) => t.socialAccount.platform === "YOUTUBE");
-    return [post.id, { ...post, ytTargets: youtube.length, otherTargets: post.targets.length - youtube.length, ytCaption: youtube.map((t) => t.captionOverride?.trim()).find(Boolean) || null, hasMedia: post._count.media > 0 }];
+    return [post.id, { ...post, ytTargets: youtube.length, otherTargets: post.targets.length - youtube.length, ytCaption: youtube.map((t) => t.captionOverride?.trim()).find(Boolean) || null, hasMedia: post._count.media > 0, brand: post.workspace.name, video: post.media.map((m) => m.mediaAsset).find((asset) => asset.status === "ready" && (asset.kind === "VIDEO" || asset.contentType.startsWith("video/"))) ?? null }];
   }));
 }
 
@@ -71,9 +78,18 @@ async function saveYoutubeCaption(post: PostState, caption: string) {
   await prisma.postTarget.updateMany({ where: { postId: post.id, captionOverride: { not: null }, socialAccount: { platform: "YOUTUBE" } }, data: { captionOverride: caption } });
 }
 
+/** Titles of the most viewed YouTube videos of a brand, as examples of what already works there. */
+async function bestTitles(workspaceId: string): Promise<string[]> {
+  const rows = await prisma.postTarget.findMany({ where: { status: "PUBLISHED", views: { gt: 0 }, socialAccount: { platform: "YOUTUBE", workspaceId } }, orderBy: { views: "desc" }, take: 6, select: { post: { select: { title: true } } } });
+  return [...new Set(rows.map((row) => row.post.title?.trim()).filter((title): title is string => Boolean(title)))];
+}
+
+const coverOf = (log: unknown): string | null => (log && typeof log === "object" ? ((log as Partial<OptimizeLog>).cover ?? null) : null);
+
 /** The snapshot from the first Optimize run, if there is one. */
 function firstOriginal(log: unknown): OptimizeLog["original"] | undefined {
-  return log && typeof log === "object" ? (log as Partial<OptimizeLog>).original : undefined;
+  // After Undo the current text is the owner's own again, so the next run takes a fresh snapshot.
+  return log && typeof log === "object" && !(log as Partial<OptimizeLog>).restored ? (log as Partial<OptimizeLog>).original : undefined;
 }
 
 const decisionData = (decision: Decision, actorId: string, note?: string): Prisma.YouTubeScheduleDecisionUncheckedUpdateInput => ({ decision, decidedAt: new Date(), decidedByUserId: actorId, ...(note !== undefined ? { note } : {}) });
@@ -164,7 +180,10 @@ export async function applyAction(actorId: string, input: ActionInput, options: 
         if (slot) {
           const item = feedItem(slot, row ? toDecisionView(row) : null);
           const siblingTitles = [...slots.values()].filter((other) => other.courseName === slot.courseName && feedSlotKey(other) !== key).map((other) => other.episodeName);
-          const result = optimizeVideo({ title: item.title, description: item.description, hashtags: item.hashtags, thumbnailUrl: item.thumbnailUrl, customThumbnail: item.customThumbnail, course: item.course, episodeNumber: slot.episodeNumber, thumbnailAnalysis: await analyseThumbnail(item.thumbnailUrl), siblingTitles }, appUrl());
+          const request = { title: item.title, description: item.description, hashtags: item.hashtags, thumbnailUrl: item.thumbnailUrl, customThumbnail: item.customThumbnail, course: item.course, episodeNumber: slot.episodeNumber, thumbnailAnalysis: await analyseThumbnail(item.thumbnailUrl), siblingTitles };
+          // The automatic run on page load only does the quick clean-up. The button does the full job.
+          const full = options.auto ? null : await optimizeEverything({ ...request, brand: null, workspaceId: null, media: null, bestTitles: [], tags: item.tags, previousCover: null }, appUrl());
+          const result = full ?? optimizeVideo(request, appUrl());
           const original = firstOriginal(row?.optimizeLog) ?? { title: row?.titleOverride ?? null, description: row?.descriptionOverride ?? null, hashtags: row?.hashtagsOverride ?? null, thumbnailUrl: row?.thumbnailUrlOverride ?? null };
           const log: OptimizeLog = { before: result.before, after: result.after, changes: [...result.changes, ...result.advice.map((note) => "Not fixed, needs you: " + note)], at: new Date().toISOString(), auto: Boolean(options.auto), original };
           await upsertDecision(key, parsed, {
@@ -172,6 +191,7 @@ export async function applyAction(actorId: string, input: ActionInput, options: 
             descriptionOverride: result.description.trim() || null,
             hashtagsOverride: result.hashtags.length ? result.hashtags.join(" ") : null,
             thumbnailUrlOverride: result.thumbnailUrl || null,
+            ...(full ? { youtubeTags: full.tags.join(",") || null } : {}),
             optimizedAt: new Date(),
             optimizeLog: log as unknown as Prisma.InputJsonValue,
           });
@@ -180,18 +200,39 @@ export async function applyAction(actorId: string, input: ActionInput, options: 
           if (!["DRAFT", "SCHEDULED"].includes(post.status) || post.postformePostId) throw new Error("This post can no longer be edited.");
           const current = splitCaption(post.ytCaption ?? post.caption);
           const thumb = row?.thumbnailUrlOverride ?? null;
-          const result = optimizeVideo({ title: post.title ?? "", description: current.body, hashtags: current.hashtags, thumbnailUrl: thumb ?? (post.hasMedia ? "/thumb" : null), customThumbnail: Boolean(thumb), course: null, episodeNumber: null, keepThumbnail: true, thumbnailAnalysis: await analyseThumbnail(thumb) }, appUrl());
+          const request = { title: post.title ?? "", description: current.body, hashtags: current.hashtags, thumbnailUrl: thumb ?? (post.hasMedia ? "/thumb" : null), customThumbnail: Boolean(thumb), course: null, episodeNumber: null, keepThumbnail: true, thumbnailAnalysis: await analyseThumbnail(thumb) };
+          const full = options.auto ? null : await optimizeEverything({ ...request, brand: post.brand, workspaceId: post.workspaceId, media: post.video, bestTitles: await bestTitles(post.workspaceId), tags: parseTags(row?.youtubeTags), previousCover: coverOf(row?.optimizeLog) }, appUrl());
+          const result = full ?? optimizeVideo(request, appUrl());
           const caption = joinCaption(result.description, result.hashtags);
           if (caption.length > 5000) throw new Error("The description is too long.");
           const original = firstOriginal(row?.optimizeLog) ?? { title: post.title, caption: post.caption, youtubeCaption: post.ytCaption, thumbnailUrl: thumb };
           const log: OptimizeLog = { before: result.before, after: result.after, changes: [...result.changes, ...result.advice.map((note) => "Not fixed, needs you: " + note)], at: new Date().toISOString(), auto: Boolean(options.auto), original };
           if (result.title !== post.title) await prisma.post.update({ where: { id: post.id }, data: { title: result.title.slice(0, 150) } });
           await saveYoutubeCaption(post, caption);
-          await upsertDecision(key, parsed, { optimizedAt: new Date(), optimizeLog: log as unknown as Prisma.InputJsonValue });
+          if (full) log.cover = full.cover ?? coverOf(row?.optimizeLog);
+          await upsertDecision(key, parsed, { ...(full ? { youtubeTags: full.tags.join(",") || null, ...(full.cover ? { thumbnailUrlOverride: full.cover } : {}) } : {}), optimizedAt: new Date(), optimizeLog: log as unknown as Prisma.InputJsonValue });
           results.push({ key, ok: true, optimized: result });
         }
         await audit({ actorId, action: "youtube.schedule.optimize" + (options.auto ? ".auto" : ""), entityType: post ? "post" : "youtube_slot", entityId: post?.id ?? key, metadata: { key } });
         continue;
+      } else if (input.action === "undo-optimize") {
+        const row = decisions.get(key);
+        const original = firstOriginal(row?.optimizeLog);
+        if (!row || !original) throw new Error("There is no earlier text to go back to.");
+        const last = row.optimizeLog as unknown as OptimizeLog;
+        const log: OptimizeLog = { before: last.after, after: last.before, changes: ["Your original title, description, hashtags and thumbnail are back"], at: new Date().toISOString(), auto: false, original, restored: true };
+        const data: Prisma.YouTubeScheduleDecisionUncheckedUpdateInput = { youtubeTags: null, thumbnailUrlOverride: original.thumbnailUrl, optimizeLog: log as unknown as Prisma.InputJsonValue };
+        if (post) {
+          if (!["DRAFT", "SCHEDULED"].includes(post.status) || post.postformePostId) throw new Error("This post can no longer be edited.");
+          await prisma.post.update({ where: { id: post.id }, data: { title: original.title, ...(post.otherTargets === 0 && original.caption !== undefined ? { caption: original.caption } : {}) } });
+          await prisma.postTarget.updateMany({ where: { postId: post.id, socialAccount: { platform: "YOUTUBE" } }, data: { captionOverride: original.youtubeCaption ?? null } });
+        } else {
+          data.titleOverride = original.title;
+          data.descriptionOverride = original.description ?? null;
+          data.hashtagsOverride = original.hashtags ?? null;
+        }
+        await upsertDecision(key, parsed, data);
+        await audit({ actorId, action: "youtube.schedule.undo-optimize", entityType: post ? "post" : "youtube_slot", entityId: post?.id ?? key, metadata: { key } });
       } else if (input.action === "reschedule") {
         if (post) {
           if (post.status !== "SCHEDULED" || !post.scheduledAt) throw new Error("Only scheduled posts can be moved.");
@@ -229,11 +270,12 @@ export async function applyAction(actorId: string, input: ActionInput, options: 
             await prisma.post.update({ where: { id: post.id }, data: { scheduledAt: publishAt } });
             await schedulePostJob(post.id, publishAt);
           }
-          if (edit.thumbnailUrl !== undefined) await upsertDecision(key, parsed, { thumbnailUrlOverride: edit.thumbnailUrl?.trim() || null });
+          if (edit.thumbnailUrl !== undefined || edit.tags) await upsertDecision(key, parsed, { ...(edit.thumbnailUrl !== undefined ? { thumbnailUrlOverride: edit.thumbnailUrl?.trim() || null } : {}), ...(edit.tags ? { youtubeTags: fitTags(edit.tags, 60).join(",") || null } : {}) });
         } else {
           const data: Prisma.YouTubeScheduleDecisionUncheckedUpdateInput = {};
           if (edit.title !== undefined) data.titleOverride = edit.title.trim() || null;
           if (edit.description !== undefined) data.descriptionOverride = edit.description.trim() || null;
+          if (edit.tags) data.youtubeTags = fitTags(edit.tags, 60).join(",") || null;
           if (hashtags) data.hashtagsOverride = hashtags.length ? hashtags.join(" ") : null;
           if (edit.thumbnailUrl !== undefined) data.thumbnailUrlOverride = edit.thumbnailUrl?.trim() || null;
           if (edit.publishAt !== undefined) data.publishAtOverride = publishAt;

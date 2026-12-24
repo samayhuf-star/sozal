@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Play } from "lucide-react";
 
+import { VideoPreviewButton } from "@/components/video-preview";
+
 export type PostMediaItem = {
   id: string;
   url: string;
@@ -30,17 +32,21 @@ export function PostMediaPreview({
   media,
   compact = false,
   className,
+  title,
 }: {
   media: PostMediaItem[];
   compact?: boolean;
   className?: string;
+  /** Heading of the player. */
+  title?: string;
 }) {
   if (!media.length) return null;
 
   if (compact) {
-    const first = media[0];
-    return (
-      <span className={`relative inline-block size-10 shrink-0 overflow-hidden rounded-md bg-secondary ${className ?? ""}`}>
+    const first = media.find((item) => item.kind === "VIDEO") ?? media[0];
+    const frame = `relative inline-block size-10 shrink-0 overflow-hidden rounded-md bg-secondary ${className ?? ""}`;
+    const inner = (
+      <>
         {first.kind === "VIDEO" ? (
           <video src={first.url} muted playsInline preload="metadata" className="size-full object-cover" />
         ) : (
@@ -48,7 +54,7 @@ export function PostMediaPreview({
           <img src={first.url} alt="" className="size-full object-cover" />
         )}
         {isPlayable(first) ? (
-          <span className="absolute inset-0 grid place-items-center bg-black/25">
+          <span className="absolute inset-0 grid place-items-center bg-black/25 transition-colors group-hover:bg-black/45">
             <Play className="size-3 fill-white text-white" />
           </span>
         ) : null}
@@ -57,8 +63,11 @@ export function PostMediaPreview({
             {media.length}
           </span>
         ) : null}
-      </span>
+      </>
     );
+    // The play icon really plays the video, also inside the calendar's links and draggable chips.
+    if (first.kind === "VIDEO") return <VideoPreviewButton title={title ?? "Video"} url={first.url} vertical className={"group cursor-pointer " + frame}>{inner}</VideoPreviewButton>;
+    return <span className={frame}>{inner}</span>;
   }
 
   return (

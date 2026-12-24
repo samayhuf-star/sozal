@@ -4,6 +4,8 @@
  */
 import type { ScheduledItem } from "@/lib/youtube/channel";
 import { applyOverrides, DEFAULT_DECISION, feedSlotKey, postSlotKey, splitCaption, toBdtLocal, type Decision } from "@/lib/youtube/approval";
+import { courseVideoUrl } from "@/lib/youtube/course-videos";
+import { parseTags, SHORT_MAX_SECONDS } from "@/lib/youtube/metadata-rules";
 import type { EpisodeSlot } from "@/lib/youtube/episode-feed";
 import type { ThumbnailAnalysis } from "@/lib/youtube/thumbnail-analysis";
 import type { SimilarPerformance } from "@/lib/youtube/post-score";
@@ -18,6 +20,7 @@ export interface DecisionView {
   previousScheduledAt: string | null;
   decidedAt: string | null;
   optimizeLog?: OptimizeSummary | null;
+  youtubeTags?: string | null;
 }
 
 /** What the last Optimize run changed (stored as JSON on the decision row). */
@@ -27,6 +30,10 @@ export interface OptimizeSummary {
   changes: string[];
   at: string;
   auto: boolean;
+  /** True when the text from before Optimize was saved and can be put back. */
+  canUndo?: boolean;
+  /** The last action was Undo. */
+  restored?: boolean;
 }
 
 export interface VideoItem {
@@ -38,6 +45,11 @@ export interface VideoItem {
   subtitle: string | null;
   description: string;
   hashtags: string[];
+  /** Real YouTube tags (snippet.tags), hidden from viewers. */
+  tags: string[];
+  /** Vertical and up to 3 minutes. */
+  isShort: boolean;
+  durationSec: number | null;
   thumbnailUrl: string | null;
   customThumbnail: boolean;
   videoUrl: string | null;
@@ -84,7 +96,10 @@ export function feedItem(slot: EpisodeSlot, row?: DecisionView | null): VideoIte
     hashtags: merged.hashtags,
     thumbnailUrl: merged.thumbnailUrl,
     customThumbnail: merged.customThumbnail,
-    videoUrl: slot.videoUrl,
+    tags: parseTags(row?.youtubeTags),
+    isShort: false,
+    durationSec: null,
+    videoUrl: slot.videoUrl ?? courseVideoUrl(slot.courseName, slot.episodeNumber),
     duration: slot.duration,
     publishAt: merged.publishAt,
     publishAtLocal: toBdtLocal(merged.publishAt),
@@ -116,6 +131,9 @@ export function postItem(item: ScheduledItem & { brand: string }, row?: Decision
     hashtags: merged.hashtags,
     thumbnailUrl: merged.thumbnailUrl,
     customThumbnail: merged.customThumbnail,
+    tags: parseTags(row?.youtubeTags),
+    isShort: isShortVideo(media?.resolution, media?.durationSec),
+    durationSec: media?.durationSec ?? null,
     videoUrl: media && media.contentType.startsWith("video/") ? "/api/media/file/" + media.id : null,
     duration: media?.durationSec !== null && media?.durationSec !== undefined ? formatSeconds(media.durationSec) : null,
     publishAt: item.scheduledAt,
@@ -132,6 +150,11 @@ export function postItem(item: ScheduledItem & { brand: string }, row?: Decision
   };
 }
 
+function isShortVideo(resolution: string | null | undefined, seconds: number | null | undefined) {
+  const [w, h] = (resolution ?? "").split("x").map(Number);
+  return Boolean(w && h && h > w) && (seconds === null || seconds === undefined || seconds <= SHORT_MAX_SECONDS);
+}
+
 function formatSeconds(seconds: number) {
   const total = Math.round(seconds);
   return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
@@ -141,10 +164,10 @@ function readLog(value: unknown): OptimizeSummary | null {
   if (!value || typeof value !== "object") return null;
   const log = value as Record<string, unknown>;
   if (typeof log.before !== "number" || typeof log.after !== "number" || !Array.isArray(log.changes)) return null;
-  return { before: log.before, after: log.after, changes: log.changes.filter((c): c is string => typeof c === "string"), at: typeof log.at === "string" ? log.at : "", auto: log.auto === true };
+  return { before: log.before, after: log.after, changes: log.changes.filter((c): c is string => typeof c === "string"), at: typeof log.at === "string" ? log.at : "", auto: log.auto === true, canUndo: Boolean(log.original) && log.restored !== true, restored: log.restored === true };
 }
 
-export function toDecisionView(row: { decision: Decision; titleOverride: string | null; descriptionOverride: string | null; hashtagsOverride: string | null; thumbnailUrlOverride: string | null; publishAtOverride: Date | null; previousScheduledAt: Date | null; decidedAt: Date | null; optimizeLog?: unknown }): DecisionView {
+export function toDecisionView(row: { decision: Decision; titleOverride: string | null; descriptionOverride: string | null; hashtagsOverride: string | null; thumbnailUrlOverride: string | null; publishAtOverride: Date | null; previousScheduledAt: Date | null; decidedAt: Date | null; optimizeLog?: unknown; youtubeTags?: string | null }): DecisionView {
   return {
     decision: row.decision,
     titleOverride: row.titleOverride,
@@ -155,5 +178,6 @@ export function toDecisionView(row: { decision: Decision; titleOverride: string 
     previousScheduledAt: row.previousScheduledAt?.toISOString() ?? null,
     decidedAt: row.decidedAt?.toISOString() ?? null,
     optimizeLog: readLog(row.optimizeLog),
+    youtubeTags: row.youtubeTags ?? null,
   };
 }

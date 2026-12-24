@@ -127,6 +127,7 @@ export default async function UpcomingPage() {
                 <PostMediaPreview
                   key="media"
                   compact
+                  title={post.title || title}
                   media={post.media.map((item) => ({
                     id: item.mediaAsset.id,
                     url: item.mediaAsset.publicUrl ?? `/api/media/file/${item.mediaAssetId}`,

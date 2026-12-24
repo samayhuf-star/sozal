@@ -60,6 +60,8 @@ export interface CreateRemotePostInput {
   accountIds: string[];
   mediaUrls: string[];
   captionOverrides: { accountId: string; caption: string }[];
+  /** Extra YouTube settings. The thumbnail belongs to the first media file. */
+  youtube?: { tags: string[]; thumbnailUrl: string | null };
 }
 
 export interface CreatedRemotePost {
