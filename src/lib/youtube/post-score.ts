@@ -128,7 +128,9 @@ function scoreHashtags(input: ScoreInput): ScoreFactor {
   const sizedOk = tags.every((tag) => tag.length >= 3 && tag.length <= 25);
   const cleanPts = unique && sizedOk ? 20 : 0;
   const haystack = (input.title + " " + input.description + " " + (input.course ?? "")).toLowerCase();
-  const relevantPts = tags.some((tag) => haystack.includes(tag.toLowerCase().slice(0, Math.max(3, Math.min(tag.length, 6))))) ? 20 : 0;
+  // Tags are written without spaces (#VibeCoding), so also match against the text with spaces and dashes removed.
+  const squashed = haystack.replace(/[^\p{L}\p{N}]+/gu, "");
+  const relevantPts = tags.some((tag) => { const head = tag.toLowerCase().slice(0, Math.max(3, Math.min(tag.length, 6))); return haystack.includes(head) || squashed.includes(head); }) ? 20 : 0;
   const tips: string[] = [];
   if (countPts < 60) tips.push("use 3-8 tags (now " + tags.length + ")");
   if (!cleanPts) tips.push("remove duplicates and keep tags 3-25 characters");

@@ -185,7 +185,8 @@ export async function applyAction(actorId: string, input: ActionInput, options: 
           const log: OptimizeLog = { before: result.before, after: result.after, changes: result.changes, at: new Date().toISOString(), auto: Boolean(options.auto), original };
           if (result.title !== post.title) await prisma.post.update({ where: { id: post.id }, data: { title: result.title.slice(0, 150) } });
           await saveYoutubeCaption(post, caption);
-          await upsertDecision(key, parsed, { optimizedAt: new Date(), optimizeLog: log as unknown as Prisma.InputJsonValue });
+          const newThumb = result.thumbnailUrl && result.thumbnailUrl !== "/thumb" && result.thumbnailUrl !== thumb ? { thumbnailUrlOverride: result.thumbnailUrl } : {};
+          await upsertDecision(key, parsed, { ...newThumb, optimizedAt: new Date(), optimizeLog: log as unknown as Prisma.InputJsonValue });
           results.push({ key, ok: true, optimized: result });
         }
         await audit({ actorId, action: "youtube.schedule.optimize" + (options.auto ? ".auto" : ""), entityType: post ? "post" : "youtube_slot", entityId: post?.id ?? key, metadata: { key } });
