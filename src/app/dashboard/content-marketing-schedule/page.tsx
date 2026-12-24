@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { ContentMarketingCalendar } from "@/components/content-marketing-calendar";
 import { requireUser } from "@/lib/auth";
-import { getContentMarketingSchedule } from "@/lib/content-marketing/schedule";
+import { getMergedMarketingSchedule as getContentMarketingSchedule } from "@/lib/content-marketing/local";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Content Marketing Schedule" };

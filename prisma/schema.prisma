@@ -725,3 +725,30 @@ model ApiToken {
   @@index([userId])
   @@index([workspaceId])
 }
+
+/// Local Sozal changes to the Content Marketing Schedule, merged over the read-only feed from home.esamay.live.
+/// kind "local" = an item created in Sozal (id exposed as "local:<id>").
+/// kind "override" = edits to a feed item (feedItemId), hidden = true when that feed item was deleted/hidden in Sozal.
+/// Nothing here is ever written back to home.esamay.live.
+model MarketingScheduleItem {
+  id            String   @id @default(cuid())
+  kind          String   @default("local")
+  feedItemId    String?  @unique
+  hidden        Boolean  @default(false)
+  /// Day the item belongs to (YYYY-MM-DD, BDT).
+  date          String?
+  platform      String?
+  questionTitle String?
+  threadUrl     String?
+  targetApp     String?
+  ruleCheck     String?
+  includeLink   Boolean?
+  /// ISO time.
+  scheduledAt   String?
+  status        String?
+  createdById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([kind, date])
+}

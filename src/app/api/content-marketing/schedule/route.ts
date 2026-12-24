@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiError, withApi } from "@/lib/api-error";
 import { getCurrentUser } from "@/lib/auth";
-import { getContentMarketingSchedule } from "@/lib/content-marketing/schedule";
+import { getMergedMarketingSchedule as getContentMarketingSchedule } from "@/lib/content-marketing/local";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;

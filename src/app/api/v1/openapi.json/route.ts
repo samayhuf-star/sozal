@@ -17,6 +17,7 @@ const extraParams: Record<string, unknown[]> = {
   "GET /analytics": [brandParam, { name: "days", in: "query", schema: { type: "integer", default: 30, maximum: 365 } }],
   "GET /brands": [brandParam],
   "GET /schedule": [brandParam],
+  "PATCH /schedules/youtube/{key}": [{ name: "key", in: "path", required: true, schema: { type: "string" }, description: "Item key, e.g. post:<id> or feed:<course>:<n>, URL-encoded." }],
   "DELETE /posts/{id}": [idParam, { name: "confirm", in: "query", required: true, schema: { type: "string", enum: ["DELETE"] } }],
 };
 
@@ -28,7 +29,7 @@ const bodies: Record<string, unknown> = {
 };
 
 /** Public OpenAPI 3.1 description of the Sozal API. Contains no secrets. */
-export async function GET() {
+export async function openApiResponse() {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const doc of API_ENDPOINT_DOCS) {
     const key = doc.method + " " + doc.path;
@@ -72,5 +73,7 @@ export async function GET() {
     { headers: { ...API_CORS_HEADERS, "Cache-Control": "public, max-age=300" } },
   );
 }
+
+export const GET = openApiResponse;
 
 export const OPTIONS = corsPreflight;

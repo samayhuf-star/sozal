@@ -1,3 +1,4 @@
+import { runYoutubeDecision } from "@/lib/api-youtube-decision";
 import { corsPreflight, jsonError, jsonOk, requireApiAuth, workspaceFilter } from "@/lib/api-auth";
 import { withApi } from "@/lib/api-error";
 import { prisma } from "@/lib/db";
@@ -78,3 +79,6 @@ export const GET = withApi(async (request: Request) => {
 });
 
 export const OPTIONS = corsPreflight;
+
+/** Bulk YouTube Schedule action; same body as POST /api/v1/schedules/youtube/decision. */
+export const PATCH = (request: Request) => runYoutubeDecision(request);
