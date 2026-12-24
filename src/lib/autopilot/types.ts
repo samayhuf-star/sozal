@@ -74,7 +74,9 @@ export type PlannedPost = {
   tool?: ToolSlot;
   pasteText?: { youtubePost: string; community: string };
   /** SHORTS: the written script; the renderer cleans and fits it. */
-  short?: { hook: string; scenes: { heading?: string; visual?: string; items?: string[] }[] };
+  short?: { hook: string; scenes: { heading?: string; visual?: string; items?: string[]; effect?: string; screen?: number; to?: number; element?: string }[] };
+  /** SHORTS: the app or site this video shows, for loadProduct(). */
+  product?: { key: string; name: string; url: string };
   /** Filled after rendering. */
   postIds?: string[];
   status?: "planned" | "done" | "error";

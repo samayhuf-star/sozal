@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { autopilotMock, geminiConfigured, writeJson } from "@/lib/autopilot/ai";
 import { inferBrandType, selectLinks, type BrandProfile } from "@/lib/autopilot/brand-plan";
 import { slots } from "@/lib/autopilot/planner";
+import { loadProduct, productKeys, type ShortProduct } from "@/lib/autopilot/shorts-products";
 import { brandFacts, buildShortsPrompt, shortProblems, type WrittenShort } from "@/lib/autopilot/shorts-prompt";
 import type { AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
 import { hashSeed } from "@/lib/creative/spec";
@@ -20,11 +21,26 @@ const ROUNDS = 3;
 const ACCENTS = ["#F97316", "#38BDF8", "#22C55E", "#FACC15", "#FB7185", "#A78BFA"];
 
 /** Write every script. A script that still fails its checks is marked as an error, never padded with filler. */
-export async function writeShortsPlan(input: { brand: BrandProfile; settings: AutopilotSettings; recent: string[]; onChunk?: (done: number) => Promise<void> }) {
+export async function writeShortsPlan(input: { brand: BrandProfile; settings: AutopilotSettings; recent: string[]; onChunk?: (done: number) => Promise<void>; onNote?: (line: string) => Promise<void> }) {
   const all = slots(input.settings);
   const plan: PlannedPost[] = [];
   const usedHooks: string[] = [];
   const facts = brandFacts(input.brand);
+  // Text and screen maps only: the pictures themselves are loaded again when each video is made.
+  const products: Pick<ShortProduct, "key" | "name" | "facts" | "url" | "screens">[] = [];
+  const screenCount = new Map<string, number>();
+  for (const key of await productKeys(input.brand)) {
+    try {
+      const { app, ...product } = await loadProduct(key, input.brand.name);
+      if (!app.shots.length) throw new Error("none of its pictures shows a clear screen");
+      products.push(product);
+      screenCount.set(key, app.shots.length);
+    } catch (error) {
+      await input.onNote?.(`Left out ${key}: ${error instanceof Error ? error.message : "it could not be loaded"}`);
+    }
+  }
+  if (!products.length) await input.onNote?.("No app or website screens were found, so these Shorts show graphics only. Add an App Store link to the brand to show the app.");
+  const productFor = (index: number) => (products.length ? products[index % products.length] : null);
   const link = selectLinks(input.brand, inferBrandType(input.brand)).urls[0]?.url;
 
   for (let start = 0; start < all.length; start += CHUNK) {
@@ -34,12 +50,13 @@ export async function writeShortsPlan(input: { brand: BrandProfile; settings: Au
     const made = new Map<number, WrittenShort>();
     for (let round = 0; round < ROUNDS && pending.length; round += 1) {
       const result = await writeJson<{ posts?: WrittenShort[] }>(
-        buildShortsPrompt({ brand: input.brand, dates: pending.map((slot) => slot.scheduledLocal.slice(0, 10)), recent: input.recent, usedHooks, retry }),
+        buildShortsPrompt({ brand: input.brand, products: pending.map((slot) => productFor(slot.index)), dates: pending.map((slot) => slot.scheduledLocal.slice(0, 10)), recent: input.recent, usedHooks, retry }),
       );
       retry = [];
       pending = pending.filter((slot, n) => {
         const post = result.posts?.[n];
-        const problems = post ? shortProblems(post, { facts, usedHooks }) : ["No script came back."];
+        const product = productFor(slot.index);
+        const problems = post ? shortProblems(post, { facts: `${facts}\n${product?.facts ?? ""}`, usedHooks, screens: product ? screenCount.get(product.key) : 0 }) : ["No script came back."];
         if (post && !problems.length) {
           made.set(slot.index, post);
           usedHooks.push(String(post.hook).trim());
@@ -52,6 +69,7 @@ export async function writeShortsPlan(input: { brand: BrandProfile; settings: Au
     }
     for (const slot of all.slice(start, start + CHUNK)) {
       const post = made.get(slot.index);
+      const product = productFor(slot.index);
       const hook = String(post?.hook ?? "").trim();
       const caption = String(post?.caption ?? "").trim();
       const tags = ensureHashtags(post?.hashtags ?? [], { brand: input.brand, topic: String(post?.topic ?? ""), title: String(post?.title ?? hook), caption });
@@ -63,12 +81,13 @@ export async function writeShortsPlan(input: { brand: BrandProfile; settings: Au
         title: String(post?.title ?? hook).slice(0, 100),
         slides: [],
         short: post ? { hook, scenes: post.scenes ?? [] } : undefined,
+        product: product ? { key: product.key, name: product.name, url: product.url } : undefined,
         caption,
         hashtags: tags,
         topicTags: tags,
         hook,
         cta: String(post?.cta ?? "").trim(),
-        linkText: link,
+        linkText: product?.key.startsWith("app:") ? "On the App Store" : link,
         imagePrompt: "",
         videoPrompt: "",
         status: "planned",
@@ -95,6 +114,12 @@ export async function startShortsBatch(input: { workspaceId: string; userId: str
   if (!hyperframesBin()) return { ok: false as const, error: "The motion-graphics engine (HyperFrames) is not installed on this server." };
   const running = await prisma.autopilotBatch.count({ where: { workspaceId: workspace.id, status: { in: ["QUEUED", "PLANNING", "RENDERING"] } } });
   if (running) return { ok: false as const, error: `A batch is already running for ${workspace.name}.` };
+  // No instructions this time: keep the ones from the brand's last run, which usually hold the App Store link.
+  let notes = (input.notes ?? "").trim().slice(0, 2000);
+  if (!notes) {
+    const last = await prisma.autopilotBatch.findFirst({ where: { workspaceId: workspace.id, settings: { path: ["mode"], equals: "SHORTS" } }, orderBy: { createdAt: "desc" }, select: { settings: true } });
+    notes = (last?.settings as unknown as AutopilotSettings | undefined)?.notes ?? "";
+  }
   const settings: AutopilotSettings = {
     mode: "SHORTS",
     count,
@@ -104,7 +129,7 @@ export async function startShortsBatch(input: { workspaceId: string; userId: str
     kinds: ["VIDEO"],
     look: "TEMPLATE",
     accountIds: [],
-    notes: (input.notes ?? "").trim().slice(0, 2000),
+    notes,
     colors: input.colors ?? { background: "#101828", accent: ACCENTS[hashSeed(workspace.name) % ACCENTS.length], text: "#FFFFFF" },
     timezone: workspace.timezone,
     captionProvider: "GEMINI",

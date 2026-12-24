@@ -5,10 +5,21 @@
  */
 import { clip, seeded, type CreativeColors } from "@/lib/creative/spec";
 
-export const SHORT_VISUALS = ["counter", "versus", "checklist", "swipe", "meter", "chat"] as const;
+export const SHORT_VISUALS = ["app", "counter", "versus", "checklist", "swipe", "meter", "chat"] as const;
 export type ShortVisual = (typeof SHORT_VISUALS)[number];
 
-export type ShortScene = { heading: string; visual: ShortVisual; items: string[] };
+/** Fractions (0 to 1) of the whole screenshot. */
+export type Box = { x: number; y: number; w: number; h: number };
+export type AppShot = { src: string; width: number; height: number; screen: Box; elements: { label: string; box: Box }[] };
+/** Real screens of the product: a phone app's store screenshots, or a website opened at phone size. */
+export type ShortApp = { icon?: string | null; shots: AppShot[] };
+
+export const APP_EFFECTS = ["tap", "lift", "scan", "fan"] as const;
+export type AppEffect = (typeof APP_EFFECTS)[number];
+export type AppMove = { effect: AppEffect; shot: number; to: number; element: Box | null };
+
+export type SceneInput = { heading?: unknown; visual?: unknown; items?: unknown; effect?: unknown; screen?: unknown; to?: unknown; element?: unknown };
+export type ShortScene = { heading: string; visual: ShortVisual; items: string[]; app?: AppMove };
 
 export type ShortSpec = {
   width: 1080;
@@ -24,6 +35,7 @@ export type ShortSpec = {
   colors: CreativeColors;
   accent2: string;
   logoDataUri?: string | null;
+  app?: ShortApp | null;
   seed: number;
 };
 
@@ -54,14 +66,16 @@ export function inkOn(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#0B0B14" : "#FFFFFF";
 }
 
-const VISUAL_ITEMS: Record<ShortVisual, [number, number]> = { counter: [1, 2], versus: [2, 2], checklist: [2, 4], swipe: [3, 4], meter: [2, 2], chat: [2, 3] };
+const VISUAL_ITEMS: Record<ShortVisual, [number, number]> = { app: [0, 1], counter: [1, 2], versus: [2, 2], checklist: [2, 4], swipe: [3, 4], meter: [2, 2], chat: [2, 3] };
 
 /** Make a scene drawable: a visual without the items it needs becomes one that fits what was given. */
-export function cleanScene(input: { heading?: unknown; visual?: unknown; items?: unknown }): ShortScene | null {
+export function cleanScene(input: SceneInput, app?: ShortApp | null, index = 0): ShortScene | null {
   const heading = clip(String(input.heading ?? ""), 34);
   if (!heading) return null;
   const items = (Array.isArray(input.items) ? input.items : []).map((item) => clip(String(item ?? ""), 30)).filter(Boolean).slice(0, 4);
+  if (input.visual === "app" && app?.shots.length) return { heading, visual: "app", items: items.slice(0, 1), app: appMove(input, app, index) };
   let visual = SHORT_VISUALS.includes(input.visual as ShortVisual) ? (input.visual as ShortVisual) : "checklist";
+  if (visual === "app") visual = "checklist";
   if (visual === "counter" && !/\d/.test(items[0] ?? "")) visual = "checklist";
   if (items.length < VISUAL_ITEMS[visual][0]) visual = items.length >= 2 ? "checklist" : "swipe";
   if (items.length < VISUAL_ITEMS[visual][0]) {
@@ -71,17 +85,34 @@ export function cleanScene(input: { heading?: unknown; visual?: unknown; items?:
   return { heading, visual, items: items.slice(0, VISUAL_ITEMS[visual][1]) };
 }
 
+/** Point the scene at a real screen and a real part of it. Anything the script got wrong falls back to a move that works. */
+function appMove(input: SceneInput, app: ShortApp, index: number): AppMove {
+  const valid = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value < app.shots.length;
+  const shot = valid(input.screen) ? (input.screen as number) : index % app.shots.length;
+  const to = valid(input.to) && input.to !== shot ? (input.to as number) : (shot + 1) % app.shots.length;
+  const label = String(input.element ?? "").trim().toLowerCase();
+  const { elements, screen } = app.shots[shot];
+  const element = (elements.find((item) => item.label.toLowerCase() === label) ?? elements[0])?.box ?? null;
+  let effect = APP_EFFECTS.includes(input.effect as AppEffect) ? (input.effect as AppEffect) : APP_EFFECTS[index % APP_EFFECTS.length];
+  if (effect === "fan" && app.shots.length < 3) effect = "scan";
+  if ((effect === "tap" || effect === "lift") && !element) effect = "scan";
+  // Lifting out nearly the whole screen shows nothing new.
+  if (effect === "lift" && element && element.h > screen.h * 0.5) effect = "tap";
+  return { effect, shot, to, element };
+}
+
 export function buildShortSpec(input: {
   brand: string;
   hook: string;
-  scenes: { heading?: unknown; visual?: unknown; items?: unknown }[];
+  scenes: SceneInput[];
   cta?: string;
   linkText?: string;
   colors: CreativeColors;
   logoDataUri?: string | null;
+  app?: ShortApp | null;
   seed: number;
 }): ShortSpec {
-  const scenes = input.scenes.map(cleanScene).filter((scene): scene is ShortScene => Boolean(scene)).slice(0, SHORT_SCENES.max);
+  const scenes = input.scenes.map((scene, index) => cleanScene(scene, input.app, index)).filter((scene): scene is ShortScene => Boolean(scene)).slice(0, SHORT_SCENES.max);
   if (scenes.length < SHORT_SCENES.min) throw new Error("A Short needs at least three scenes.");
   const rand = seeded(input.seed ^ 0x5b0e7);
   const accent = HEX.test(input.colors.accent) ? input.colors.accent : "#F97316";
@@ -98,7 +129,8 @@ export function buildShortSpec(input: {
     linkText: input.linkText ? clip(input.linkText.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""), 40) : undefined,
     colors: { background: HEX.test(input.colors.background) ? input.colors.background : "#0B0B14", accent, text: "#FFFFFF" },
     accent2: others[Math.floor(rand() * others.length)] ?? "#6C4DFF",
-    logoDataUri: input.logoDataUri ?? null,
+    logoDataUri: input.app?.icon ?? input.logoDataUri ?? null,
+    app: input.app?.shots.length ? input.app : null,
     seed: input.seed >>> 0,
   };
 }

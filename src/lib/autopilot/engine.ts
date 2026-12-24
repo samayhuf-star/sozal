@@ -22,6 +22,7 @@ import { ensureHashtags } from "@/lib/social-copy/generate";
 import { buildCreativeSpec, hashSeed } from "@/lib/creative/spec";
 import { renderCreative, renderShort } from "@/lib/creative/render";
 import { buildShortSpec } from "@/lib/creative/shorts-spec";
+import { loadProduct } from "@/lib/autopilot/shorts-products";
 import { writeShortsPlan } from "@/lib/autopilot/shorts";
 
 type Account = { id: string; platform: SocialPlatform; username: string };
@@ -194,11 +195,12 @@ async function makeCreativePost(input: {
   const { post, settings } = input;
   const brand = await brandProfile(input.workspaceId, settings.notes, input.accounts);
   const type = inferBrandType(brand);
-  const links = selectLinks(brand, type);
+  const links = post.product ? { label: post.product.name, urls: [{ label: post.product.key.startsWith("app:") ? "App Store" : "Website", url: post.product.url }] } : selectLinks(brand, type);
   const short = settings.mode === "SHORTS";
   if (short && !post.short) throw new Error(`Gemini's script did not pass the checks: ${post.error ?? "unknown reason"}`);
   const seed = hashSeed(`${brand.name}|${post.index}|${post.scheduledLocal}`);
-  const rendered = short ? await renderShort(buildShortSpec({ brand: brand.name, hook: post.short!.hook, scenes: post.short!.scenes, cta: post.cta, linkText: post.linkText, colors: settings.colors, logoDataUri: input.look.logo ?? null, seed })) : await renderCreative(buildCreativeSpec({
+  const product = short && post.product ? await loadProduct(post.product.key, brand.name) : null;
+  const rendered = short ? await renderShort(buildShortSpec({ brand: product?.name ?? brand.name, app: product?.app, hook: post.short!.hook, scenes: post.short!.scenes, cta: post.cta, linkText: post.linkText, colors: settings.colors, logoDataUri: input.look.logo ?? null, seed })) : await renderCreative(buildCreativeSpec({
     format: post.kind === "GIF" ? "GIF" : "REEL",
     brand: brand.name,
     hook: post.hook ?? post.slides[0]?.heading ?? post.title,
@@ -299,7 +301,7 @@ export async function runAutopilotBatch(batchId: string) {
         settings.mode === "TOOL_OF_DAY"
           ? await writeToolPlan(settings)
           : settings.mode === "SHORTS"
-          ? await writeShortsPlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), onChunk })
+          ? await writeShortsPlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), onChunk, onNote: (line) => logLine(batchId, line) })
           : settings.mode === "ALTERNATE_30"
           ? await writeHighValuePlan({ brand: await brandProfile(batch.workspaceId, settings.notes, accounts), settings, recent: recent.map((item) => item.caption), taste, onChunk })
           : await writePlan({ brand: batch.workspace.name, settings, recent: recent.map((item) => item.caption), taste, onChunk });

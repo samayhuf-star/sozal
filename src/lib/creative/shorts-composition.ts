@@ -4,7 +4,7 @@
  * come from the seed and every tween sits at an absolute time, so any frame can be sought.
  */
 import { escapeHtml, seeded } from "@/lib/creative/spec";
-import { inkOn, shortTimeline, stackRows, type ShortScene, type ShortSpec } from "@/lib/creative/shorts-spec";
+import { inkOn, shortTimeline, stackRows, type AppShot, type ShortScene, type ShortSpec } from "@/lib/creative/shorts-spec";
 
 const LOGO = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 const W = 1080;
@@ -30,6 +30,66 @@ function logo(spec: ShortSpec, cls: string) {
 }
 
 const fit = (text: string, width: number, max: number) => Math.min(max, Math.floor(width / (Math.max(3, text.length) * 0.58)));
+
+/** The phone: 640px of screen inside an 18px bezel. */
+const PHONE = 640;
+const BEZEL = 18;
+const DEVICE_LEFT = (W - PHONE - BEZEL * 2) / 2;
+const DEVICE_TOP = 640;
+
+function screenSize(shot: AppShot) {
+  const ratio = (shot.screen.h * shot.height) / (shot.screen.w * shot.width);
+  return { w: PHONE, h: Math.round(PHONE * Math.min(2.2, Math.max(1.5, ratio))) };
+}
+
+/** Place the screenshot so that only its real app screen shows. */
+function screenImage(shot: AppShot, cls: string) {
+  const width = PHONE / shot.screen.w;
+  const height = (width * shot.height) / shot.width;
+  return `<img class="${cls}" src="${escapeHtml(shot.src)}" alt="" style="width:${width.toFixed(1)}px;height:${height.toFixed(1)}px;left:${(-shot.screen.x * width).toFixed(1)}px;top:${(-shot.screen.y * height).toFixed(1)}px">`;
+}
+
+/** Where a part of the screenshot sits on the phone, in device pixels. */
+function onPhone(shot: AppShot, box: { x: number; y: number; w: number; h: number }) {
+  const width = PHONE / shot.screen.w;
+  const height = (width * shot.height) / shot.width;
+  return { x: BEZEL + (box.x - shot.screen.x) * width, y: BEZEL + (box.y - shot.screen.y) * height, w: box.w * width, h: box.h * height, imageW: width, imageH: height };
+}
+
+function device(shot: AppShot, inside = "", over = "", cls = "") {
+  const size = screenSize(shot);
+  return `<div class="device ${cls}" style="width:${size.w + BEZEL * 2}px;height:${size.h + BEZEL * 2}px"><div class="screen">${screenImage(shot, "shot")}${inside}<i class="glare"></i></div>${over}</div>`;
+}
+
+function appVisual(spec: ShortSpec, scene: ShortScene) {
+  const move = scene.app!;
+  const shots = spec.app!.shots;
+  const shot = shots[move.shot];
+  const note = scene.items[0] ? `<div class="note" style="font-size:${fit(scene.items[0], 760, 76)}px">${escapeHtml(scene.items[0])}</div>` : "";
+  if (move.effect === "fan") {
+    const others = shots.filter((_, i) => i !== move.shot);
+    return `${device(others[0], "", "", "side sideL")}${device(others[1], "", "", "side sideR")}${device(shot, "", "", "main")}${note}`;
+  }
+  if (move.effect === "scan" || !move.element) return `${device(shot, `<i class="beam"></i>`, "", "main")}${note}`;
+  const at = onPhone(shot, move.element);
+  const box = `left:${at.x.toFixed(1)}px;top:${at.y.toFixed(1)}px;width:${at.w.toFixed(1)}px;height:${at.h.toFixed(1)}px`;
+  if (move.effect === "lift") {
+    const crop = `background-image:url(&quot;${escapeHtml(shot.src)}&quot;);background-size:${at.imageW.toFixed(1)}px ${at.imageH.toFixed(1)}px;background-position:${(-move.element.x * at.imageW).toFixed(1)}px ${(-move.element.y * at.imageH).toFixed(1)}px`;
+    return `${device(shot, `<i class="dim"></i>`, `<div class="liftcard" style="${box};${crop}"></div>`, "main")}${note}`;
+  }
+  const next = shots[move.to];
+  const second = move.to === move.shot ? "" : `<div class="next">${screenImage(next, "shot")}</div>`;
+  return `${device(shot, second, `<div class="target" style="${box}"></div><i class="touch" style="left:${(at.x + at.w / 2).toFixed(1)}px;top:${(at.y + at.h / 2).toFixed(1)}px"></i>`, "main")}${note}`;
+}
+
+/** Numbers the animation needs to aim the camera at the chosen part of the screen. */
+function appData(spec: ShortSpec, scene: ShortScene) {
+  const move = scene.app;
+  if (!move || !spec.app) return null;
+  const shot = spec.app.shots[move.shot];
+  const at = move.element ? onPhone(shot, move.element) : null;
+  return { fx: move.effect, swap: move.to !== move.shot, box: at ? { cx: Math.round(at.x + at.w / 2), cy: Math.round(at.y + at.h / 2), w: Math.round(at.w), h: Math.round(at.h) } : null };
+}
 
 function visual(scene: ShortScene) {
   const [a = "", b = ""] = scene.items;
@@ -76,11 +136,13 @@ export function shortCompositionHtml(spec: ShortSpec, options: { gsapSrc?: strin
       return `<i class="shape k${(i + n) % 3}" style="width:${size}px;height:${size}px;left:${Math.round(rand() * (W - size))}px;top:${Math.round(H * 0.56 + rand() * (H * 0.44 - size))}px"></i>`;
     }).join("");
     const back = `<div class="rays"></div><div class="shapes">${shapes}</div>`;
-    if (section.kind === "hook") return `<section ${attrs}>${back}<div class="stack">${rows(spec.hook, 4, 330, true)}</div><div class="ring"></div></section>`;
+    if (section.kind === "hook") return `<section ${attrs}>${back}${spec.app ? `<div class="stack withapp">${rows(spec.hook, 4, 230, true)}</div><div class="peek">${device(spec.app.shots[0], "", "", "main")}</div>` : `<div class="stack">${rows(spec.hook, 4, 330, true)}</div>`}<div class="ring"></div></section>`;
     if (section.kind === "cta") {
-      return `<section ${attrs}>${back}<div class="stack center">${logo(spec, "biglogo")}<div class="bname" style="font-size:${fit(spec.brand, 900, 120)}px">${escapeHtml(spec.brand)}</div><div class="button" style="font-size:${fit(spec.cta, 760, 104)}px">${escapeHtml(spec.cta)}</div>${spec.linkText ? `<div class="link" style="font-size:${fit(spec.linkText, 920, 58)}px">${escapeHtml(spec.linkText)}</div>` : ""}</div><div class="ring"></div></section>`;
+      const phones = spec.app ? `<div class="corner cornerL">${device(spec.app.shots[1] ?? spec.app.shots[0])}</div><div class="corner cornerR">${device(spec.app.shots[2] ?? spec.app.shots[0])}</div>` : "";
+      return `<section ${attrs}>${back}${phones}<div class="stack center${spec.app ? " raised" : ""}">${logo(spec, "biglogo")}<div class="bname" style="font-size:${fit(spec.brand, 900, 120)}px">${escapeHtml(spec.brand)}</div><div class="button" style="font-size:${fit(spec.cta, 760, 104)}px">${escapeHtml(spec.cta)}</div>${spec.linkText ? `<div class="link" style="font-size:${fit(spec.linkText, 920, 58)}px">${escapeHtml(spec.linkText)}</div>` : ""}</div><div class="ring"></div></section>`;
     }
     const scene = spec.scenes[section.index - 1];
+    if (scene.app && spec.app) return `<section ${attrs}>${back}<div class="stage">${appVisual(spec, scene)}</div><div class="top"><div class="head">${rows(scene.heading, 2, 200)}</div></div></section>`;
     return `<section ${attrs}>${back}<div class="ghost">${escapeHtml(`${scene.heading} `.repeat(3))}</div><div class="stack"><div class="head">${rows(scene.heading, 3, 210)}</div><div class="visual v-${scene.visual}">${visual(scene)}</div></div></section>`;
   });
 
@@ -88,7 +150,7 @@ export function shortCompositionHtml(spec: ShortSpec, options: { gsapSrc?: strin
     D: total,
     beat,
     beats,
-    s: sections.map((section, n) => ({ k: section.kind, n, s: section.start, e: section.end, v: section.kind === "scene" ? spec.scenes[section.index - 1].visual : "", w: Math.floor(rand() * 4) })),
+    s: sections.map((section, n) => ({ k: section.kind, n, s: section.start, e: section.end, v: section.kind === "scene" ? spec.scenes[section.index - 1].visual : "", a: section.kind === "scene" ? appData(spec, spec.scenes[section.index - 1]) : null, w: Math.floor(rand() * 4) })),
   };
 
   return `<!doctype html>
@@ -145,6 +207,24 @@ html, body { width: ${W}px; height: ${H}px; overflow: hidden; background: ${acce
 .bname { letter-spacing: -0.03em; line-height: 1; }
 .button { padding: 44px 70px 52px; border-radius: 999px; background: var(--ink); color: var(--bg); white-space: nowrap; }
 .link { white-space: nowrap; }
+.stage, .peek, .corner { position: absolute; inset: 0; perspective: 2200px; }
+.top { position: absolute; left: 0; right: 0; top: 0; height: ${DEVICE_TOP - 50}px; padding: 190px ${PAD}px 0; background: var(--bg); display: flex; align-items: center; }
+.top .head { margin: 0; width: 100%; }
+.withapp { bottom: 860px; }
+.device { position: absolute; left: ${DEVICE_LEFT}px; top: ${DEVICE_TOP}px; padding: ${BEZEL}px; border-radius: 96px; background: #0B0B14; box-shadow: 0 0 0 4px #3A3A48, 0 60px 90px rgba(0,0,0,0.38); transform-origin: 0 0; }
+.screen { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 78px; background: #0B0B14; }
+.shot { position: absolute; max-width: none; }
+.glare { position: absolute; left: -60%; top: -20%; width: 45%; height: 150%; transform: rotate(18deg); background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.34), rgba(255,255,255,0)); }
+.next { position: absolute; inset: 0; overflow: hidden; background: #0B0B14; }
+.beam { position: absolute; left: 0; right: 0; top: 0; height: 280px; border-bottom: 14px solid #fff; background: linear-gradient(transparent, var(--pop)); opacity: 0.8; box-shadow: 0 0 80px 20px var(--pop); }
+.dim { position: absolute; inset: 0; background: #05050C; opacity: 0; }
+.liftcard { position: absolute; border-radius: 28px; background-repeat: no-repeat; box-shadow: 0 0 0 5px var(--pop), 0 30px 60px rgba(0,0,0,0.55); }
+.target { position: absolute; border-radius: 30px; box-shadow: 0 0 0 9px var(--pop), 0 0 50px var(--pop); opacity: 0; }
+.touch { position: absolute; width: 150px; height: 150px; margin: -75px; border-radius: 50%; background: rgba(255,255,255,0.55); border: 8px solid #fff; box-shadow: 0 10px 40px rgba(0,0,0,0.5); opacity: 0; }
+.note { position: absolute; left: 50%; bottom: 400px; padding: 26px 50px 32px; border-radius: 999px; background: var(--pop); color: var(--popink); white-space: nowrap; box-shadow: 0 16px 0 rgba(0,0,0,0.2); }
+.peek .device { top: 1130px; }
+.corner .device { top: 1330px; }
+.raised { top: 170px; bottom: 620px; gap: 34px; }
 #chip { position: absolute; z-index: 40; left: ${PAD}px; top: 96px; display: flex; align-items: center; gap: 16px; padding: 10px 28px 10px 10px; border-radius: 999px; background: #0B0B14; color: #fff; font-size: 34px; }
 .chiplogo { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; }
 .chiplogo.mono { background: ${accent}; color: ${inkOn(accent)}; font-size: 32px; }
@@ -186,9 +266,13 @@ DATA.s.forEach((sec) => {
     const [from, to] = WIPES[sec.w];
     hide(S, { clipPath: from });
     put(S, { clipPath: from }, { clipPath: to, duration: 0.2, ease: "power3.inOut" }, at);
-    put("#s" + (sec.n - 1) + " .stack", { scale: 1 }, { scale: 1.35, duration: 0.2, ease: "power2.in" }, at);
+    if (q("#s" + (sec.n - 1) + " .stack").length) put("#s" + (sec.n - 1) + " .stack", { scale: 1 }, { scale: 1.35, duration: 0.2, ease: "power2.in" }, at);
   }
   if (sec.k === "hook") {
+    if (q(S + " .peek").length) {
+      tl.fromTo(S + " .device", { rotation: -7, rotationY: -16, y: 60 }, { rotation: -3, rotationY: 10, y: -50, duration: len + 0.2, ease: "sine.inOut" }, 0);
+      put(S + " .glare", { xPercent: 0 }, { xPercent: 520, duration: B * 1.6, ease: "power1.inOut" }, B * 0.6);
+    }
     // Frame 0 is already the whole hook (it is also the cover): it only punches harder from there.
     tl.fromTo(S + " .stack", { scale: 1.16 }, { scale: 1, duration: B * 0.8, ease: "expo.out" }, 0);
     shake(S + " .stack", B * 0.8, 26);
@@ -202,6 +286,9 @@ DATA.s.forEach((sec) => {
   }
   put("#flash", { opacity: 0.75 }, { opacity: 0, duration: 0.16, ease: "power1.out" }, at + 0.12);
   if (sec.k === "cta") {
+    if (q(S + " .corner").length) {
+      [[" .cornerL .device", -430, -14], [" .cornerR .device", 430, 14]].forEach(([el, x, r]) => { hide(S + el, { y: 900 }); put(S + el, { x, rotation: r * 2, y: 900 }, { x, rotation: r, y: 0, duration: B * 1.1, ease: "back.out(1.4)" }, at + B * 0.4); });
+    }
     slam(S + " .biglogo", at + B * 0.5, { scale: 3, rotation: -30 });
     slam(S + " .bname", at + B * 1.25, { y: 160 });
     slam(S + " .button", at + B * 2, { scale: 0.2 });
@@ -210,10 +297,54 @@ DATA.s.forEach((sec) => {
     for (let b = 4; b < 8; b += 1) put(S + " .button", { scale: 1.1 }, { scale: 1, duration: B * 0.7, ease: "power2.out" }, at + B * b);
     return;
   }
-  put(S + " .ghost", { x: 80 }, { x: -900, duration: len + 0.2, ease: "none" }, at);
+  if (q(S + " .ghost").length) put(S + " .ghost", { x: 80 }, { x: -900, duration: len + 0.2, ease: "none" }, at);
   q(S + " .head .ri").forEach((el, i) => { hide(el, { yPercent: 120 }); put(el, { yPercent: 120, rotation: 9 }, { yPercent: 0, rotation: 0, duration: B * 0.6, ease: "expo.out" }, at + B * (0.25 + i * 0.3)); });
   const v = at + B * 1.25;
-  if (sec.v === "counter") {
+  if (sec.a) {
+    const phone = S + " .main";
+    const L = ${DEVICE_LEFT};
+    const T = ${DEVICE_TOP};
+    // The phone swings in from below, then the chosen effect plays on its real screen.
+    hide(phone, { y: 1500 });
+    put(phone, { y: 1500, rotationY: -55, rotationX: 24, rotation: 8 }, { y: 0, rotationY: -14, rotationX: 4, rotation: 0, duration: B * 1.1, ease: "back.out(1.15)" }, at + B * 0.2);
+    put(phone + " .glare", { xPercent: 0 }, { xPercent: 520, duration: B * 1.5, ease: "power1.inOut" }, at + B * 0.9);
+    const box = sec.a.box;
+    if (sec.a.fx === "fan") {
+      tl.to(phone, { rotationY: 0, rotationX: 0, duration: B * 0.8, ease: "power2.out" }, at + B * 1.6);
+      [[" .sideL", -1], [" .sideR", 1]].forEach(([el, d]) => { hide(S + el, { opacity: 0 }); put(S + el, { opacity: 1, x: 110, y: 160, scale: 0.7, rotation: 0 }, { x: 110 + d * 330, y: 190, scale: 0.8, rotation: d * 11, duration: B * 0.9, ease: "back.out(1.6)" }, at + B * 1.7); tl.to(S + el, { rotation: d * 15, duration: B * 4, ease: "sine.inOut" }, at + B * 2.8); });
+      tl.to(phone, { y: -24, duration: B * 4, ease: "sine.inOut" }, at + B * 2.6);
+    } else if (sec.a.fx === "scan" || !box) {
+      hide(phone + " .beam", { y: -300 });
+      put(phone + " .beam", { y: -300 }, { y: 1240, duration: B * 2.2, ease: "none" }, at + B * 1.3);
+      put(phone + " .beam", { y: 1240, scaleY: -1 }, { y: -300, duration: B * 2.2, ease: "none" }, at + B * 3.6);
+      tl.to(phone, { rotationY: 14, scale: 1.08, x: -28, duration: B * 5, ease: "sine.inOut" }, at + B * 1.5);
+    } else if (sec.a.fx === "lift") {
+      const card = S + " .liftcard";
+      const z = Math.min(920 / box.w, 460 / box.h, 2.6);
+      hide(card, { opacity: 0 });
+      tl.to(phone, { rotationY: 0, rotationX: 0, duration: B * 0.6, ease: "power2.out" }, at + B * 1.5);
+      put(S + " .dim", { opacity: 0 }, { opacity: 0.72, duration: B * 0.6 }, at + B * 2);
+      put(card, { opacity: 1, x: 0, y: 0, scale: 1, rotation: 0 }, { x: 540 - L - box.cx, y: 1130 - T - box.cy, scale: z, rotation: -3, duration: B * 0.9, ease: "back.out(1.7)" }, at + B * 2);
+      shake(S + " .stage", at + B * 3, 16);
+      tl.to(card, { rotation: 2, scale: z * 1.05, duration: B * 3.6, ease: "sine.inOut" }, at + B * 3.2);
+    } else {
+      const z = Math.min(1.9, Math.max(1.25, 860 / box.w));
+      // Push in on the button, tap it, and let the next screen burst out of the tap.
+      tl.to(phone, { rotationY: 0, rotationX: 0, scale: z, x: 540 - L - box.cx * z, y: 1180 - T - box.cy * z, duration: B * 0.9, ease: "power3.inOut" }, at + B * 1.5);
+      put(S + " .target", { opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, duration: B * 0.4, ease: "back.out(2)" }, at + B * 2.3);
+      put(S + " .touch", { opacity: 0, scale: 2.2 }, { opacity: 1, scale: 0.75, duration: B * 0.5, ease: "power3.in" }, at + B * 2.5);
+      tl.to(S + " .touch", { opacity: 0, scale: 2.6, duration: B * 0.5, ease: "power2.out" }, at + B * 3);
+      tl.to(S + " .target", { opacity: 0, duration: B * 0.2 }, at + B * 3.1);
+      if (sec.a.swap) {
+        const spot = "at " + (box.cx - ${BEZEL}) + "px " + (box.cy - ${BEZEL}) + "px";
+        hide(S + " .next", { clipPath: "circle(0px " + spot + ")" });
+        put(S + " .next", { clipPath: "circle(0px " + spot + ")" }, { clipPath: "circle(1700px " + spot + ")", duration: B * 0.8, ease: "power2.in" }, at + B * 3);
+      }
+      tl.to(phone, { scale: 1, x: 0, y: 0, rotationY: 12, duration: B * 0.9, ease: "back.out(1.2)" }, at + B * 3.8);
+      tl.to(phone, { rotationY: -6, duration: B * 2.2, ease: "sine.inOut" }, at + B * 4.8);
+    }
+    if (q(S + " .note").length) { gsap.set(S + " .note", { xPercent: -50 }); hide(S + " .note", { opacity: 0 }); put(S + " .note", { opacity: 0, scale: 0.2, rotation: -12 }, { opacity: 1, scale: 1, rotation: -4, duration: B * 0.55, ease: "back.out(2.2)" }, at + B * 4.4); }
+  } else if (sec.v === "counter") {
     slam(S + " .counter", v, { scale: 0.4 });
     q(S + " .reel").forEach((el, i) => { const n = el.children.length; put(el, { yPercent: 0 }, { yPercent: (-100 * (n - 1)) / n, duration: B * (2 + i * 0.4), ease: "power4.out" }, v); });
     if (q(S + " .label").length) slam(S + " .label", at + B * 3.5, { y: 120 });
@@ -242,7 +373,7 @@ DATA.s.forEach((sec) => {
     const list = q(S + (sec.v === "chat" ? " .bubble" : " .item"));
     list.forEach((el, i) => slam(el, v + (B * 3.6 * i) / list.length, sec.v === "chat" ? { scale: 0.3, y: 120 } : { x: i % 2 ? 1000 : -1000, rotation: i % 2 ? 8 : -8 }));
   }
-  put(S + " .visual", { scale: 1 }, { scale: 1.04, duration: len, ease: "none" }, at);
+  if (!sec.a) put(S + " .visual", { scale: 1 }, { scale: 1.04, duration: len, ease: "none" }, at);
 });
 window.__timelines = window.__timelines || {};
 window.__timelines["main"] = tl;

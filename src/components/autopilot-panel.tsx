@@ -287,7 +287,7 @@ export function AutopilotPanel({
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               rows={3}
-              placeholder="What the brand sells, who it is for, offers to mention, topics to avoid."
+              placeholder="What the brand sells, who it is for, offers to mention, topics to avoid. Paste App Store links (or your developer page) and Shorts will show those apps."
               className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm"
             />
           </div>
