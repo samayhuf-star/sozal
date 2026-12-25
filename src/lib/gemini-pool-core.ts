@@ -119,3 +119,18 @@ export function exhaustedUntilFor(kind: FailureKind, now: Date = new Date()): Da
   if (kind === "rejected") return new Date(now.getTime() + REJECTED_KEY_COOLDOWN_MS);
   return null;
 }
+
+/**
+ * Free-tier 429 quotas are per project AND per model (quotaId like
+ * GenerateRequestsPerDayPerProjectPerModel-FreeTier). A daily limit hit on the
+ * image model must not stop the same key from answering text/chat requests.
+ */
+export function isModelScopedQuota(status: number, body: string): boolean {
+  if (!(status === 429 || /RESOURCE_EXHAUSTED/i.test(body))) return false;
+  return /PerModel|per model/i.test(body) || /"model"\s*:/i.test(body);
+}
+
+/** A stored key-level pause that came from a quota 429, not from a rejected key. */
+export function isQuotaPause(lastError: string | null | undefined): boolean {
+  return /^HTTP 429 (daily|rate)\b/.test(lastError ?? "");
+}

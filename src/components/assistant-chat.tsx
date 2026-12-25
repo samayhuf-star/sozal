@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { ASSISTANT_PROVIDERS, FILE_TYPES, MAX_FILES, MAX_FILE_BYTES, PROVIDER_LABELS, type AssistantProvider, type ChatFile, type PendingAction } from "@/lib/assistant/types";
+import { FILE_TYPES, MAX_FILES, MAX_FILE_BYTES, PROVIDER_LABELS, type AssistantProvider, type ChatFile, type PendingAction } from "@/lib/assistant/types";
 
 type Message = { role: "user" | "assistant"; text: string; files?: string[]; quote?: string; by?: string; pending?: PendingAction[]; error?: boolean };
 
@@ -39,7 +39,6 @@ export function AssistantChat() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [provider, setProvider] = useState<AssistantProvider>("gemini");
   const [available, setAvailable] = useState<AssistantProvider[] | null>(null);
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<ChatFile[]>([]);
@@ -54,7 +53,6 @@ export function AssistantChat() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE) ?? "null") as { messages?: Message[]; provider?: AssistantProvider } | null;
       if (Array.isArray(saved?.messages)) setMessages(saved.messages);
-      if (saved?.provider && ASSISTANT_PROVIDERS.includes(saved.provider)) setProvider(saved.provider);
     } catch {
       // Private browsing or damaged data: start with an empty chat.
     }
@@ -65,11 +63,11 @@ export function AssistantChat() {
     if (!open) return;
     end.current?.scrollIntoView({ block: "end" });
     try {
-      localStorage.setItem(STORE, JSON.stringify({ provider, messages: messages.slice(-60) }));
+      localStorage.setItem(STORE, JSON.stringify({ provider: "gemini", messages: messages.slice(-60) }));
     } catch {
       // The chat still works without being remembered.
     }
-  }, [messages, provider, open, busy]);
+  }, [messages, open, busy]);
 
   async function attach(list: File[]) {
     setNotice("");
@@ -110,7 +108,7 @@ export function AssistantChat() {
     setDraft("");
     setFiles([]);
     setNotice("");
-    void call({ provider, messages: history, files }, next.text);
+    void call({ provider: "gemini", messages: history, files }, next.text);
   }
 
   function decide(index: number, action: PendingAction, yes: boolean) {
@@ -135,12 +133,10 @@ export function AssistantChat() {
       onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
     >
       <header className="flex items-center gap-1 border-b border-border px-3 py-2.5">
-        <label className="mr-auto flex items-center gap-2 text-sm font-semibold">
+        <p className="mr-auto flex items-center gap-2 text-sm font-semibold">
           Assistant
-          <select value={provider} onChange={(event) => setProvider(event.target.value as AssistantProvider)} aria-label="AI model" className="rounded-lg border border-input bg-card px-2 py-1 text-sm font-normal">
-            {ASSISTANT_PROVIDERS.map((name) => <option key={name} value={name}>{PROVIDER_LABELS[name]}{available && !available.includes(name) ? " (no key)" : ""}</option>)}
-          </select>
-        </label>
+          <span className="rounded-lg border border-input px-2 py-1 text-sm font-normal text-muted-foreground">Gemini</span>
+        </p>
         <Link href="/dashboard/tasks" aria-label="Tasks" title="Tasks" className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground"><ListTodo className="size-4" /></Link>
         <button type="button" aria-label="Clear chat" title="Clear chat" disabled={busy} onClick={() => setMessages([])} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground"><Trash2 className="size-4" /></button>
         <button type="button" aria-label="Close assistant" onClick={() => setOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground"><X className="size-4" /></button>

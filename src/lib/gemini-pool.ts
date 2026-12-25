@@ -10,6 +10,7 @@ import {
   STATUS_LABELS,
   classifyGeminiFailure,
   exhaustedUntilFor,
+  isQuotaPause,
   keyStatus,
   maskGeminiKey,
   orderedUsable,
@@ -60,6 +61,31 @@ async function rollOver() {
     where: { NOT: { usageDate: today } },
     data: { usageDate: today, requestsToday: 0, tokensToday: 0, errorsToday: 0 },
   });
+  // Older builds paused the whole key until midnight when one model (for example the image model)
+  // hit its own daily quota. Those pauses must not block chat or other models on the same key.
+  const paused = await prisma.geminiKey.findMany({
+    where: { exhaustedUntil: { gt: new Date() } },
+    select: { id: true, lastError: true },
+  });
+  const quotaPaused = paused.filter((row) => isQuotaPause(row.lastError)).map((row) => row.id);
+  if (quotaPaused.length) {
+    await prisma.geminiKey.updateMany({
+      where: { id: { in: quotaPaused } },
+      data: { exhaustedUntil: null, exhaustedAt: null },
+    });
+  }
+}
+
+/** Per key + model cooldowns. A quota 429 applies only to the model that returned it. */
+const modelCooldowns = new Map<string, number>();
+
+function modelCooling(keyId: string, model: string, now = Date.now()) {
+  const until = modelCooldowns.get(`${keyId}\n${model}`);
+  return Boolean(until && until > now);
+}
+
+function coolModel(keyId: string, model: string, until: Date) {
+  modelCooldowns.set(`${keyId}\n${model}`, until.getTime());
 }
 
 /** Keep the legacy GEMINI_API_KEY override in sync (ordered pool) so older readers still see every key. */
@@ -278,7 +304,7 @@ export async function geminiGenerate(model: string, body: Record<string, unknown
   for (let attempt = 0; attempt < 50; attempt++) {
     const rows = await prisma.geminiKey.findMany({ orderBy: { position: "asc" } });
     if (!rows.length) throw new GeminiPoolError("Add a Gemini API key in Settings > Integrations to use AI in Sozal.");
-    const next = orderedUsable(rows).find((r) => !tried.has(r.id));
+    const next = orderedUsable(rows).find((r) => !tried.has(r.id) && !modelCooling(r.id, model));
     if (!next) break;
     tried.add(next.id);
     let status = 0;
@@ -307,9 +333,24 @@ export async function geminiGenerate(model: string, body: Record<string, unknown
     }
     lastStatus = status;
     lastText = text;
-    const kind = await recordFailure(next.id, status, text);
-    if (kind === "other") throw new Error(httpError(status, text));
-    console.warn(`[sozal] Gemini key #${next.position + 1} (${next.keyMask}) failed with ${status} (${kind}); failing over to the next key`);
+    const kind = classifyGeminiFailure(status, text);
+    if (kind === "daily" || kind === "rate") {
+      const until = exhaustedUntilFor(kind) ?? new Date(Date.now() + 60_000);
+      coolModel(next.id, model, until);
+      await prisma.geminiKey.update({
+        where: { id: next.id },
+        data: { errorsToday: { increment: 1 }, lastError: `HTTP ${status} ${kind} ${model}: ${redact(text).slice(0, 180)}` },
+      }).catch(() => undefined);
+      console.warn(`[sozal] Gemini key #${next.position + 1} (${next.keyMask}) hit ${status} (${kind}) on ${model}; trying the next key for this model`);
+      continue;
+    }
+    if (status === 503 || status === 500) {
+      console.warn(`[sozal] Gemini key #${next.position + 1} (${next.keyMask}) got ${status} on ${model}; trying the next key`);
+      continue;
+    }
+    const recorded = await recordFailure(next.id, status, text);
+    if (recorded === "other") throw new Error(httpError(status, text));
+    console.warn(`[sozal] Gemini key #${next.position + 1} (${next.keyMask}) failed with ${status} (${recorded}); failing over to the next key`);
   }
   if (lastStatus) throw new Error(`All Gemini keys are exhausted or rejected. Last error: ${httpError(lastStatus, lastText)}`);
   throw new GeminiPoolError("All Gemini keys are exhausted, cooling down, or disabled. They reset at midnight Pacific time, or add another key in Settings > Integrations.");

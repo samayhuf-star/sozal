@@ -27,10 +27,9 @@ export class AssistantError extends Error {}
 
 export async function availableProviders(): Promise<AssistantProvider[]> {
   await loadSettings();
-  const list: AssistantProvider[] = [];
-  if ((await geminiPoolSize()) > 0) list.push("gemini");
-  for (const name of ["claude", "grok", "chatgpt"] as const) if (env(KEYS[name])) list.push(name);
-  return list;
+  // Sozal uses Gemini only.
+  if ((await geminiPoolSize()) > 0) return ["gemini"];
+  return [];
 }
 
 function parseArgs(raw: unknown): Json {
@@ -66,7 +65,22 @@ function gemini(system: string, turns: ChatTurn[], files: ChatFile[], tools: Too
   contents[contents.length - 1].parts.push(...files.map((file) => (isText(file) ? { text: asText(file) } : { inlineData: { mimeType: file.mimeType, data: file.data } })));
   return {
     async next() {
-      const parts = (await geminiGenerate(MODELS.gemini(), { systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools }] })) as Json[];
+      const request = { systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools }] };
+      const models = [...new Set([MODELS.gemini(), "gemini-3.5-flash", "gemini-3.5-flash-lite"])];
+      let parts: Json[] | null = null;
+      let lastError: unknown;
+      for (const model of models) {
+        try {
+          parts = (await geminiGenerate(model, request)) as Json[];
+          break;
+        } catch (error) {
+          lastError = error;
+          const message = error instanceof Error ? error.message : "";
+          // Try the next Gemini model when this one is overloaded, retired, or out of quota.
+          if (!/503|404|no longer available|exhausted|quota|rate-limited|high demand/i.test(message)) throw error;
+        }
+      }
+      if (!parts) throw lastError instanceof Error ? lastError : new AssistantError("Gemini could not answer. Try again.");
       // Sent back untouched: Gemini needs its own thought signatures on later turns.
       contents.push({ role: "model", parts: parts.length ? parts : [{ text: "" }] });
       return {

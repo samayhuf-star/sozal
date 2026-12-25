@@ -5,7 +5,7 @@ import { apiError, withApi } from "@/lib/api-error";
 import { readAction } from "@/lib/assistant/confirm";
 import { AssistantError, availableProviders } from "@/lib/assistant/providers";
 import { performAction, runAssistant } from "@/lib/assistant/run";
-import { ASSISTANT_PROVIDERS, FILE_TYPES, MAX_FILES, MAX_FILE_BYTES, PROVIDER_LABELS } from "@/lib/assistant/types";
+import { ASSISTANT_PROVIDERS, FILE_TYPES, MAX_FILES, MAX_FILE_BYTES } from "@/lib/assistant/types";
 import { getCurrentUser, isSameOriginRequest } from "@/lib/auth";
 import { GeminiPoolError } from "@/lib/gemini-pool";
 
@@ -38,9 +38,9 @@ export const POST = withApi(async (request: Request) => {
   }
   const input = chat.parse(body);
   if (input.messages[input.messages.length - 1].role !== "user") return apiError("VALIDATION", "Write a message first.");
-  if (!(await availableProviders()).includes(input.provider)) return apiError("VALIDATION", `Add a ${PROVIDER_LABELS[input.provider]} API key in Admin > Integrations to use it here.`);
+  if (!(await availableProviders()).includes("gemini")) return apiError("VALIDATION", "Add a Gemini API key in Settings > Integrations to use the assistant.");
   try {
-    return NextResponse.json(await runAssistant({ userId: user.id, provider: input.provider, turns: input.messages, files: input.files }));
+    return NextResponse.json(await runAssistant({ userId: user.id, provider: "gemini", turns: input.messages, files: input.files }));
   } catch (error) {
     if (error instanceof AssistantError || error instanceof GeminiPoolError) return apiError("UPSTREAM_FAILED", error.message);
     // The Gemini pool reports Google's own errors as plain Errors with a safe, redacted message.

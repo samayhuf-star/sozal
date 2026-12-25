@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import {
   classifyGeminiFailure,
+  isModelScopedQuota,
+  isQuotaPause,
   exhaustedUntilFor,
   keyStatus,
   maskGeminiKey,
@@ -85,4 +87,18 @@ test("failure classification and cooldowns", () => {
 test("mask never shows the full key", () => {
   assert.equal(maskGeminiKey("AQ.AxxxxxxxxxxxxxxxxxxxxxxxxRBtA"), "AQ.A...RBtA");
   assert.equal(maskGeminiKey("short"), "••••");
+});
+
+test("image-model daily quota is model scoped and does not mean the key is dead for chat", () => {
+  const body = JSON.stringify({
+    error: {
+      code: 429,
+      status: "RESOURCE_EXHAUSTED",
+      details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaDimensions: { model: "gemini-2.5-flash-preview-image" } }] }],
+    },
+  });
+  assert.equal(classifyGeminiFailure(429, body), "daily");
+  assert.equal(isModelScopedQuota(429, body), true);
+  assert.equal(isQuotaPause("HTTP 429 daily gemini-2.5-flash-image: quota"), true);
+  assert.equal(isQuotaPause("HTTP 403 rejected: free tier is not available"), false);
 });
