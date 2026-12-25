@@ -91,6 +91,25 @@ Dates, in order: ${input.dates.join(", ")}
 Return only JSON: {"posts":[{"topic":"","title":"","hook":"","scenes":[{"heading":"","visual":"${SHORT_VISUALS.join("|")}","items":[""],"screen":0,"to":1,"element":"","effect":"tap|lift|scan|fan"}],"cta":"","caption":"","hashtags":[""]}]} with exactly ${input.dates.length} posts.`;
 }
 
+/** Gemini is overloaded or briefly unreachable: worth waiting for, unlike a bad key or a used-up quota. */
+export function isTemporary(error: unknown) {
+  return /\b(500|502|503|504)\b|UNAVAILABLE|high demand|overloaded|could not reach gemini/i.test(error instanceof Error ? error.message : String(error));
+}
+
+/** Try again after each pause, so one busy moment does not cancel a run of 60 videos. */
+export async function patiently<T>(work: () => Promise<T>, pausesSec: number[], onWait?: (seconds: number) => Promise<void>): Promise<T> {
+  for (const seconds of pausesSec) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!isTemporary(error)) throw error;
+      await onWait?.(seconds);
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+    }
+  }
+  return work();
+}
+
 const WEAK = /^(introducing|discover|did you know|tired of|welcome|hello|hey |hi |meet )/i;
 
 /** Problems that send a script back to the writer. Empty means it can be made. */

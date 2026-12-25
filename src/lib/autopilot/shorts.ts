@@ -6,7 +6,7 @@ import { autopilotMock, geminiConfigured, writeJsonBest } from "@/lib/autopilot/
 import { inferBrandType, selectLinks, type BrandProfile } from "@/lib/autopilot/brand-plan";
 import { slots } from "@/lib/autopilot/planner";
 import { loadProduct, productKeys, type ShortProduct } from "@/lib/autopilot/shorts-products";
-import { brandFacts, buildShortsPrompt, shortProblems, type WrittenShort } from "@/lib/autopilot/shorts-prompt";
+import { brandFacts, buildShortsPrompt, patiently, shortProblems, type WrittenShort } from "@/lib/autopilot/shorts-prompt";
 import type { AutopilotSettings, PlannedPost } from "@/lib/autopilot/types";
 import { hashSeed } from "@/lib/creative/spec";
 import { hyperframesBin } from "@/lib/creative/render";
@@ -17,6 +17,8 @@ import { dayKey } from "@/lib/time";
 
 const CHUNK = 5;
 const ROUNDS = 3;
+/** About two hours of waiting in all before a run gives up on an overloaded Gemini. */
+const PAUSES_SEC = [20, 40, 60, 120, 300, 300, 600, 600, 900, 900, 1800, 1800];
 /** Used when nobody picked brand colours, so each brand still keeps one look. */
 const ACCENTS = ["#F97316", "#38BDF8", "#22C55E", "#FACC15", "#FB7185", "#A78BFA"];
 
@@ -49,8 +51,11 @@ export async function writeShortsPlan(input: { brand: BrandProfile; settings: Au
     const why = new Map<number, string>();
     const made = new Map<number, WrittenShort>();
     for (let round = 0; round < ROUNDS && pending.length; round += 1) {
-      const answer = await writeJsonBest<{ posts?: WrittenShort[] } | WrittenShort[]>(
-        buildShortsPrompt({ brand: input.brand, products: pending.map((slot) => productFor(slot.index)), dates: pending.map((slot) => slot.scheduledLocal.slice(0, 10)), recent: input.recent, usedHooks, retry }),
+      const prompt = buildShortsPrompt({ brand: input.brand, products: pending.map((slot) => productFor(slot.index)), dates: pending.map((slot) => slot.scheduledLocal.slice(0, 10)), recent: input.recent, usedHooks, retry });
+      const answer = await patiently(
+        () => writeJsonBest<{ posts?: WrittenShort[] } | WrittenShort[]>(prompt),
+        PAUSES_SEC,
+        async (seconds) => input.onNote?.(`Gemini is busy. Trying again in ${seconds} seconds.`),
       );
       // The lighter model sometimes drops the wrapper around the list, or around a single script.
       const posts = Array.isArray(answer) ? answer : (answer.posts ?? ((answer as WrittenShort).hook ? [answer as WrittenShort] : []));

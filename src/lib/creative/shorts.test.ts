@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { appStoreRefs, isBlockPage, readCheck, readScreens } from "@/lib/autopilot/shorts-screens";
-import { brandFacts, buildShortsPrompt, shortProblems } from "@/lib/autopilot/shorts-prompt";
+import { brandFacts, buildShortsPrompt, patiently, shortProblems } from "@/lib/autopilot/shorts-prompt";
 import { shortSoundtrack } from "@/lib/creative/shorts-audio";
 import { shortCompositionHtml, textWidth } from "@/lib/creative/shorts-composition";
 import { buildShortSpec, cleanScene, shortTimeline, SHORT_MAX_SEC, stackRows } from "@/lib/creative/shorts-spec";
@@ -76,4 +76,14 @@ test("wide words are measured, and only confirmed parts are kept", () => {
   for (const row of html.matchAll(/class="ri[^"]*" style="font-size:(\d+)px">([^<]+)</g)) assert.ok(Number(row[1]) * textWidth(row[2].toUpperCase()) <= 937);
   assert.ok(isBlockPage("krosz.com\nPerforming security verification") && !isBlockPage("Passport & Visa Photo Checker. Free travel tool."));
   assert.deepEqual([...readCheck({ good: [1, 9, "0"] }, 3)], [1]);
+});
+
+test("a busy Gemini is waited for, other errors are not", async () => {
+  let calls = 0;
+  const busyTwice = async () => { calls += 1; if (calls < 3) throw new Error("Gemini 503: high demand"); return "ok"; };
+  assert.equal(await patiently(busyTwice, [0, 0, 0]), "ok");
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(patiently(async () => { calls += 1; throw new Error("The key is invalid."); }, [0, 0]));
+  assert.equal(calls, 1);
 });
