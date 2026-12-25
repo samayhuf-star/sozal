@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { appStoreRefs, isBlockPage, readCheck, readScreens } from "@/lib/autopilot/shorts-screens";
-import { brandFacts, buildShortsPrompt, patiently, shortProblems } from "@/lib/autopilot/shorts-prompt";
+import { brandFacts, buildShortsPrompt, patiently, sameHook, shortProblems } from "@/lib/autopilot/shorts-prompt";
 import { shortSoundtrack } from "@/lib/creative/shorts-audio";
 import { shortCompositionHtml, textWidth } from "@/lib/creative/shorts-composition";
 import { buildShortSpec, cleanScene, shortTimeline, SHORT_MAX_SEC, stackRows } from "@/lib/creative/shorts-spec";
@@ -86,4 +86,11 @@ test("a busy Gemini is waited for, other errors are not", async () => {
   calls = 0;
   await assert.rejects(patiently(async () => { calls += 1; throw new Error("The key is invalid."); }, [0, 0]));
   assert.equal(calls, 1);
+});
+
+test("cut-off and near-repeat opening lines are sent back", () => {
+  assert.ok(sameHook("Bad ledger math", "Bad ledger math mistakes"));
+  assert.ok(sameHook("Log real moods", "Log your real moods"));
+  assert.ok(!sameHook("Stop hitting snooze", "Ignoring every alarm"));
+  assert.ok(!sameHook("Your phone is blind", "Your phone storage lies"));
 });

@@ -16,7 +16,7 @@ import { ensureHashtags } from "@/lib/social-copy/generate";
 import { dayKey } from "@/lib/time";
 
 const CHUNK = 5;
-const ROUNDS = 3;
+const ROUNDS = 7;
 /** About two hours of waiting in all before a run gives up on an overloaded Gemini. */
 const PAUSES_SEC = [20, 40, 60, 120, 300, 300, 600, 600, 900, 900, 1800, 1800];
 /** Used when nobody picked brand colours, so each brand still keeps one look. */

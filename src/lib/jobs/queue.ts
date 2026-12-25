@@ -54,7 +54,7 @@ export async function cancelPublish(jobId: string | null | undefined) {
 /** Content Autopilot batches can take a long time: AI pictures, clips and video renders. */
 export async function enqueueAutopilot(batchId: string) {
   const boss = await getBoss();
-  return boss.send(AUTOPILOT_QUEUE, { batchId }, { singletonKey: batchId, retryLimit: 0, expireInSeconds: 4 * 60 * 60 });
+  return boss.send(AUTOPILOT_QUEUE, { batchId }, { singletonKey: batchId, retryLimit: 0, expireInSeconds: 12 * 60 * 60 });
 }
 
 export type CreativeJob = { postId: string; mode: "regenerate" | "GIF" | "REEL"; actorId: string };
