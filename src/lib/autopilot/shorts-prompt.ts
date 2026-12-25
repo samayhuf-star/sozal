@@ -91,7 +91,40 @@ Dates, in order: ${input.dates.join(", ")}
 Return only JSON: {"posts":[{"topic":"","title":"","hook":"","scenes":[{"heading":"","visual":"${SHORT_VISUALS.join("|")}","items":[""],"screen":0,"to":1,"element":"","effect":"tap|lift|scan|fan"}],"cta":"","caption":"","hashtags":[""]}]} with exactly ${input.dates.length} posts.`;
 }
 
+/** Gemini is overloaded or briefly unreachable: worth waiting for, unlike a bad key or a used-up quota. */
+export function isTemporary(error: unknown) {
+  return /\b(500|502|503|504)\b|UNAVAILABLE|high demand|overloaded|could not reach gemini/i.test(error instanceof Error ? error.message : String(error));
+}
+
+/** Try again after each pause, so one busy moment does not cancel a run of 60 videos. */
+export async function patiently<T>(work: () => Promise<T>, pausesSec: number[], onWait?: (seconds: number) => Promise<void>): Promise<T> {
+  for (const seconds of pausesSec) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!isTemporary(error)) throw error;
+      await onWait?.(seconds);
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+    }
+  }
+  return work();
+}
+
 const WEAK = /^(introducing|discover|did you know|tired of|welcome|hello|hey |hi |meet )/i;
+
+/** An opening line that stops mid-sentence, like "Your phone storage is". */
+const CUT_OFF = /\b(is|are|was|were|the|a|an|your|my|our|to|of|for|with|and|or|but|in|on|at|by|from|than|that)$/i;
+const FILLER = new Set("a an the your you my our is are was were be to of for with and or but in on at by from it its this that every".split(" "));
+
+const mainWords = (hook: string) => [...new Set((hook.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !FILLER.has(word)).map((word) => word.replace(/(?<=\p{L}{3})(ing|ed|s)$/u, "")))];
+
+/** Same line again with a word added, dropped or swapped round. */
+export function sameHook(a: string, b: string) {
+  if (a.trim().toLowerCase() === b.trim().toLowerCase()) return true;
+  const [x, y] = [mainWords(a), mainWords(b)];
+  const shared = x.filter((word) => y.includes(word)).length;
+  return shared >= 2 && shared / Math.min(x.length, y.length) > 0.7;
+}
 
 /** Problems that send a script back to the writer. Empty means it can be made. */
 export function shortProblems(post: WrittenShort, input: { facts: string; usedHooks: string[]; screens?: number }) {
@@ -100,7 +133,9 @@ export function shortProblems(post: WrittenShort, input: { facts: string; usedHo
   const words = hook.split(/\s+/).filter(Boolean);
   if (words.length < 2 || words.length > 8 || hook.length > 44) problems.push(`Hook "${hook}" must be 3 to 6 words and under 38 characters.`);
   if (WEAK.test(hook)) problems.push(`Hook "${hook}" opens weakly.`);
-  if (input.usedHooks.some((used) => used.toLowerCase() === hook.toLowerCase())) problems.push(`Hook "${hook}" was already used.`);
+  if (CUT_OFF.test(hook)) problems.push(`Hook "${hook}" stops mid-sentence. Finish the thought.`);
+  const twin = input.usedHooks.find((used) => sameHook(used, hook));
+  if (twin) problems.push(`Hook "${hook}" is too close to "${twin}", already used. Pick a different angle.`);
   const scenes = Array.isArray(post.scenes) ? post.scenes : [];
   if (scenes.filter((scene) => scene?.heading).length < SHORT_SCENES.min) problems.push("At least three scenes are needed.");
   if (input.screens && scenes.filter((scene) => scene?.visual === "app").length < 2) problems.push('At least two scenes must use "visual":"app".');
