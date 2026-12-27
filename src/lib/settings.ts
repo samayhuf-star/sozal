@@ -28,6 +28,8 @@ const INTEGRATION_KEYS = [
   "ANTHROPIC_API_KEY",
   "OPENAI_API_KEY",
   "XAI_API_KEY",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
 ] as const;
 
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];

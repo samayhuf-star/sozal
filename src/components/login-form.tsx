@@ -11,7 +11,18 @@ import { APP_NAME } from "@/lib/brand";
 import { cueMascot } from "@/lib/mascot";
 import { cooldownRemaining, isRedirectError, isStaleActionError, RESEND_COOLDOWN_SECONDS, STALE_APP_MESSAGE } from "@/lib/login-errors";
 
-export function LoginForm({ nextPath, devHint, admin = false }: { nextPath?: string; devHint: boolean; admin?: boolean }) {
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4">
+      <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.66-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.09 3.57-5.16 3.57-8.81z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.1A12 12 0 0 0 12 24z" />
+      <path fill="#FBBC05" d="M5.29 14.29A7.2 7.2 0 0 1 4.91 12c0-.8.14-1.57.38-2.29v-3.1H1.29a12 12 0 0 0 0 10.78l4-3.1z" />
+      <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.6 4.58 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l4 3.1C6.23 6.88 8.88 4.77 12 4.77z" />
+    </svg>
+  );
+}
+
+export function LoginForm({ nextPath, devHint, admin = false, googleEnabled, googleError }: { nextPath?: string; devHint: boolean; admin?: boolean; googleEnabled?: boolean; googleError?: string | null }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
@@ -137,6 +148,30 @@ export function LoginForm({ nextPath, devHint, admin = false }: { nextPath?: str
       <span aria-hidden="true" className="bg-accent-bar absolute inset-x-0 top-0 h-1" />
       <p className="text-sm font-semibold text-primary">{APP_NAME}</p>
       <h1 className="mt-3 text-[28px] leading-tight font-semibold tracking-[-0.02em]">{admin ? "Admin sign in" : "Sign in with email"}</h1>
+      {!admin && googleEnabled !== undefined ? (
+        <div className="mt-6 space-y-3">
+          {googleError ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{googleError}</p> : null}
+          {googleEnabled ? (
+            <Button asChild variant="outline" size="lg" className="w-full">
+              <a href={`/api/auth/google/start${nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") ? `?next=${encodeURIComponent(nextPath)}` : ""}`}>
+                <GoogleMark />
+                Continue with Google
+              </a>
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" size="lg" className="w-full" disabled aria-describedby="google-signin-status">
+              <GoogleMark />
+              Continue with Google
+            </Button>
+          )}
+          {!googleEnabled ? <p id="google-signin-status" className="text-center text-xs text-muted-foreground">Google sign-in is not set up yet. Use the email code.</p> : null}
+          <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-muted-foreground" aria-hidden="true">
+            <span className="h-px flex-1 bg-border" />
+            or
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        </div>
+      ) : null}
       <p className="mt-2 text-sm leading-6 text-ink-secondary">{passwordMode ? "Admin accounts only." : `${admin ? "Admin accounts only. " : ""}We email a 6-digit code. It expires in 10 minutes. There is no password.`}</p>
       {notAdmin ? (
         <div className="mt-7 space-y-4">

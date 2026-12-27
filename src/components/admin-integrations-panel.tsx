@@ -35,6 +35,8 @@ const LABELS: Record<string, string> = {
   OPENAI_API_KEY: "ChatGPT / OpenAI API key (chat assistant)",
   XAI_API_KEY: "Grok / xAI API key (chat assistant)",
   FAL_KEY: "fal.ai key (disabled — Sozal uses Gemini exclusively)",
+  GOOGLE_CLIENT_ID: "Google OAuth client ID (Continue with Google on the sign-in page)",
+  GOOGLE_CLIENT_SECRET: "Google OAuth client secret (Continue with Google on the sign-in page)",
 };
 
 export function AdminIntegrationsPanel({
