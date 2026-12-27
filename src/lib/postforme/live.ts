@@ -4,6 +4,7 @@ import { fitTitle } from "@/lib/youtube/metadata-rules";
 import { env } from "@/lib/env";
 import { failureText, GENERIC_FAILURE, redactUpstream } from "@/lib/postforme/error-text";
 import { nextCursor } from "@/lib/postforme/cursor";
+import { retryRateLimited } from "@/lib/postforme/rate-limit";
 import { loadSettings } from "@/lib/settings";
 import { POSTFORME_TIMEOUT_MS } from "@/lib/timeout";
 import type {
@@ -23,12 +24,15 @@ const BASE = "https://api.postforme.dev";
 export class PostForMeError extends Error {
   status: number;
   body: string;
-  constructor(status: number, body: string) {
+  /** Seconds Post for Me asked us to wait, when it said so. */
+  retryAfter: number | null;
+  constructor(status: number, body: string, retryAfter: number | null = null) {
     const safe = redactUpstream(body);
     super(status ? `Post for Me ${status}: ${safe}` : safe);
     this.name = "PostForMeError";
     this.status = status;
     this.body = safe;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -70,7 +74,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
   }
   if (!response.ok) {
-    throw new PostForMeError(response.status, text);
+    throw new PostForMeError(response.status, text, Number(response.headers.get("retry-after")) || null);
   }
   return body as T;
 }
@@ -247,10 +251,13 @@ export const liveAdapter: PostForMeAdapter = {
     if (input.scheduledAt) payload.scheduled_at = input.scheduledAt;
     const youtube = youtubeConfiguration(input);
     if (youtube) payload.platform_configurations = { youtube };
-    const body = await request<Record<string, unknown>>("/v1/social-posts", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+    // A 429 means Post for Me refused the call and created nothing, so sending it again cannot double-post.
+    const body = await retryRateLimited(() =>
+      request<Record<string, unknown>>("/v1/social-posts", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    );
     const id = String(body.id ?? "");
     return { id, results: [] };
   },

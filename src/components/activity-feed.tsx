@@ -67,11 +67,14 @@ export interface FeedCard {
   youtubeHeld?: boolean;
 }
 
-const SECTION_TITLE: Record<QueueSection, string> = { upcoming: "Upcoming", undated: "Undated drafts", past: "Failed / Past" };
-const SECTION_ORDER: QueueSection[] = ["upcoming", "undated", "past"];
+/** What the page shows: upcoming posts split into the ones still waiting and, at the bottom, the approved ones. */
+type FeedSection = QueueSection | "approved";
+const SECTION_TITLE: Record<FeedSection, string> = { upcoming: "Needs approval", undated: "Undated drafts", past: "Failed / Past", approved: "Approved, waiting to go out" };
+const SECTION_ORDER: FeedSection[] = ["upcoming", "undated", "past", "approved"];
 
 /** Approved everywhere it goes: there is nothing left to approve. */
 const isDone = (card: FeedCard) => Boolean(card.approved) && !card.youtubeHeld;
+const sectionOf = (card: FeedCard): FeedSection => (card.section === "upcoming" && isDone(card) ? "approved" : card.section);
 const canApprove = (card: FeedCard) => APPROVABLE.includes(card.kind) && !isDone(card);
 
 /** Only a post the server actually changed counts as done. */
@@ -162,7 +165,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
   const [bulkError, setBulkError] = useState<string | null>(null);
 
   const visible = cards.filter((card) => (!network || card.network === network));
-  const sections = SECTION_ORDER.map((key) => ({ key, cards: visible.filter((card) => card.section === key) })).filter((section) => section.cards.length > 0);
+  const sections = SECTION_ORDER.map((key) => ({ key, cards: visible.filter((card) => sectionOf(card) === key) })).filter((section) => section.cards.length > 0);
   const actionable = visible.filter((card) => canEdit && SELECTABLE.includes(card.kind));
   const approvableCount = visible.filter((card) => canEdit && canApprove(card)).length;
   const actionableIds = actionable.map((card) => card.id);
@@ -182,8 +185,8 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
     setSelected(allSelected ? selected.filter((id) => !actionableIds.includes(id)) : [...new Set([...selected, ...actionableIds])]);
   }
 
-  function toggleGroup(group: QueueSection) {
-    const ids = visible.filter((card) => card.section === group && SELECTABLE.includes(card.kind) && canEdit).map((card) => card.id);
+  function toggleGroup(group: FeedSection) {
+    const ids = visible.filter((card) => sectionOf(card) === group && SELECTABLE.includes(card.kind) && canEdit).map((card) => card.id);
     const allOn = ids.length > 0 && ids.every((id) => selected.includes(id));
     setSelected(allOn ? selected.filter((id) => !ids.includes(id)) : [...new Set([...selected, ...ids])]);
   }
@@ -326,8 +329,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
       ) : null}
       <div className="space-y-8">
         {sections.map(({ key: group, cards: dayCards }) => {
-          const waiting = dayCards.filter(canApprove).length;
-          const title = group === "upcoming" ? `${SECTION_TITLE.upcoming}: ${waiting} to approve, ${dayCards.length - waiting} approved` : SECTION_TITLE[group];
+          const title = SECTION_TITLE[group];
           const dayIds = dayCards.filter((card) => canEdit && SELECTABLE.includes(card.kind)).map((card) => card.id);
           const dayAll = dayIds.length > 0 && dayIds.every((id) => selected.includes(id));
           const Wrapper = group === "past" ? "details" : "div";
