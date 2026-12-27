@@ -51,10 +51,10 @@ export default async function AccountCallbackPage({
     try {
       const rows = await prisma.socialAccount.findMany({
         where: { postformeAccountId: { in: ids }, health: { not: "DISCONNECTED" } },
-        select: { postformeAccountId: true, health: true },
+        select: { postformeAccountId: true, health: true, loginFailedAt: true },
       });
       alreadyConnected = rows.map((row) => row.postformeAccountId).filter((id): id is string => Boolean(id));
-      alreadyHealthy = rows.filter((row) => row.health === "HEALTHY").map((row) => row.postformeAccountId).filter((id): id is string => Boolean(id));
+      alreadyHealthy = rows.filter((row) => row.health === "HEALTHY" && !row.loginFailedAt).map((row) => row.postformeAccountId).filter((id): id is string => Boolean(id));
     } catch {
       alreadyConnected = [];
     }
@@ -63,6 +63,8 @@ export default async function AccountCallbackPage({
   if (ids.length) {
     try {
       await importLiveAccounts(ids, { revalidate: false });
+      // A fresh sign-in: the old login failure no longer applies.
+      await prisma.socialAccount.updateMany({ where: { postformeAccountId: { in: ids } }, data: { loginFailedAt: null } });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "unknown";
       console.error("[sozal] Post for Me callback import failed", { error: message.slice(0, 200), accountIdCount: ids.length, provider: provider ?? null });

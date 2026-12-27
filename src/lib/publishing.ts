@@ -3,6 +3,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { isLoginFailure } from "@/lib/account-health";
 import { resolveDisconnectedTargets } from "@/lib/account-replacement";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
 import { notifyWorkspace } from "@/lib/notifications";
@@ -213,6 +214,10 @@ export async function applyResults(
           : {}),
       },
     });
+    const loginFailed = match.status === "failed" && isLoginFailure(match.error);
+    if (loginFailed || (match.status === "success" && target.socialAccount.loginFailedAt)) {
+      await prisma.socialAccount.update({ where: { id: target.socialAccountId }, data: { loginFailedAt: loginFailed ? new Date() : null } });
+    }
   }
 
   await finalizePostStatus(postId, remoteId ?? post.postformePostId);

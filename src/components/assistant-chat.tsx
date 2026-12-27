@@ -44,6 +44,7 @@ export function AssistantChat() {
   const [files, setFiles] = useState<ChatFile[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [seconds, setSeconds] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -68,6 +69,13 @@ export function AssistantChat() {
       // The chat still works without being remembered.
     }
   }, [messages, open, busy]);
+
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => { clearInterval(timer); setSeconds(0); };
+  }, [busy]);
 
   async function attach(list: File[]) {
     setNotice("");
@@ -166,7 +174,7 @@ export function AssistantChat() {
             </div>
           </div>
         ))}
-        {busy ? <p className="animate-pulse text-sm text-muted-foreground">Working on it…</p> : null}
+        {busy ? <p className="animate-pulse text-sm text-muted-foreground">Working on it…{seconds >= 5 ? ` ${seconds}s` : ""}</p> : null}
         <div ref={end} />
       </div>
 

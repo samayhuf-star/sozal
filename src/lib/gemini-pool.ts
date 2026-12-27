@@ -295,7 +295,7 @@ function httpError(status: number, body: string) {
  * exhausted and immediately tries the next one. Fails only when every key is exhausted or the error
  * is not key-specific.
  */
-export async function geminiGenerate(model: string, body: Record<string, unknown>): Promise<GeminiPart[]> {
+export async function geminiGenerate(model: string, body: Record<string, unknown>, timeoutMs = 120_000): Promise<GeminiPart[]> {
   await ensureGeminiPoolSeeded();
   await rollOver();
   const tried = new Set<string>();
@@ -314,7 +314,7 @@ export async function geminiGenerate(model: string, body: Record<string, unknown
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": next.apiKey },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       status = response.status;
       text = await response.text();

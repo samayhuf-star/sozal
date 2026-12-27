@@ -22,6 +22,7 @@ export const JOBS = {
   creative: "creative-render",
   dailySummary: "daily-posting-summary",
   approvalReminder: "youtube-approval-reminder",
+  shareVideos: "share-new-videos",
 } as const;
 
 function str(value: unknown) {

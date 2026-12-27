@@ -40,9 +40,9 @@ test("dismiss is allowed for DRAFT, SCHEDULED, FAILED and PARTIAL, never for sen
 test("dismissData persists dismissedAt (undated draft included) and only drops the job id", () => {
   const now = d("2026-12-18T08:00:00Z");
   const data = dismissData(now);
-  assert.deepEqual(data, { dismissedAt: now, jobId: null });
+  assert.deepEqual(data, { dismissedAt: now, jobId: null, approvedAt: null });
   // No status, schedule or target fields: published history stays intact.
-  assert.deepEqual(Object.keys(data).sort(), ["dismissedAt", "jobId"]);
+  assert.deepEqual(Object.keys(data).sort(), ["approvedAt", "dismissedAt", "jobId"]);
 });
 
 test("deletePost dismisses PARTIAL and Post for Me posts instead of deleting", () => {

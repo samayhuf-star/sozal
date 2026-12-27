@@ -15,6 +15,16 @@ export function statusDot(health: string | null): "green" | "red" | "grey" {
   return health === "HEALTHY" ? "green" : "red";
 }
 
+/** The network refused a post because the login is no longer valid (Post for Me can still say "connected"). */
+export function isLoginFailure(reason: string | null | undefined) {
+  return /^account needs to be reconnected/i.test((reason ?? "").trim());
+}
+
+/** What to show for an account: a login the network refuses needs reconnecting, whatever Post for Me reports. */
+export function shownHealth(account: { health: AccountHealth; loginFailedAt?: Date | null }): AccountHealth {
+  return account.loginFailedAt && account.health !== "DISCONNECTED" ? "RECONNECT" : account.health;
+}
+
 /** Shown on accounts that the brand's admin chose not to keep after a Facebook connect; hidden from Accounts. */
 export const REMOVED_BY_YOU = "Removed by you";
 

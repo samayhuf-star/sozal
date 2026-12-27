@@ -57,6 +57,10 @@ async function QueueContent({ searchParams }: { searchParams: Promise<{ network?
     );
   }
 
+  const youtubeIds = loaded.data.filter((post) => post.targets.some((target) => target.socialAccount.platform === "YOUTUBE" && target.status !== "PUBLISHED")).map((post) => post.id);
+  const youtubeApproved = new Set(
+    (await prisma.youTubeScheduleDecision.findMany({ where: { postId: { in: youtubeIds }, decision: "APPROVED" }, select: { postId: true } }).catch(() => [])).map((row) => row.postId),
+  );
   const now = nowMs();
   const ordered = sortQueue(loaded.data, now);
   const cards: FeedCard[] = ordered.map((post) => {
@@ -116,6 +120,8 @@ async function QueueContent({ searchParams }: { searchParams: Promise<{ network?
       brand: workspace.name,
       section: queueSection(post, now),
       ownerRating: post.ownerRating,
+      approved: Boolean(post.approvedAt) && (kind === "scheduled" || kind === "handed"),
+      youtubeHeld: kind === "scheduled" && youtubeIds.includes(post.id) && !youtubeApproved.has(post.id),
       sent: post.status === "PARTIAL" || Boolean(post.postformePostId),
       destinations,
       time: post.status === "DRAFT" && !post.scheduledAt ? "no date" : relative(when),

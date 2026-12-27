@@ -173,6 +173,8 @@ export async function applyAction(actorId: string, input: ActionInput, options: 
           }
           extra.previousScheduledAt = null;
         }
+        // The Queue shows the same decision as this page.
+        if (post) await prisma.post.update({ where: { id: post.id }, data: decision === "APPROVED" ? { approvedAt: new Date(), approvedById: actorId } : { approvedAt: null, approvedById: null } });
         await upsertDecision(key, parsed, { ...decisionData(decision, actorId, "note" in input ? input.note : undefined), ...extra });
         await audit({ actorId, action: "youtube.schedule." + input.action, entityType: post ? "post" : "youtube_slot", entityId: post?.id ?? key, metadata: { key, decision } });
       } else if (input.action === "optimize") {

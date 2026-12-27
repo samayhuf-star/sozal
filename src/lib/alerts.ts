@@ -40,6 +40,7 @@ export async function dashboardAlerts(input: { workspaceIds: string[]; brandName
         platform: { not: "QUORA" },
         OR: [
           { health: "ERROR" },
+          { loginFailedAt: { not: null }, health: { not: "DISCONNECTED" } },
           { health: { in: ["EXPIRING", "RECONNECT"] }, platform: { notIn: ["X", "YOUTUBE"] } },
           { health: "DISCONNECTED", disconnectedAt: { gte: new Date(now - 30 * DAY) } },
           { health: "HEALTHY", platform: { notIn: ["X", "YOUTUBE"] }, tokenExpiresAt: { lt: new Date(now + 7 * DAY) } },
@@ -71,14 +72,16 @@ export async function dashboardAlerts(input: { workspaceIds: string[]; brandName
     if (account.health === "DISCONNECTED" && USER_DISCONNECTED.has(account.healthDetail ?? "")) continue;
     const network = platformById(account.platform)?.label ?? account.platform;
     const handle = account.username.startsWith("@") ? account.username : `@${account.username}`;
-    const expiring = account.health === "EXPIRING" || (account.health === "HEALTHY" && account.tokenExpiresAt);
+    const expiring = !account.loginFailedAt && (account.health === "EXPIRING" || (account.health === "HEALTHY" && account.tokenExpiresAt));
     const expiresOn = account.tokenExpiresAt ? account.tokenExpiresAt.toISOString().slice(0, 10) : null;
     alerts.push({
-      id: `account:${account.id}:${account.health}`,
+      id: `account:${account.id}:${account.loginFailedAt ? "LOGIN" : account.health}`,
       level: expiring ? "warning" : "error",
       message: expiring
         ? `${network} ${handle}${brandSuffix(account.workspaceId)} access expires${expiresOn ? ` on ${expiresOn}` : " soon"}.`
-        : `${network} ${handle}${brandSuffix(account.workspaceId)} is disconnected. Posts to it will fail.`,
+        : account.loginFailedAt
+          ? `${network} ${handle}${brandSuffix(account.workspaceId)} needs reconnecting. The network is refusing its posts.`
+          : `${network} ${handle}${brandSuffix(account.workspaceId)} is disconnected. Posts to it will fail.`,
       actionLabel: "Reconnect",
       actionUrl: "/dashboard/accounts",
     });

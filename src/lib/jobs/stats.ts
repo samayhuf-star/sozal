@@ -10,6 +10,7 @@ import { runTracked, sweepJobRuns } from "@/lib/jobs/orchestrator";
 import { syncStatsTracked } from "@/lib/stats/sync";
 import { runApprovalReminders } from "@/lib/youtube/approval-reminder";
 import { REMINDER_CRON, REMINDER_QUEUE } from "@/lib/youtube/approval-window";
+import { shareNewVideos } from "@/lib/youtube/share";
 
 export const STATS_QUEUE = "social-stats-daily";
 /** Every day 02:30 UTC (8:00 AM India time). Was weekly (Mondays only), which left Stats up to 7 days stale. */
@@ -20,6 +21,10 @@ export const LEGACY_STATS_QUEUE = "social-stats-weekly";
 export const HEALTH_QUEUE = "account-health-daily";
 /** Every day 03:00 UTC: one Post for Me call covers every network's connection/token status. */
 export const HEALTH_CRON = "0 3 * * *";
+
+/** Every 10 minutes: new long videos on channels with link sharing on. */
+export const SHARE_QUEUE = "youtube-share-new-videos";
+export const SHARE_CRON = "*/10 * * * *";
 
 export const JOB_SWEEP_QUEUE = "job-orchestrator-sweep";
 export const JOB_SWEEP_CRON = "* * * * *";
@@ -55,6 +60,12 @@ export async function startStatsSchedule(boss: PgBoss) {
   await boss.work(REMINDER_QUEUE, async () => {
     const result = await runTracked({ name: JOBS.approvalReminder, kind: "email", handler: () => runApprovalReminders(), isNoop: (r) => r.reminders === 0 && r.warnings === 0 });
     console.info("[sozal] youtube approval reminder", result);
+  });
+
+  await boss.createQueue(SHARE_QUEUE);
+  await boss.schedule(SHARE_QUEUE, SHARE_CRON, {}, { tz: "UTC" });
+  await boss.work(SHARE_QUEUE, async () => {
+    await runTracked({ name: JOBS.shareVideos, kind: "youtube", handler: () => shareNewVideos(), isNoop: (r) => r.shared === 0 && r.skipped === 0 });
   });
 
   await boss.createQueue(JOB_SWEEP_QUEUE);

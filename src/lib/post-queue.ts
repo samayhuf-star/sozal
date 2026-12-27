@@ -62,7 +62,7 @@ export function canDismiss(status: string) {
  * so a PARTIAL post keeps its live targets and a dated draft keeps its date for Post history.
  */
 export function dismissData(now: Date) {
-  return { dismissedAt: now, jobId: null as string | null };
+  return { dismissedAt: now, jobId: null as string | null, approvedAt: null as Date | null };
 }
 
 /** Deleting is only possible for posts nothing was ever sent for; the rest are dismissed instead. */

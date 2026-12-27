@@ -61,10 +61,18 @@ export interface FeedCard {
   /** Part of the post is live or it was handed to Post for Me: it can be dismissed but not deleted. */
   sent?: boolean;
   ownerRating?: number | null;
+  /** Someone pressed Approve on this post. */
+  approved?: boolean;
+  /** Goes to YouTube, where it is held until Samay approves it. */
+  youtubeHeld?: boolean;
 }
 
-const SECTION_TITLE: Record<QueueSection, string> = { upcoming: "Upcoming / Needs approval", undated: "Undated drafts", past: "Failed / Past" };
+const SECTION_TITLE: Record<QueueSection, string> = { upcoming: "Upcoming", undated: "Undated drafts", past: "Failed / Past" };
 const SECTION_ORDER: QueueSection[] = ["upcoming", "undated", "past"];
+
+/** Approved everywhere it goes: there is nothing left to approve. */
+const isDone = (card: FeedCard) => Boolean(card.approved) && !card.youtubeHeld;
+const canApprove = (card: FeedCard) => APPROVABLE.includes(card.kind) && !isDone(card);
 
 /** Only a post the server actually changed counts as done. */
 function strict<R>(result: R): R {
@@ -156,7 +164,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
   const visible = cards.filter((card) => (!network || card.network === network));
   const sections = SECTION_ORDER.map((key) => ({ key, cards: visible.filter((card) => card.section === key) })).filter((section) => section.cards.length > 0);
   const actionable = visible.filter((card) => canEdit && SELECTABLE.includes(card.kind));
-  const approvableCount = visible.filter((card) => canEdit && APPROVABLE.includes(card.kind)).length;
+  const approvableCount = visible.filter((card) => canEdit && canApprove(card)).length;
   const actionableIds = actionable.map((card) => card.id);
   const selectedVisible = selected.filter((id) => actionableIds.includes(id));
   const allSelected = actionableIds.length > 0 && actionableIds.every((id) => selectedVisible.includes(id));
@@ -182,9 +190,9 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
 
   function act(rawIds: string[], kind: "approve" | "skip") {
     // Undated drafts can't be approved; leave them out of a bulk approve.
-    const ids = kind === "approve" ? rawIds.filter((id) => APPROVABLE.includes(cards.find((card) => card.id === id)?.kind ?? "published")) : rawIds;
+    const ids = kind === "approve" ? rawIds.filter((id) => cards.some((card) => card.id === id && canApprove(card))) : rawIds;
     if (ids.length === 0) {
-      if (kind === "approve" && rawIds.length > 0) setBulkError("Drafts without a date can't be approved. Open them and add a date first.");
+      if (kind === "approve" && rawIds.length > 0) setBulkError(rawIds.every((id) => cards.some((card) => card.id === id && isDone(card))) ? "Those posts are already approved." : "Drafts without a date can't be approved. Open them and add a date first.");
       return;
     }
     setBulkError(null);
@@ -279,7 +287,7 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
         <div className="mb-5 rounded-xl border border-brand-300 bg-brand-50 px-5 py-4">
           <p className="text-[15px] font-medium">Approve all posts in this queue?</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            This approves every pending post for this brand{network ? ` on ${network}` : ""}, including any not shown on this page. Scheduled posts keep their date and time. Failed posts whose time has passed are retried now.
+            This approves every pending post for this brand, for YouTube too{network ? ` on ${network}` : ""}, including any not shown on this page. Scheduled posts keep their date and time. Failed posts whose time has passed are retried now.
           </p>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             <button type="button" className="h-8 rounded-full border border-border bg-card px-3 text-sm font-medium hover:border-border-strong" onClick={() => setConfirmAll(false)}>
@@ -318,7 +326,8 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
       ) : null}
       <div className="space-y-8">
         {sections.map(({ key: group, cards: dayCards }) => {
-          const title = SECTION_TITLE[group];
+          const waiting = dayCards.filter(canApprove).length;
+          const title = group === "upcoming" ? `${SECTION_TITLE.upcoming}: ${waiting} to approve, ${dayCards.length - waiting} approved` : SECTION_TITLE[group];
           const dayIds = dayCards.filter((card) => canEdit && SELECTABLE.includes(card.kind)).map((card) => card.id);
           const dayAll = dayIds.length > 0 && dayIds.every((id) => selected.includes(id));
           const Wrapper = group === "past" ? "details" : "div";
@@ -367,7 +376,11 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
                           />
                         ) : null}
                         <div className="min-w-0 flex-1">
-                          <span className={`mb-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}>{badge.label}</span>
+                          <div className="mb-1.5 flex flex-wrap gap-1.5">
+                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}>{badge.label}</span>
+                            {card.approved ? <span className="inline-flex items-center rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-ink ring-1 ring-success-border ring-inset">✓ Approved</span> : null}
+                            {card.youtubeHeld ? <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${KIND_BADGE.pending.className}`}>YouTube needs approval</span> : null}
+                          </div>
                           <Link href={`/dashboard/posts/${card.id}`} className="block text-[15px] leading-snug font-medium text-foreground hover:text-primary-active">{card.title}</Link>
                           <p className="mt-0.5 text-sm text-muted-foreground">{card.subline}</p>
                           <PostMediaPreview media={card.media} />
@@ -412,14 +425,14 @@ export function ActivityFeed({ cards, canEdit, network, empty, accounts = [], br
                               >
                                 Dismiss
                               </button>
-                              <button
+                              {isDone(card) ? null : <button
                                 type="button"
                                 disabled={pending}
                                 onClick={() => act([card.id], "approve")}
                                 className="h-8 rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-50"
                               >
-                                {card.kind === "failed" ? "Retry" : "Approve"}
-                              </button>
+                                {card.kind === "failed" ? "Approve and retry" : card.approved ? "Approve for YouTube" : "Approve"}
+                              </button>}
                             </div>
                           ) : null}
                         </div>

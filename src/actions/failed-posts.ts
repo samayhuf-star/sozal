@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { cancelPublish } from "@/lib/jobs/queue";
 import { failedScope, listFailedPosts, undismissedFailedWhere } from "@/lib/failed-posts";
+import { recordApproval } from "@/lib/post-approval";
 import { schedulePostJob } from "@/lib/publishing";
 import { zonedInputToUtc } from "@/lib/time";
 
@@ -75,9 +76,14 @@ export async function dismissAllFailedPosts() {
 
 /** Retry a failed post now. Reuses retryPost, which only resends targets that are not already published. */
 export async function retryFailedPost(postId: string) {
-  const { post } = await editableFailedPost(postId);
+  const { user, post } = await editableFailedPost(postId);
   if (!post) return { ok: false as const, error: "Post not found, or you have view-only access to this brand." };
   if (post.status !== "FAILED" && post.status !== "PARTIAL") return { ok: false as const, error: "Only a failed post can be retried." };
+  // Sending it again is an approval. Without this a video held for approval was held again, while the page said it was sent.
+  const { youtubeHeld } = await recordApproval(user, post.id);
+  if (youtubeHeld && !(await prisma.postTarget.count({ where: { postId: post.id, status: "FAILED", socialAccount: { platform: { not: "YOUTUBE" } } } }))) {
+    return { ok: false as const, error: "Only Samay can approve YouTube videos, so this one was not sent." };
+  }
   const result = await retryPost(post.id);
   if (!result.ok) return { ok: false as const, error: message(result.error) };
   await prisma.post.update({ where: { id: post.id }, data: { failureDismissedAt: null } });
@@ -138,6 +144,7 @@ export async function rescheduleFailedPost(postId: string, choice: RescheduleCho
     where: { postId: post.id, status: { in: ["FAILED", "PENDING"] } },
     data: { status: "SCHEDULED", failureReason: null },
   });
+  await recordApproval(user, post.id);
   await schedulePostJob(post.id, when);
   await audit({ actorId: user.id, action: "post.failure_reschedule", entityType: "post", entityId: post.id, metadata: { from: post.status, scheduledAt: when.toISOString() } });
   refresh();
@@ -158,7 +165,7 @@ export async function moveFailedPostToDraft(postId: string) {
   await cancelPublish(post.jobId);
   await prisma.post.update({
     where: { id: post.id },
-    data: { status: "DRAFT", failureReason: null, postformePostId: null, jobId: null, dismissedAt: null, failureDismissedAt: null },
+    data: { status: "DRAFT", failureReason: null, postformePostId: null, jobId: null, dismissedAt: null, failureDismissedAt: null, approvedAt: null },
   });
   await prisma.postTarget.updateMany({ where: { postId: post.id, status: "FAILED" }, data: { status: "PENDING", failureReason: null } });
   await audit({ actorId: user.id, action: "post.failure_to_draft", entityType: "post", entityId: post.id, metadata: {} });

@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { rollUsagePeriod } from "@/lib/limits";
 import { cancelPublish } from "@/lib/jobs/queue";
 import { canDismiss, deleteMode, dismissData, reconnectBlock } from "@/lib/post-queue";
+import { recordApproval } from "@/lib/post-approval";
 import { isReminderPlatform, normalizeQuoraLink, platformById } from "@/lib/platforms";
 import { swapPostMedia } from "@/lib/post-media";
 import { publishPost, schedulePostJob } from "@/lib/publishing";
@@ -307,12 +308,14 @@ async function retryPostInner(postId: string) {
 export async function approveQueuePost(postId: string) {
   const { user, post } = await postContext(postId);
   if (!post) return { ok: false as const, error: "That post is gone." };
+  if (!["DRAFT", "SCHEDULED", "FAILED", "PARTIAL"].includes(post.status)) return { ok: false as const, error: "This post is already on its way." };
   const now = Date.now();
   const futureDate = post.scheduledAt && post.scheduledAt.getTime() > now + 60_000 ? post.scheduledAt : null;
 
   // Approving keeps a scheduled post on its date. It used to publish straight away,
   // which put a whole month of scheduled posts live at once.
   if (post.status === "SCHEDULED" && futureDate) {
+    await recordApproval(user, post.id);
     if (post.dismissedAt) await prisma.post.update({ where: { id: post.id }, data: { dismissedAt: null } });
     await schedulePostJob(post.id, futureDate);
     await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "kept_schedule", scheduledAt: futureDate.toISOString() } });
@@ -326,6 +329,7 @@ export async function approveQueuePost(postId: string) {
       await resolveDisconnectedTargets(post.id);
       const blocked = await reconnectMessage(post.id);
       if (blocked) return { ok: false as const, error: blocked };
+      await recordApproval(user, post.id);
       // A failed post whose date is still ahead goes back on its date; one whose date has passed is retried now.
       await prisma.post.update({
         where: { id: post.id },
@@ -339,6 +343,7 @@ export async function approveQueuePost(postId: string) {
         return { ok: true as const };
       }
     }
+    if (post.status === "SCHEDULED") await recordApproval(user, post.id);
     if (post.dismissedAt) await prisma.post.update({ where: { id: post.id }, data: { dismissedAt: null } });
     await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "published_now", from: post.status } });
     await publishPost(post.id);
@@ -349,6 +354,7 @@ export async function approveQueuePost(postId: string) {
 
   if (post.status === "DRAFT") {
     const when = futureDate ?? new Date(now + 60 * 60 * 1000);
+    await recordApproval(user, post.id);
     await prisma.post.update({ where: { id: post.id }, data: { status: "SCHEDULED", scheduledAt: when, failureReason: null, dismissedAt: null } });
     await schedulePostJob(post.id, when);
     await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "scheduled_draft", scheduledAt: when.toISOString() } });
@@ -418,6 +424,8 @@ export async function approveAllQueuePosts(network?: string) {
     where: {
       workspaceId: { in: context.ids },
       status: { in: ["DRAFT", "SCHEDULED", "FAILED", "PARTIAL"] },
+      // Only what the Queue shows. A dismissed post was brought back and scheduled again by this button.
+      dismissedAt: null,
     },
     include: { targets: { include: { socialAccount: true } } },
   });

@@ -14,6 +14,7 @@ import { InsightsTab } from "@/components/channel/insights-tab";
 import { KpiStrip } from "@/components/channel/kpi-strip";
 import { PlaylistsTab } from "@/components/channel/playlists-tab";
 import { ScheduleTab } from "@/components/channel/schedule-tab";
+import { ShareSwitch } from "@/components/channel/share-switch";
 import type { ChannelData, InsightsResult } from "@/components/channel/types";
 import { VideosTab } from "@/components/channel/videos-tab";
 
@@ -220,6 +221,8 @@ export function ChannelHub({ channelKey, openAdd, notice }: { channelKey: string
           <button type="button" onClick={() => setAddOpen(true)} className="shrink-0 rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary-hover">Upgrade to Google (OAuth)</button>
         </div>
       ) : null}
+
+      <ShareSwitch channelKey={data.key} />
 
       <KpiStrip data={data} />
 

@@ -8,7 +8,7 @@ import type { EpisodeSlot } from "@/lib/youtube/episode-feed";
 export type Decision = "PENDING" | "APPROVED" | "REMOVED";
 export type DecisionAction = "approve" | "remove" | "reset";
 
-export const GATE_FAILURE_REASON = "Waiting for Samay's approval. Approve this video on the YouTube Schedule page, then retry.";
+export const GATE_FAILURE_REASON = "Waiting for Samay's approval. Press Approve and send to approve it for YouTube.";
 
 export const DEFAULT_DECISION: Decision = "PENDING";
 

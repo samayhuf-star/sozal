@@ -160,6 +160,10 @@ model Workspace {
   slug                String         @unique
   timezone            String         @default("Asia/Kolkata")
   autopilotAutoApprove Boolean        @default(false)
+  /// YouTube channel (UC...) whose new long videos are shared as link posts to this brand's other accounts. Null = off.
+  shareVideosChannelId String?
+  /// Only videos published after this are shared.
+  shareVideosSince     DateTime?
   /// Optional brand profile used by Content Autopilot to decide what to make and which link to put in it.
   /// brandType: YOUTUBE_CHANNEL | VIDEO_SERIES | COURSE | SAAS | MOBILE_APP | GYM | HOSTEL | VILLA | SERVICE | OTHER. Null = inferred.
   brandType           String?
@@ -199,6 +203,7 @@ model Workspace {
   autopilotBatches AutopilotBatch[]
   notifications    Notification[]
   jobRuns          JobRun[]
+  youtubeShares    YoutubeShare[]
 
   clipJobs ClipJob[]
   apiTokens ApiToken[]
@@ -251,6 +256,9 @@ model SocialAccount {
   disconnectedAt     DateTime?
   /// When the network token expires, if Post for Me reports it.
   tokenExpiresAt     DateTime?
+  /// Set when a network refused a post because the login is no longer valid, even though Post for Me still says connected.
+  /// Cleared by the next post that goes through, or by reconnecting.
+  loginFailedAt      DateTime?
   /// Last live connection check against Post for Me.
   healthCheckedAt    DateTime?
   createdAt          DateTime              @default(now())
@@ -298,6 +306,9 @@ model Post {
   postformePostId  String?
   jobId            String?
   failureReason    String?
+  /// When someone pressed Approve on this post. Shown as the Approved tag in the Queue.
+  approvedAt       DateTime?
+  approvedById     String?
   /// Set when the user dismisses the post from the Queue. It stays in Post history.
   dismissedAt      DateTime?
   /// The owner's score for this post, 1 (dislike) to 10 (love). Content Autopilot learns from it.
@@ -697,6 +708,21 @@ model YouTubeScheduleDecision {
 
   @@index([postId])
   @@index([decision])
+}
+
+/// One row per long YouTube video Sozal has looked at for link sharing, so no video is ever shared twice.
+model YoutubeShare {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  videoId     String
+  title       String
+  /// SHARED | SKIPPED
+  status      String
+  postId      String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([workspaceId, videoId])
 }
 
 /// A YouTube channel a brand added by @handle or link (no Google sign-in): "Public sync" in My Channels.

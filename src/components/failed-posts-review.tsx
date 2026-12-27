@@ -112,7 +112,7 @@ export function FailedPostsReview() {
             className={btnPrimary}
             disabled={pending || active.length === 0}
             onClick={() => {
-              if (window.confirm(`Retry ${active.length} failed post${active.length === 1 ? "" : "s"} now? Only accounts that failed are sent again.`)) {
+              if (window.confirm(`Send ${active.length} failed post${active.length === 1 ? "" : "s"} again now? Only accounts that failed are sent again. YouTube videos waiting for approval are approved too.`)) {
                 start(async () => {
                   const result = await retryAllFailedPosts().catch((error) => ({ ok: false, retried: 0, failed: [], error }));
                   if (result.retried) toast.success(`Retried ${result.retried} post${result.retried === 1 ? "" : "s"}.`);
@@ -147,6 +147,7 @@ export function FailedPostsReview() {
           {posts.map((post) => {
             const dismissed = Boolean(post.failureDismissedAt);
             const failedTargets = post.targets.filter((target) => target.status === "FAILED");
+            const held = failedTargets.some((target) => target.error?.startsWith("Waiting for Samay's approval"));
             return (
               <li key={post.id} className={`rounded-lg border border-border p-3 ${dismissed ? "opacity-70" : ""}`}>
                 <div className="flex flex-wrap items-center gap-2 text-[12px]">
@@ -195,10 +196,10 @@ export function FailedPostsReview() {
                       disabled={pending || Boolean(post.retryBlocked)}
                       title={post.retryBlocked ?? "Send the failed accounts again now"}
                       onClick={() => {
-                        if (window.confirm("Retry this post now? Only accounts that failed are sent again.")) run(() => retryFailedPost(post.id), "Sent again. Check back in a minute.");
+                        if (window.confirm(held ? "Approve this video for YouTube and send it now?" : "Retry this post now? Only accounts that failed are sent again.")) run(() => retryFailedPost(post.id), "Sent again. Check back in a minute.");
                       }}
                     >
-                      Retry now
+                      {held ? "Approve and send" : "Retry now"}
                     </button>
                     <button type="button" className={btn} disabled={pending} onClick={() => setRescheduleFor(rescheduleFor === post.id ? null : post.id)}>
                       Reschedule

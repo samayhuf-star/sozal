@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shownHealth } from "@/lib/account-health";
 import { History } from "lucide-react";
 
 import { retryPost } from "@/actions/posts";
@@ -167,7 +168,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     <td className="whitespace-nowrap px-3 py-2">{platformById(account.platform)?.label ?? account.platform}</td>
                     <td className="whitespace-nowrap px-3 py-2 font-medium">@{account.username}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{brands.get(account.workspaceId)?.name}</td>
-                    <td className="px-3 py-2"><StatusPill status={account.health} label={account.health === "HEALTHY" ? "Connected" : undefined} /></td>
+                    <td className="px-3 py-2"><StatusPill status={shownHealth(account)} label={shownHealth(account) === "HEALTHY" ? "Connected" : shownHealth(account) === "RECONNECT" ? "Reconnect needed" : undefined} /></td>
                     <td className="px-3 py-2">{stat?.published ?? 0}</td>
                     <td className="px-3 py-2">{stat?.failed ? <span className="font-medium text-destructive">{stat.failed}</span> : 0}</td>
                     <td className="px-3 py-2">{stat?.pending ?? 0}</td>

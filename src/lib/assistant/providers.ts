@@ -17,7 +17,7 @@ const KEYS = { claude: "ANTHROPIC_API_KEY", chatgpt: "OPENAI_API_KEY", grok: "XA
 
 /** Model names change often, so each can be overridden with an environment variable. */
 const MODELS: Record<AssistantProvider, () => string> = {
-  gemini: () => process.env.ASSISTANT_GEMINI_MODEL || "gemini-3.6-flash",
+  gemini: () => process.env.ASSISTANT_GEMINI_MODEL || "gemini-3.5-flash",
   claude: () => process.env.ASSISTANT_CLAUDE_MODEL || "claude-sonnet-5-6",
   chatgpt: () => process.env.ASSISTANT_OPENAI_MODEL || "gpt-6.1-sol",
   grok: () => process.env.ASSISTANT_XAI_MODEL || "grok-4.5",
@@ -60,24 +60,33 @@ async function post(label: string, url: string, headers: Record<string, string>,
 const isText = (file: ChatFile) => file.mimeType.startsWith("text/") || file.mimeType === "application/json";
 const asText = (file: ChatFile) => `Attached file "${file.name}":\n${Buffer.from(file.data, "base64").toString("utf8").slice(0, 60_000)}`;
 
+/** How long a model may take for one step before the next one is tried. */
+const FAST_MS = 12_000;
+const slowUntil = new Map<string, number>();
+
 function gemini(system: string, turns: ChatTurn[], files: ChatFile[], tools: ToolSpec[]): Session {
   const contents: { role: string; parts: Json[] }[] = turns.map((turn) => ({ role: turn.role === "user" ? "user" : "model", parts: [{ text: turn.text }] }));
   contents[contents.length - 1].parts.push(...files.map((file) => (isText(file) ? { text: asText(file) } : { inlineData: { mimeType: file.mimeType, data: file.data } })));
   return {
     async next() {
       const request = { systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools }] };
-      const models = [...new Set([MODELS.gemini(), "gemini-3.5-flash", "gemini-3.5-flash-lite"])];
+      // A chat can't wait a minute per step: a model that is slow or overloaded is dropped for the next one,
+      // and left out for a few minutes. The last one is the slow fallback and gets the full time.
+      const order = [...new Set([MODELS.gemini(), "gemini-3.5-flash-lite", "gemini-3.6-flash"])];
+      const ready = order.filter((model) => (slowUntil.get(model) ?? 0) < Date.now());
+      const models = ready.length ? ready : order;
       let parts: Json[] | null = null;
       let lastError: unknown;
       for (const model of models) {
         try {
-          parts = (await geminiGenerate(model, request)) as Json[];
+          parts = (await geminiGenerate(model, request, model === models[models.length - 1] ? 120_000 : FAST_MS)) as Json[];
           break;
         } catch (error) {
           lastError = error;
           const message = error instanceof Error ? error.message : "";
           // Try the next Gemini model when this one is overloaded, retired, or out of quota.
-          if (!/503|404|no longer available|exhausted|quota|rate-limited|high demand/i.test(message)) throw error;
+          if (!/503|404|no longer available|exhausted|quota|rate-limited|high demand|timeout|aborted/i.test(message)) throw error;
+          if (/503|high demand|timeout|aborted/i.test(message)) slowUntil.set(model, Date.now() + 3 * 60_000);
         }
       }
       if (!parts) throw lastError instanceof Error ? lastError : new AssistantError("Gemini could not answer. Try again.");
