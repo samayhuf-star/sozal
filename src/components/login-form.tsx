@@ -176,7 +176,7 @@ export function LoginForm({ nextPath, devHint, admin = false, googleEnabled, goo
       {notAdmin ? (
         <div className="mt-7 space-y-4">
           <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p>
-          <Button asChild size="lg" className="w-full"><Link href="/dashboard">Go to dashboard</Link></Button>
+          <Button asChild size="lg" className="w-full"><Link href="/dashboard/today">Go to dashboard</Link></Button>
           <form action={logout}><Button type="submit" variant="outline" size="lg" className="w-full">Sign out</Button></form>
         </div>
       ) : passwordMode ? (

@@ -4,7 +4,7 @@ import { TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { AtSign, CalendarClock, History, ListChecks, ListTodo, Inbox, Layers, Megaphone, Menu, PlaySquare, Plus, Settings, Sparkles, X } from "lucide-react";
+import { AtSign, CalendarClock, History, LayoutDashboard, ListChecks, ListTodo, Inbox, Layers, Megaphone, Menu, PlaySquare, Plus, Settings, Sparkles, X } from "lucide-react";
 import { AssistantChat } from "@/components/assistant-chat";
 import { BrandAvatar } from "@/components/brand-avatar";
 
@@ -19,6 +19,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandMark } from "@/components/brand-mark";
 
 const links = [
+  { href: "/dashboard/today", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dashboard", label: "Publish", icon: Inbox },
   { href: "/dashboard/autopilot", label: "Content Autopilot", icon: Sparkles },
   { href: "/dashboard/tasks", label: "Tasks", icon: ListTodo },
@@ -99,6 +100,7 @@ export function AppShell({
   const brandList = memberships.map((member) => ({ id: member.id, name: member.name, logoUrl: member.logoUrl }));
 
   const tabs = [
+    { href: "/dashboard/today", label: "Dashboard", icon: LayoutDashboard },
     { href: "/dashboard", label: "Publish", icon: Inbox },
     { href: "/dashboard/autopilot", label: "Autopilot", icon: Sparkles },
     { href: "/dashboard/accounts", label: "Accounts", icon: AtSign },
@@ -113,7 +115,7 @@ export function AppShell({
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-card/95 px-3 py-2 backdrop-blur sm:px-8 md:static md:z-auto md:border-b-0 md:bg-transparent md:py-3 md:backdrop-blur-none">
           <span className="shrink-0 md:hidden">
-            <BrandMark href="/dashboard" />
+            <BrandMark href="/dashboard/today" />
           </span>
           <BrandSwitcher
             brands={brandList}
@@ -132,7 +134,7 @@ export function AppShell({
         {open ? (
           <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-sidebar md:hidden">
             <div className="flex items-center justify-between border-b border-sidebar-border px-4 py-3">
-              <BrandMark href="/dashboard" />
+              <BrandMark href="/dashboard/today" />
               <button type="button" aria-label="Close navigation" onClick={() => setOpen(false)} className="grid size-9 place-items-center rounded-lg text-ink-secondary hover:bg-secondary hover:text-foreground">
                 <X className="size-5" />
               </button>
@@ -145,7 +147,7 @@ export function AppShell({
           <PageEnter>{children}</PageEnter>
         </div>
         <AssistantChat />
-        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 backdrop-blur px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] md:hidden">
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-card/95 backdrop-blur px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] md:hidden">
           {tabs.map((tab) => {
             const active = isActive(tab.href, pathname);
             return (
@@ -184,7 +186,7 @@ function NavBody({
   return (
     <div className="flex h-full flex-col px-3 py-5">
       <div className="hidden px-2 pb-5 md:block" onClick={onNavigate}>
-        <BrandMark href="/dashboard" />
+        <BrandMark href="/dashboard/today" />
       </div>
       <nav className="mt-1 flex flex-col gap-0.5">
         {links.map((link) => (

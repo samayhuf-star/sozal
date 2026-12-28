@@ -55,7 +55,7 @@ export function googleRedirectUri(baseUrl: string) {
 
 /** Only same-site relative paths, same rule as the email-code sign-in. */
 export function safeNextPath(value: string | null | undefined) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/dashboard";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/dashboard/today";
   return value;
 }
 

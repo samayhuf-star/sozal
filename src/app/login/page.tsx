@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; suspended?: string; google?: string }> }) {
   const user = await getCurrentUser();
   const params = await searchParams;
-  if (user) redirect(params.next && params.next.startsWith("/") ? params.next : "/dashboard");
+  if (user) redirect(params.next && params.next.startsWith("/") ? params.next : "/dashboard/today");
   const devHint = process.env.NODE_ENV !== "production" && !env("RESEND_API_KEY");
   const googleEnabled = await googleLoginEnabled();
   const googleError = googleLoginErrorMessage(params.google);

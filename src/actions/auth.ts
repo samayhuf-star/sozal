@@ -27,7 +27,7 @@ function cleanEmail(value: string) {
 }
 
 function safeNext(value: string | undefined) {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/dashboard";
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/dashboard/today";
   return value;
 }
 

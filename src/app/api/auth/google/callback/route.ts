@@ -36,7 +36,7 @@ function finish(path: string) {
 
 function fail(error: GoogleLoginError, next?: string) {
   const query = new URLSearchParams({ google: error });
-  if (next && next !== "/dashboard") query.set("next", next);
+  if (next && next !== "/dashboard/today") query.set("next", next);
   return finish(`/login?${query.toString()}`);
 }
 

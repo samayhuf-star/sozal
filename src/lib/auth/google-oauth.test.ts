@@ -59,7 +59,7 @@ test("state cookie round-trips and rejects junk", () => {
 
 test("state cookie next path is forced to a same-site path", () => {
   const decoded = decodeOAuthState(encodeOAuthState({ state: randomUrlToken(), verifier: randomUrlToken(48), next: "//evil.example" }));
-  assert.equal(decoded?.next, "/dashboard");
+  assert.equal(decoded?.next, "/dashboard/today");
 });
 
 test("state comparison", () => {
@@ -72,10 +72,10 @@ test("state comparison", () => {
 
 test("safeNextPath only allows relative paths", () => {
   assert.equal(safeNextPath("/dashboard/calendar"), "/dashboard/calendar");
-  assert.equal(safeNextPath("https://evil.example"), "/dashboard");
-  assert.equal(safeNextPath("//evil.example"), "/dashboard");
-  assert.equal(safeNextPath("/\\evil.example"), "/dashboard");
-  assert.equal(safeNextPath(undefined), "/dashboard");
+  assert.equal(safeNextPath("https://evil.example"), "/dashboard/today");
+  assert.equal(safeNextPath("//evil.example"), "/dashboard/today");
+  assert.equal(safeNextPath("/\\evil.example"), "/dashboard/today");
+  assert.equal(safeNextPath(undefined), "/dashboard/today");
 });
 
 test("profile parsing normalises email and verified flag", () => {
