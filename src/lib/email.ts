@@ -17,6 +17,8 @@ export async function sendEmail(input: { to: string; subject: string; html: stri
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    // Sent while posts are being processed: a stalled mail service must not hold them up.
+    signal: AbortSignal.timeout(10_000),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",

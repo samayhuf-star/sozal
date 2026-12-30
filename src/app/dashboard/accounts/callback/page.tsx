@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { loginWorksAgain } from "@/lib/account-login";
 import { importLiveAccounts } from "@/actions/accounts";
 import { BRAND_RETURN_COOKIE, CHANNEL_RETURN_COOKIE } from "@/lib/brand-return";
 import { getCurrentUser } from "@/lib/auth";
@@ -63,8 +64,8 @@ export default async function AccountCallbackPage({
   if (ids.length) {
     try {
       await importLiveAccounts(ids, { revalidate: false });
-      // A fresh sign-in: the old login failure no longer applies.
-      await prisma.socialAccount.updateMany({ where: { postformeAccountId: { in: ids } }, data: { loginFailedAt: null, loginFailedReason: null } });
+      // A fresh sign-in: the old login failure no longer applies, and posts held for it can go.
+      await loginWorksAgain({ postformeAccountId: { in: ids } });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "unknown";
       console.error("[sozal] Post for Me callback import failed", { error: message.slice(0, 200), accountIdCount: ids.length, provider: provider ?? null });

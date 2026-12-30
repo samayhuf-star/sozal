@@ -4,13 +4,14 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { accountProblem } from "@/lib/account-health";
+import { loginWorksAgain, recordRefusedLogin, releaseHeldPosts } from "@/lib/account-login";
 import { resolveDisconnectedTargets } from "@/lib/account-replacement";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
 import { notifyWorkspace } from "@/lib/notifications";
 import { isReminderPlatform } from "@/lib/platforms";
 import { sameStoredPost } from "@/lib/post-match";
 import { postForMe } from "@/lib/postforme";
-import { isOtherBrandTarget, OTHER_BRAND_REASON } from "@/lib/publish-guard";
+import { holdReason, isHeldReason, isOtherBrandTarget, OTHER_BRAND_REASON } from "@/lib/publish-guard";
 import { GENERIC_FAILURE } from "@/lib/postforme/error-text";
 import { judgeStuckTarget, STUCK_GRACE_MS, type RemoteResultLike } from "@/lib/stuck-targets";
 import { sendDueReminders } from "@/lib/reminders";
@@ -29,7 +30,8 @@ export async function schedulePostJob(postId: string, when: Date) {
 /** A post may go out this long before its scheduled time (clock drift, job polling). */
 export const EARLY_PUBLISH_TOLERANCE_MS = 2 * 60_000;
 
-export async function publishPost(postId: string) {
+/** `tryHeldAccounts`: a person pressed Retry, so try accounts whose login was refused lately too. */
+export async function publishPost(postId: string, options?: { tryHeldAccounts?: boolean }) {
   // Claim only posts that have not already been handed to Post for Me. Returning
   // status to SCHEDULED after createPost used to let the 8s due-post sweep and
   // the immediate job both create more remote posts from one Publish click.
@@ -113,6 +115,16 @@ export async function publishPost(postId: string) {
       console.warn("[sozal] youtube target held: not approved by Samay", postId);
       apiTargets = apiTargets.filter((target) => !heldIds.has(target.id));
     }
+  }
+  // An account whose login the network just refused gets no more posts until it is reconnected. The others still go out.
+  if (!options?.tryHeldAccounts) {
+    const sendable: typeof apiTargets = [];
+    for (const target of apiTargets) {
+      const reason = holdReason(target.socialAccount);
+      if (reason) await prisma.postTarget.update({ where: { id: target.id }, data: { status: "FAILED", failureReason: reason } });
+      else sendable.push(target);
+    }
+    apiTargets = sendable;
   }
   if (apiTargets.length === 0) {
     await finalizePostStatus(postId, null);
@@ -227,13 +239,17 @@ export async function applyResults(
     // an old refusal must not flag an account that was reconnected since.
     if (status === target.status) continue;
     if (status === "FAILED" && accountProblem(match.error)) {
-      await prisma.socialAccount.update({ where: { id: target.socialAccountId }, data: { loginFailedAt: new Date(), loginFailedReason: match.error?.slice(0, 400) } });
+      await recordRefusedLogin(target.socialAccountId, match.error ?? "");
     } else if (status === "PUBLISHED" && target.socialAccount.loginFailedAt) {
-      await prisma.socialAccount.update({ where: { id: target.socialAccountId }, data: { loginFailedAt: null, loginFailedReason: null } });
+      await loginWorksAgain({ id: target.socialAccountId });
     }
   }
 
   await finalizePostStatus(postId, remoteId ?? post.postformePostId);
+
+  // The held account was reconnected while this post still waited for another network's answer.
+  const free = post.targets.filter((target) => isHeldReason(target.failureReason) && !target.socialAccount.loginFailedAt);
+  if (free.length > 0) await releaseHeldPosts(free.map((target) => target.socialAccountId));
 }
 
 /**
