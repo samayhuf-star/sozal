@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { appUrl } from "@/lib/env";
 import { isReminderPlatform, platformById } from "@/lib/platforms";
+import { isOtherBrandTarget } from "@/lib/publish-guard";
 
 function escapeHtml(value: string) {
   return value
@@ -47,6 +48,7 @@ export async function sendDueReminders(postId: string) {
   const targets = post.targets.filter(
     (target) =>
       isReminderPlatform(target.socialAccount.platform) &&
+      !isOtherBrandTarget(post, target) &&
       target.socialAccount.health !== "DISCONNECTED" &&
       (target.status === "SCHEDULED" || target.status === "PENDING" || target.status === "FAILED"),
   );
