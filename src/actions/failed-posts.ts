@@ -85,9 +85,10 @@ export async function retryFailedPost(postId: string) {
     return { ok: false as const, error: "Only Samay can approve YouTube videos, so this one was not sent." };
   }
   const result = await retryPost(post.id);
-  if (!result.ok) return { ok: false as const, error: message(result.error) };
+  // Also when nothing was sent: the page must show the new reason, on a post that was hidden before too.
   await prisma.post.update({ where: { id: post.id }, data: { failureDismissedAt: null } });
   refresh();
+  if (!result.ok) return { ok: false as const, error: message(result.error) };
   return { ok: true as const };
 }
 
