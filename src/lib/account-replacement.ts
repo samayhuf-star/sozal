@@ -62,10 +62,8 @@ export function chooseReplacement<T extends AccountLike>(disconnected: AccountLi
       (norm(disconnected.username) && (norm(candidate.username) === norm(disconnected.username) || norm(candidate.displayName) === norm(disconnected.username))) ||
       (norm(disconnected.displayName) && (norm(candidate.displayName) === norm(disconnected.displayName) || norm(candidate.username) === norm(disconnected.displayName))),
   );
-  if (sameName.length === 1) return sameName[0];
-  if (sameName.length > 1) return null;
-  // No name match: only safe when the workspace has exactly one live account on that network.
-  return live.length === 1 ? live[0] : null;
+  // Never guess: another page of the same brand is a different audience, even when it is the only live one left.
+  return sameName.length === 1 ? sameName[0] : null;
 }
 
 async function replacementsFor(accounts: AccountLike[]) {
