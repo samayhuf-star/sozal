@@ -262,6 +262,8 @@ export async function applyResults(
         ? results[0]
         : undefined);
     if (!match) continue;
+    // Live is live: a late, repeated or unfinished answer never takes a published account back.
+    if (target.status === "PUBLISHED" && match.status !== "success") continue;
     const status = match.status === "success" ? "PUBLISHED" : match.status === "failed" ? "FAILED" : "PUBLISHING";
     await prisma.postTarget.update({
       where: { id: target.id },
