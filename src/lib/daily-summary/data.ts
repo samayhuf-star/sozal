@@ -1,5 +1,6 @@
 import "server-only";
 
+import { currentProblem, REMOVED_BY_YOU } from "@/lib/account-health";
 import { badgeFullLabel } from "@/lib/platform-badge";
 import { prisma } from "@/lib/db";
 import { summaryWindow, type AttentionItem, type BrandRow, type SummaryData, type SummaryPost, type UpcomingPost } from "@/lib/daily-summary/format";
@@ -11,6 +12,8 @@ const HEALTH_TEXT: Record<string, string> = {
   ERROR: "has a connection error",
   EXPIRING: "token is expiring soon",
 };
+
+const PROBLEM_TEXT = { login: "needs to be reconnected", locked: "was locked by the network. Log in there and unlock it" };
 
 /** Every post target from the last 24 hours (all brands), the next 24 hours of scheduled ones, and what needs attention. */
 export async function loadSummaryData(now: Date): Promise<SummaryData> {
@@ -34,8 +37,14 @@ export async function loadSummaryData(now: Date): Promise<SummaryData> {
       orderBy: { name: "asc" },
     }),
     prisma.socialAccount.findMany({
-      where: { health: { in: [...UNHEALTHY] } },
-      select: { platform: true, displayName: true, username: true, health: true, workspace: { select: { name: true } } },
+      where: {
+        AND: [
+          // A login the network refuses can still be reported as healthy.
+          { OR: [{ health: { in: [...UNHEALTHY] } }, { loginFailedAt: { not: null } }] },
+          { OR: [{ health: { not: "DISCONNECTED" } }, { healthDetail: null }, { healthDetail: { not: REMOVED_BY_YOU } }] },
+        ],
+      },
+      select: { platform: true, displayName: true, username: true, health: true, loginFailedAt: true, loginFailedReason: true, workspace: { select: { name: true } } },
     }),
   ]);
 
@@ -79,7 +88,10 @@ export async function loadSummaryData(now: Date): Promise<SummaryData> {
   const brands = [...rows.values()].filter((b) => b.published || b.failed || b.scheduled || b.accounts).sort((a, b) => a.brand.localeCompare(b.brand));
 
   const attention: AttentionItem[] = [
-    ...badAccounts.map((a) => ({ brand: a.workspace.name, text: `${badgeFullLabel(a.platform)} account ${acct(a)} ${HEALTH_TEXT[a.health] ?? a.health}.` })),
+    ...badAccounts.map((a) => {
+      const problem = currentProblem(a);
+      return { brand: a.workspace.name, text: `${badgeFullLabel(a.platform)} account ${acct(a)} ${problem ? PROBLEM_TEXT[problem] : (HEALTH_TEXT[a.health] ?? a.health)}.` };
+    }),
     ...posts.filter((p) => p.status === "FAILED").map((p) => ({ brand: p.brand, text: `Failed post on ${p.platform} / ${p.account}: ${p.error || "no reason recorded"}` })),
   ];
 
