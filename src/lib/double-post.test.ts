@@ -162,3 +162,16 @@ test("only a list of this post's own rows counts as an answer from Post for Me",
   assert.throws(() => remotePosts({ data: [{ ...row, external_id: "other" }] }, "p1"));
   assert.throws(() => remotePosts(undefined, "p1"));
 });
+
+test("a post that finishes while Sozal is asking is not called failed", async () => {
+  reset();
+  t.duePost("p1", "w1", ["fb", "x"]);
+  await publish();
+  age(45);
+  t.adapter.findPosts = async (postId) => {
+    Object.assign(t.remote[0], { status: "processed", results: [ok("fb"), ok("x")] });
+    return real.findPosts(postId);
+  };
+  await sync();
+  assert.deepEqual([post().status, ...statuses()], ["PUBLISHED", "PUBLISHED", "PUBLISHED"]);
+});

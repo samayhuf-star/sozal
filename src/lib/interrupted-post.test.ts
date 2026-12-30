@@ -61,3 +61,16 @@ test("a post more than a day late is not sent by itself, but one that did go out
   await jobs();
   assert.equal(post().status, "PUBLISHED");
 });
+
+test("a late post never counts as published while a reminder was not sent", async () => {
+  for (const apiAccountDone of [false, true]) {
+    crash({ handedOver: false, minutes: 25 * 60 });
+    t.account("quora", "w1", { platform: "QUORA", postformeAccountId: null });
+    t.db.add("postTarget", { id: "p1:quora", postId: "p1", socialAccountId: "quora", status: "SCHEDULED" });
+    if (apiAccountDone) t.target("p1", "fb").status = "PUBLISHED";
+    else t.db.tables.postTarget = t.db.rows("postTarget").filter((target) => target.socialAccountId === "quora");
+    await jobs();
+    assert.equal(t.target("p1", "quora").status, "FAILED");
+    assert.equal(post().status, apiAccountDone ? "PARTIAL" : "FAILED");
+  }
+});

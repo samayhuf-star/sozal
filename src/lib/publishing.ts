@@ -383,8 +383,14 @@ export async function recoverInterruptedPosts() {
     if (!post) continue;
     const earlier = await settleEarlierSend(post);
     if (earlier.kind === "waiting") continue;
-    const open = await prisma.postTarget.findMany({ where: { postId: id }, include: { socialAccount: true } });
-    await failUnsent(open, earlier.kind === "unknown" ? earlier.reason : "Sending was interrupted, and the post is now more than a day late, so it was not sent. Press Retry to send it now.");
+    // Reminders too: one that was never emailed must not count as done.
+    await prisma.postTarget.updateMany({
+      where: { postId: id, status: { notIn: ["PUBLISHED", "REMINDED"] } },
+      data: {
+        status: "FAILED",
+        failureReason: earlier.kind === "unknown" ? earlier.reason : "Sending was interrupted, and the post is now more than a day late, so it was not sent. Press Retry to send it now.",
+      },
+    });
     await finalizePostStatus(id, earlier.kind === "clear" ? earlier.remoteId : null);
   }
   return recovered;
@@ -437,6 +443,11 @@ export async function syncPublishingPosts() {
       if (waitingMs > ASK_STATUS_MS) {
         const remote = (await adapter.findPosts(post.id)).find((item) => item.id === remoteId);
         const done = remote?.status === "processed";
+        if (done) {
+          // It may have finished after the results were read above, so read them again before calling anything failed.
+          const last = (await adapter.getPostResults(remoteId)).filter((result) => result.status !== "pending");
+          if (last.length > 0) await applyResults(post.id, remoteId, last);
+        }
         if (done || waitingMs > STILL_SENDING_MS) {
           await prisma.postTarget.updateMany({
             where: { postId: post.id, status: "PUBLISHING" },

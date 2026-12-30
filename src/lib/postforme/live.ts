@@ -263,7 +263,7 @@ export const liveAdapter: PostForMeAdapter = {
     return { id, results: [] };
   },
   async findPosts(postId) {
-    const body = await request<unknown>(`/v1/social-posts?external_id=${encodeURIComponent(postId)}&limit=100`);
+    const body = await retryRateLimited(() => request<unknown>(`/v1/social-posts?external_id=${encodeURIComponent(postId)}&limit=100`));
     return remotePosts(body, postId);
   },
   async getAccountFeed(accountId, options) {
