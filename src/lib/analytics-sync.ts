@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { postForMe } from "@/lib/postforme";
 import { sameStoredPost } from "@/lib/post-match";
+import { knownMetricsUpdate } from "@/lib/metrics-merge";
 
 function today() {
   const now = new Date();
@@ -57,16 +58,9 @@ export async function syncAnalytics() {
         if (keys.length === 0) continue;
         const hits = published.filter((target) => !done.has(target.id) && keys.some((key) => sameStoredPost(key, target.platformUrl)));
         for (const target of hits) {
-          await prisma.postTarget.update({
-            where: { id: target.id },
-            data: {
-              likes: item.metrics.likes ?? null,
-              comments: item.metrics.comments ?? null,
-              views: item.metrics.views ?? null,
-              shares: item.metrics.shares ?? null,
-              metricsSyncedAt: new Date(),
-            },
-          });
+          const data = knownMetricsUpdate(item.metrics);
+          if (Object.keys(data).length === 0) continue;
+          await prisma.postTarget.update({ where: { id: target.id }, data });
           done.add(target.id);
           targets += 1;
         }
