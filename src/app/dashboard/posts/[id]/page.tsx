@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { CheckedSend } from "@/components/checked-send";
 import { MascotCue } from "@/components/mascot-cue";
 import { PostRating } from "@/components/post-rating";
 import { PostChangeButton } from "@/components/post-change-button";
@@ -10,7 +11,8 @@ import { PostVideoPlayer } from "@/components/post-video-player";
 import { Button } from "@/components/ui/button";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { isReminderPlatform } from "@/lib/platforms";
+import { isReminderPlatform, platformById } from "@/lib/platforms";
+import { canConfirmTarget } from "@/lib/publish-guard";
 import { formatInZone } from "@/lib/time";
 import { notFound } from "next/navigation";
 
@@ -29,6 +31,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   if (!post) notFound();
   const editable = post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED";
   const canEdit = hasRole(memberships.find((member) => member.workspaceId === post.workspaceId)?.role ?? "VIEWER", "EDITOR");
+  const toConfirm = canEdit && (post.status === "FAILED" || post.status === "PARTIAL") ? post.targets.filter((target) => canConfirmTarget(post, target)) : [];
 
   return (
     <div className="space-y-6">
@@ -62,6 +65,13 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         </div>
       </div>
       {post.failureReason ? <p role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-sm break-words text-danger-ink">{post.failureReason}</p> : null}
+      {post.sendAttemptedAt && toConfirm.length > 0 ? (
+        <CheckedSend
+          postId={post.id}
+          attemptAt={post.sendAttemptedAt.toISOString()}
+          accounts={toConfirm.map(({ id, socialAccount }) => ({ id, label: `${platformById(socialAccount.platform)?.label ?? socialAccount.platform} ${socialAccount.displayName || `@${socialAccount.username.replace(/^@/, "")}`}` }))}
+        />
+      ) : null}
       <PostRating postId={post.id} initial={post.ownerRating} title={post.title || post.caption.slice(0, 60) || "Untitled"} />
       <p className="whitespace-pre-wrap text-sm">{post.caption}</p>
       <div className="flex flex-wrap gap-3">

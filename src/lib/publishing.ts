@@ -61,10 +61,6 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     return false;
   }
 
-  const withDetails = {
-    media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
-    targets: { include: { socialAccount: true } },
-  } satisfies Prisma.PostInclude;
   const post = await prisma.post.findUnique({ where: { id: postId }, include: withDetails });
   if (!post) return false;
   if (post.postformePostId) return false;
@@ -149,9 +145,8 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
   const usable = apiTargets.filter(
     (target) => target.socialAccount.health !== "DISCONNECTED" && target.socialAccount.postformeAccountId,
   );
-  const accounts = usable.map((target) => target.socialAccount);
 
-  if (accounts.length === 0) {
+  if (usable.length === 0) {
     await prisma.postTarget.updateMany({
       where: { id: { in: apiTargets.map((target) => target.id) } },
       data: { status: "FAILED", failureReason: "No connected accounts are left on this post." },
@@ -160,6 +155,19 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     return true;
   }
 
+  await handOver(post, usable);
+  return true;
+}
+
+const withDetails = {
+  media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+  targets: { include: { socialAccount: true } },
+} satisfies Prisma.PostInclude;
+
+/** Hand a claimed post (PUBLISHING, no Post for Me id) to Post for Me for these targets only, and write down how it went. */
+export async function handOver(post: Prisma.PostGetPayload<{ include: typeof withDetails }>, usable: typeof post.targets, at = new Date()) {
+  const postId = post.id;
+  const accounts = usable.map((target) => target.socialAccount);
   let handedOver = false;
   try {
     const adapter = postForMe();
@@ -167,7 +175,7 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     // arrives in the past and is rejected with "scheduled_at must be in the future".
     const youtube = accounts.some((account) => account.platform === "YOUTUBE") ? await youtubeUploadExtras(postId) : undefined;
     // Written down before the call: if the answer is lost, or the server stops here, the post is looked up before a resend.
-    await prisma.post.update({ where: { id: postId }, data: { sendAttemptedAt: new Date() } });
+    await prisma.post.update({ where: { id: postId }, data: { sendAttemptedAt: at } });
     handedOver = true;
     const created = await adapter.createPost({
       youtube,
@@ -208,20 +216,19 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
       await prisma.post.update({ where: { id: postId }, data: { sendAttemptedAt: post.sendAttemptedAt } });
       await failUnsent(usable, error instanceof Error ? error.message : "Publishing failed.");
       await finalizePostStatus(postId, null);
-      return true;
+      return;
     }
     console.error("[sozal] send not confirmed", postId, error instanceof Error ? error.message : error);
     const current = await prisma.post.findUnique({ where: { id: postId }, include: withDetails });
-    if (!current) return true;
+    if (!current) return;
     const outcome = await settleEarlierSend(current);
-    if (outcome.kind === "waiting") return true;
+    if (outcome.kind === "waiting") return;
     for (const target of usable) {
       const reason = (outcome.kind === "clear" && !outcome.held.has(target.id) && outcome.errors.get(target.id)) || NOT_CONFIRMED_REASON;
       await prisma.postTarget.updateMany({ where: { id: target.id, status: { not: "PUBLISHED" } }, data: { status: "FAILED", failureReason: reason } });
     }
     await finalizePostStatus(postId, outcome.kind === "clear" ? outcome.remoteId : null);
   }
-  return true;
 }
 
 /** Fail the targets that have not gone out. Reminders are not sent through Post for Me and keep waiting. */
@@ -295,7 +302,7 @@ export async function applyResults(
  * published target. With keepPublishing, a post whose remote targets have no result yet
  * stays PUBLISHING until the webhook reports back.
  */
-async function finalizePostStatus(postId: string, remoteId: string | null, options?: { keepPublishing?: boolean }) {
+export async function finalizePostStatus(postId: string, remoteId: string | null, options?: { keepPublishing?: boolean }) {
   const targets = await prisma.postTarget.findMany({ where: { postId } });
   // A post is only done once every target has an outcome; otherwise the first account's
   // result would mark the whole post published while the others are still in flight.

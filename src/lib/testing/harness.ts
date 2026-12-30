@@ -173,6 +173,11 @@ export class FakeDb {
     };
     return {
       findUnique: first,
+      findUniqueOrThrow: async (args: Args) => {
+        const row = await first(args);
+        if (!row) throw new Error(`FakeDb: no ${model} found`);
+        return row;
+      },
       findFirst: first,
       findMany: async (args: Args = {}) => find(args).slice(0, (args.take as number) ?? undefined).map((row) => this.load(model, row, args)),
       count: async (args: Args = {}) => find(args).length,

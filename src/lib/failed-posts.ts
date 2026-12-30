@@ -5,6 +5,7 @@ import { previewDisconnectedTargets } from "@/lib/account-replacement";
 import { prisma } from "@/lib/db";
 import { platformById } from "@/lib/platforms";
 import { deleteMode, reconnectBlock } from "@/lib/post-queue";
+import { canConfirmTarget } from "@/lib/publish-guard";
 
 export const FAILED_WINDOW_DAYS = 7;
 const DAY = 86_400_000;
@@ -17,6 +18,8 @@ export type FailedTargetView = {
   status: string;
   health: string;
   error: string | null;
+  /** Nobody can tell whether this account has the post: a person can check and confirm. */
+  canConfirm: boolean;
 };
 
 export type FailedPostView = {
@@ -35,6 +38,8 @@ export type FailedPostView = {
   canEdit: boolean;
   deleteMode: "delete" | "dismiss" | "blocked";
   retryBlocked: string | null;
+  /** The last try, for "I checked, it is not there. Send it". */
+  attemptAt: string | null;
   targets: FailedTargetView[];
 };
 
@@ -104,6 +109,7 @@ export async function listFailedPosts(scope: FailedScope, options: { includeDism
       partial: post.status === "PARTIAL",
       canEdit: editable,
       deleteMode: deleteMode(post),
+      attemptAt: post.sendAttemptedAt?.toISOString() ?? null,
       retryBlocked: retryable.get(post.id) ? null : blocked,
       targets: post.targets.map((target) => ({
         id: target.id,
@@ -113,6 +119,7 @@ export async function listFailedPosts(scope: FailedScope, options: { includeDism
         status: target.status,
         health: target.socialAccount.health,
         error: target.failureReason,
+        canConfirm: canConfirmTarget(post, target),
       })),
     };
   });

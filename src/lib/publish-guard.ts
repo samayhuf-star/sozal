@@ -10,8 +10,15 @@ export function isOtherBrandTarget(post: { workspaceId: string }, target: { soci
   return target.socialAccount.workspaceId !== post.workspaceId;
 }
 
+/** Ends every reason that means "it may be live": the person can look, and then confirm it is not there. */
+const CHECK_NETWORK = "Check the network first.";
+
+export function isUnconfirmedReason(reason: string | null | undefined) {
+  return (reason ?? "").endsWith(CHECK_NETWORK);
+}
+
 /** Nobody can tell whether an earlier try of the post is live. It stays held until a person has looked: a second post is worse than a late one. */
-export const NOT_CONFIRMED_REASON = "Sozal could not confirm whether this was already posted, so it will not send it again. Check the network first.";
+export const NOT_CONFIRMED_REASON = `Sozal could not confirm whether this was already posted, so it will not send it again. ${CHECK_NETWORK}`;
 
 /**
  * How long an account's posts are held after a network refused its login. Then one post tries again: a refusal can be a
@@ -34,4 +41,13 @@ export function holdReason(account: { health: AccountHealth; loginFailedAt: Date
   return problem === "locked"
     ? `${HELD_PREFIX}the network locked this account. Log in there and unlock it, then press Retry.`
     : `${HELD_PREFIX}this account's login no longer works. Reconnect it within a day and the post goes out by itself; later, press Retry.`;
+}
+
+/** Whether to offer "I checked, it is not there. Send it" for this account. The server checks again before it sends. */
+export function canConfirmTarget(
+  post: { workspaceId: string; sendAttemptedAt: Date | null },
+  target: { status: string; failureReason: string | null; socialAccount: { workspaceId: string; health: AccountHealth; loginFailedAt: Date | null; loginFailedReason: string | null; disconnectedAt: Date | null } },
+) {
+  const account = target.socialAccount;
+  return post.sendAttemptedAt !== null && target.status === "FAILED" && isUnconfirmedReason(target.failureReason) && !isOtherBrandTarget(post, target) && account.health !== "DISCONNECTED" && !account.disconnectedAt && !holdReason(account);
 }
