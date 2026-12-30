@@ -155,6 +155,9 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     return true;
   }
 
+  // Say so for the accounts that are left out, or the post would count as published everywhere.
+  await failUnsent(apiTargets.filter((target) => !usable.includes(target)), "This account is not connected, so the post was not sent there. Reconnect it, then press Retry.");
+
   await handOver(post, usable, earlier.sendAt);
   return true;
 }
