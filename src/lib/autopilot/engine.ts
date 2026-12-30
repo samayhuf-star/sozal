@@ -72,7 +72,11 @@ async function draft(input: {
   captionFor?: (account: Account) => string;
   keepDraft?: boolean;
 }) {
-  if (input.accounts.length === 0) return null;
+  // Each format goes only to the networks it was made for, and only to accounts that can take it right now.
+  const media = await prisma.mediaAsset.findMany({ where: { id: { in: input.mediaIds } }, select: { kind: true } });
+  const able = new Set((await automaticTargetAccounts(input.workspaceId, media.map((item) => item.kind))).map((account) => account.id));
+  const accounts = input.accounts.filter((account) => able.has(account.id));
+  if (accounts.length === 0) return null;
   const written = await writePost({
     workspaceId: input.workspaceId,
     authorId: input.authorId,
@@ -81,10 +85,10 @@ async function draft(input: {
     timezone: input.timezone,
     scheduledLocal: input.post.scheduledLocal,
     intent: "draft",
-    accountIds: input.accounts.map((account) => account.id),
-    overrides: input.captionFor ? input.accounts.map((account) => ({ accountId: account.id, caption: input.captionFor!(account) })) : overrides(input.accounts, input.post),
+    accountIds: accounts.map((account) => account.id),
+    overrides: input.captionFor ? accounts.map((account) => ({ accountId: account.id, caption: input.captionFor!(account) })) : overrides(accounts, input.post),
     mediaIds: input.mediaIds,
-    autoTargets: true,
+    autoApprove: true,
     keepDraft: input.keepDraft,
   });
   if (!written.ok || !written.post) throw new Error(written.ok ? "The post was not saved." : written.error);
@@ -321,6 +325,7 @@ export async function runAutopilotBatch(batchId: string) {
       if (post.status === "done") continue;
       try {
         const made = await makePost({ batchId, workspaceId: batch.workspaceId, authorId: batch.createdById, settings, look, accounts, post });
+        if (made.postIds.length === 0) throw new Error("No connected account can take this kind of post.");
         post.postIds = made.postIds;
         post.status = "done";
         post.error = undefined;
@@ -381,6 +386,8 @@ export async function scheduleAutopilotBatch(batchId: string, workspaceId: strin
       overrides: post.targets.filter((target) => target.captionOverride).map((target) => ({ accountId: target.socialAccountId, caption: target.captionOverride! })),
       mediaIds: post.media.map((item) => item.mediaAssetId),
       autoTargets: true,
+      // A draft keeps the networks its format was made for.
+      keepTargets: true,
     });
     if (result.ok) scheduled += 1;
     else problems.push(`${post.caption.slice(0, 40)}…: ${result.error}`);
