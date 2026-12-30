@@ -1,8 +1,11 @@
 /**
- * Read-only, cached (5 min) fetch of the shared schedule feeds published on home.esamay.live. Sozal never writes there.
+ * Read-only, cached (5 min) fetch of the private schedule feeds on esamay.live. Sozal never writes there.
+ * The key comes from SCHEDULE_FEED_KEY (server only). It is sent to FEED_ORIGIN and nowhere else, and never put in an error.
  * refresh bypasses the cache; if the source fails the last good copy is served and marked stale.
  */
 const CACHE_MS = 5 * 60 * 1000;
+const FEED_ORIGIN = "https://esamay.live";
+export const FEED_NOT_CONNECTED = "Feed not connected. The feed key is not set on the Sozal server.";
 const cache = new Map<string, { at: number; json: unknown }>();
 
 export type FeedFetch =
@@ -11,14 +14,23 @@ export type FeedFetch =
 
 export async function fetchSharedFeed(url: string, options: { refresh?: boolean; now?: Date } = {}): Promise<FeedFetch> {
   const now = options.now ?? new Date();
+  const key = process.env.SCHEDULE_FEED_KEY?.trim();
+  if (!key) return { ok: false, error: FEED_NOT_CONNECTED, fetchedAt: now.toISOString() };
+  if (new URL(url).origin !== FEED_ORIGIN) return { ok: false, error: "This feed address is not allowed.", fetchedAt: now.toISOString() };
   const hit = cache.get(url);
   let stale = false;
   let warning: string | null = null;
   if (!hit || options.refresh || now.getTime() - hit.at > CACHE_MS) {
     try {
-      const response = await fetch(url + "?t=" + now.getTime(), { method: "GET", cache: "no-store", signal: AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
+      // redirect "manual": fetch would forward X-Feed-Key to wherever a redirect points. A 3xx fails the ok check below.
+      // Raw fetch errors are replaced because Node quotes an invalid header value (the key) in its message.
+      const response = await fetch(url, { method: "GET", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: "application/json", "X-Feed-Key": key } }).catch(() => {
+        throw new Error("Could not reach the feed.");
+      });
       if (!response.ok) throw new Error("The feed answered HTTP " + response.status + ".");
-      const json: unknown = await response.json();
+      const json: unknown = await response.json().catch(() => {
+        throw new Error("The feed did not answer with JSON.");
+      });
       const version = json && typeof json === "object" ? (json as Record<string, unknown>).schema_version : null;
       if (typeof version !== "string" || !version.startsWith("1.")) throw new Error("Unsupported feed schema_version " + String(version) + " (expected 1.x).");
       cache.set(url, { at: now.getTime(), json });

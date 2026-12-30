@@ -9,7 +9,7 @@ export const maxDuration = 30;
 
 /**
  * The next 30 days of the Content Marketing schedule, read server-side from the read-only feed at
- * home.esamay.live/content-marketing/data.json. ?refresh=1 bypasses the 5 minute cache.
+ * esamay.live/private-feeds/marketing.json. ?refresh=1 bypasses the 5 minute cache.
  */
 export const GET = withApi(async (request: Request) => {
   const user = await getCurrentUser();
