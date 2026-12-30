@@ -5,6 +5,22 @@ import type { PublicVideoItem } from "@/lib/youtube/channel-keys";
 
 const VIDEO_ID = /^[\w-]{11}$/;
 
+const CHANNEL_ID_IN_HTML = [/"externalId":"(UC[\w-]{22})"/, /<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})"/, /"channelId":"(UC[\w-]{22})"/];
+
+/** The UC… id a YouTube channel page belongs to. */
+export function channelIdInPage(html: string): string | null {
+  for (const pattern of CHANNEL_ID_IN_HTML) {
+    const match = pattern.exec(html);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+/** The video id in a youtube.com or youtu.be link. */
+export function videoIdInUrl(url: string | null | undefined): string | null {
+  return /(?:[?&]v=|youtu\.be\/|\/(?:shorts|live|embed)\/)([\w-]{11})(?![\w-])/.exec(url ?? "")?.[1] ?? null;
+}
+
 function walk(node: unknown, visit: (key: string, value: Record<string, unknown>) => void, depth = 0) {
   if (depth > 40 || !node || typeof node !== "object") return;
   if (Array.isArray(node)) {

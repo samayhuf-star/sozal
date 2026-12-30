@@ -222,6 +222,19 @@ export function ChannelHub({ channelKey, openAdd, notice }: { channelKey: string
         </div>
       ) : null}
 
+      {!isPublic && data.videosFrom === "public" ? (
+        <p role="status" className="rounded-xl border border-border bg-secondary/60 p-3 text-xs leading-5 text-ink-secondary">
+          <strong className="text-foreground">Public list.</strong> Post for Me sent no videos for this channel, so this shows what YouTube lists publicly: the latest videos and Shorts with their views. Likes, comments, private and unlisted videos are missing.
+        </p>
+      ) : null}
+      {!isPublic && data.videos.length === 0 ? (
+        <p role="status" className="rounded-xl border border-border bg-secondary/60 p-3 text-xs leading-5 text-ink-secondary">
+          {data.channelId
+            ? "Post for Me sent no videos for this channel, and its public YouTube page shows none either."
+            : "Post for Me sent no videos for this channel and did not say which YouTube channel it is, so its public page could not be read."}
+        </p>
+      ) : null}
+
       <ShareSwitch channelKey={data.key} />
 
       <KpiStrip data={data} />

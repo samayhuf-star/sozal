@@ -3,9 +3,8 @@ import { createHash, timingSafeEqual } from "crypto";
 
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
-import { notifyWorkspace } from "@/lib/notifications";
-import { platformById } from "@/lib/platforms";
-import { failureText } from "@/lib/postforme/error-text";
+import { recordRemoteStatus } from "@/lib/account-health-check";
+import { remoteResults } from "@/lib/postforme/live";
 import { applyResults } from "@/lib/publishing";
 import { withApi } from "@/lib/api-error";
 
@@ -28,60 +27,28 @@ export const POST = withApi(async (request: Request) => {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  await prisma.inboundEvent.create({ data: { id, source: "postforme" } });
-  const data = payload.data ?? {};
-  const event = payload.event_type ?? "";
-  const remotePostId = stringValue(data.social_post_id ?? data.post_id ?? data.id);
-  const accountId = stringValue(data.social_account_id ?? data.account_id);
-  const statusText = stringValue(data.status)?.toLowerCase() ?? "";
-
-  if (event.includes("account")) {
-    if (accountId) {
-      const health = statusText.includes("disconnect") || statusText.includes("reconnect") ? "RECONNECT" : "HEALTHY";
-      const before = await prisma.socialAccount.findMany({
-        where: { postformeAccountId: accountId },
-        select: { workspaceId: true, platform: true, username: true, health: true },
-      });
-      await prisma.socialAccount.updateMany({
-        where: { postformeAccountId: accountId },
-        data: { health, healthDetail: statusText || event, healthCheckedAt: new Date() },
-      });
-      if (health !== "HEALTHY") {
-        for (const row of before.filter((account) => account.health !== health)) {
-          const network = platformById(row.platform)?.label ?? row.platform;
-          await notifyWorkspace(row.workspaceId, {
-            kind: "ACCOUNT_DISCONNECTED",
-            severity: "error",
-            title: `${network} @${row.username.replace(/^@/, "")} needs reconnecting`,
-            body: "Post for Me reported the connection as broken. Scheduled posts to it will fail until you reconnect.",
-            actionUrl: "/dashboard/accounts",
-            actionLabel: "Reconnect",
-            dedupeKey: `health:${row.workspaceId}:${row.platform}:${row.username}:${health}`,
-          });
-        }
-      }
-    }
-    return NextResponse.json({ ok: true });
-  }
-
-  if (remotePostId) {
-    const post = await prisma.post.findFirst({ where: { postformePostId: remotePostId } });
-    if (post) {
-      const failed = statusText.includes("fail") || statusText.includes("error");
-      const success = statusText.includes("success") || statusText.includes("publish");
-      await applyResults(post.id, remotePostId, [
-        {
-          accountId,
-          status: failed ? "failed" : success ? "success" : "pending",
-          error: failed ? failureText(data.error, data.error_message, data.details, data.message) : null,
-          platformUrl: stringValue(data.platform_url ?? data.url),
-        },
-      ]);
-    }
-  }
-
+  // An error in here answers 500, and Post for Me delivers the event again. So it counts as seen only once it is handled;
+  // the same event handled twice changes nothing.
+  await handle(payload.event_type ?? "", payload.data ?? {});
+  await prisma.inboundEvent.create({ data: { id, source: "postforme" } }).catch(() => undefined);
   return NextResponse.json({ ok: true });
 });
+
+/** Field names as documented in https://docs.postforme.dev (SocialPostResultDto and SocialAccountDto). */
+async function handle(event: string, data: Record<string, unknown>) {
+  if (event === "social.post.result.created") {
+    const remotePostId = stringValue(data.post_id);
+    const post = remotePostId ? await prisma.post.findFirst({ where: { postformePostId: remotePostId } }) : null;
+    if (!post || !remotePostId) return;
+    const results = remoteResults([data], remotePostId).filter((result) => result.status !== "pending");
+    if (results.length > 0) await applyResults(post.id, remotePostId, results);
+  } else if (event === "social.account.created" || event === "social.account.updated") {
+    const accountId = stringValue(data.id);
+    const status = stringValue(data.status);
+    if (accountId && status) await recordRemoteStatus(accountId, { status, tokenExpiresAt: stringValue(data.access_token_expires_at) });
+  }
+  // The other post events say nothing about how each account went.
+}
 
 function stringValue(value: unknown) {
   return typeof value === "string" && value.trim() ? value : null;

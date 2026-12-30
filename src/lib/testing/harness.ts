@@ -36,6 +36,8 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
     workspace: { model: "workspace", many: false, from: "workspaceId", to: "id" },
     targets: { model: "postTarget", many: true, from: "id", to: "socialAccountId" },
   },
+  workspace: { accounts: { model: "socialAccount", many: true, from: "id", to: "workspaceId" } },
+  autopilotBatch: { workspace: { model: "workspace", many: false, from: "workspaceId", to: "id" } },
   workspaceMember: { user: { model: "user", many: false, from: "userId", to: "id" } },
 };
 

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { knownMetricsUpdate } from "@/lib/metrics-merge";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -155,6 +156,9 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     return true;
   }
 
+  // Say so for the accounts that are left out, or the post would count as published everywhere.
+  await failUnsent(apiTargets.filter((target) => !usable.includes(target)), "This account is not connected, so the post was not sent there. Reconnect it, then press Retry.");
+
   await handOver(post, usable, earlier.sendAt);
   return true;
 }
@@ -262,6 +266,8 @@ export async function applyResults(
         ? results[0]
         : undefined);
     if (!match) continue;
+    // Live is live: a late, repeated or unfinished answer never takes a published account back.
+    if (target.status === "PUBLISHED" && match.status !== "success") continue;
     const status = match.status === "success" ? "PUBLISHED" : match.status === "failed" ? "FAILED" : "PUBLISHING";
     await prisma.postTarget.update({
       where: { id: target.id },
@@ -269,15 +275,7 @@ export async function applyResults(
         status,
         failureReason: match.status === "failed" ? (match.error?.trim() || GENERIC_FAILURE) : null,
         ...(match.platformUrl ? { platformUrl: match.platformUrl } : {}),
-        ...(match.metrics
-          ? {
-              likes: match.metrics.likes ?? null,
-              comments: match.metrics.comments ?? null,
-              views: match.metrics.views ?? null,
-              shares: match.metrics.shares ?? null,
-              metricsSyncedAt: new Date(),
-            }
-          : {}),
+        ...knownMetricsUpdate(match.metrics),
       },
     });
     // Results are read again while other accounts are still pending. Only news says something about the login:
@@ -574,16 +572,9 @@ export async function refreshMetrics(where: Prisma.PostTargetWhereInput) {
       for (const target of list) {
         const hit = feed.find((item) => sameStoredPost(item.platformUrl, target.platformUrl));
         if (!hit?.metrics) continue;
-        await prisma.postTarget.update({
-          where: { id: target.id },
-          data: {
-            likes: hit.metrics.likes ?? null,
-            comments: hit.metrics.comments ?? null,
-            views: hit.metrics.views ?? null,
-            shares: hit.metrics.shares ?? null,
-            metricsSyncedAt: new Date(),
-          },
-        });
+        const data = knownMetricsUpdate(hit.metrics);
+        if (Object.keys(data).length === 0) continue;
+        await prisma.postTarget.update({ where: { id: target.id }, data });
         updated += 1;
       }
     } catch (error) {

@@ -231,6 +231,8 @@ async function reschedulePostInner(postId: string, day: string) {
     return { ok: false as const, error: "Published posts stay on the day they went out." };
   }
   const scheduledAt = replaceDateKeepTime(post.scheduledAt, day, post.timezone);
+  // The publisher sends anything that is due, so a past time would put the post live within seconds.
+  if (scheduledAt.getTime() <= Date.now()) return { ok: false as const, error: "That time has already passed. Pick a later day, or open the post to change its time." };
   const revive = post.status === "FAILED" || post.status === "PARTIAL";
   const nextStatus = revive ? "SCHEDULED" : post.status;
   await prisma.post.update({
