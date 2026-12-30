@@ -1,20 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { openApiAuth } from "./testing/api";
 import { stubModules } from "./testing/harness";
 import { publisherHarness } from "./testing/publisher";
 
 const t = publisherHarness();
-stubModules({
-  "@/lib/api-auth": {
-    corsPreflight: () => new Response(),
-    jsonOk: (data: unknown) => Response.json(data),
-    jsonError: (error: string, status: number) => Response.json({ error }, { status }),
-    requireApiAuth: async () => ({ principal: {} }),
-    workspaceFilter: () => ({ ids: null }),
-    workspaceWhere: () => ({}),
-  },
-});
+stubModules({ "@/lib/api-auth": openApiAuth });
 t.brand("w1");
 
 /** The four kinds of refusal seen in production, December 2026 (details shortened). */

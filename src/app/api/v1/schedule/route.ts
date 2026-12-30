@@ -1,6 +1,6 @@
 import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth, workspaceFilter, workspaceScope, workspaceWhere } from "@/lib/api-auth";
-import { writePost } from "@/lib/api-posts";
+import { requestedAccounts, writePost } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
 import { withApi } from "@/lib/api-error";
 
@@ -63,6 +63,8 @@ export const POST = withApi(async (request: Request) => {
   if (auth.principal.source === "token" && body.intent === "now") {
     return jsonError("Personal API tokens can create draft or scheduled posts only. Publishing now stays in the Sozal app.", 400);
   }
+  const targets = requestedAccounts(body.accountIds);
+  if ("error" in targets) return jsonError(targets.error, 400);
   const result = await writePost({
     workspaceId: brandId,
     title: typeof body.title === "string" ? body.title : undefined,
@@ -71,8 +73,8 @@ export const POST = withApi(async (request: Request) => {
     scheduledLocal: typeof body.scheduledLocal === "string" ? body.scheduledLocal : undefined,
     scheduledAt: typeof body.scheduledAt === "string" ? body.scheduledAt : undefined,
     intent: body.intent === "now" ? "now" : "schedule",
-    autoTargets: true,
-    accountIds: Array.isArray(body.accountIds) ? body.accountIds.map(String) : [],
+    ...targets,
+    autoApprove: true,
     mediaIds: Array.isArray(body.mediaIds) ? body.mediaIds.map(String) : [],
   });
   if (!result.ok) return jsonError(result.error, result.status);

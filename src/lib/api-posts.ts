@@ -8,6 +8,13 @@ import { zonedInputToUtc } from "@/lib/time";
 
 export type PostIntent = "draft" | "schedule" | "now";
 
+/** `accountIds` from an API request: the accounts asked for, or automatic targeting when none are given. */
+export function requestedAccounts(value: unknown): { accountIds: string[]; autoTargets: boolean } | { error: string } {
+  if (value !== undefined && value !== null && !Array.isArray(value)) return { error: "accountIds must be a list of account ids." };
+  const accountIds = [...new Set((value ?? []).map(String))];
+  return { accountIds, autoTargets: accountIds.length === 0 };
+}
+
 export async function writePost(input: {
   workspaceId: string;
   authorId?: string | null;
@@ -20,6 +27,8 @@ export async function writePost(input: {
   intent: PostIntent;
   /** Server-side automatic creation expands to all currently healthy matching accounts. */
   autoTargets?: boolean;
+  /** Made by an API client: a dated draft is scheduled at once when the brand approves automatic posts. Implied by autoTargets. */
+  autoApprove?: boolean;
   /** Stay a draft even when the brand approves automatic posts: the user was promised a review. */
   keepDraft?: boolean;
   accountIds: string[];
@@ -34,16 +43,24 @@ export async function writePost(input: {
   const mediaIds = input.mediaIds ?? [];
   const overrides = input.overrides ?? [];
 
+  const intent = !input.keepDraft && (input.autoTargets || input.autoApprove) && workspace.autopilotAutoApprove && input.intent === "draft" && caption.length > 0 && (input.scheduledAt || input.scheduledLocal)
+    ? "schedule"
+    : input.intent;
+
   if (caption.length === 0 && input.intent !== "draft") return { ok: false as const, error: "Write a caption before publishing.", status: 400 };
   if (caption.length > 10000) return { ok: false as const, error: "Caption is too long.", status: 400 };
   if (input.accountIds.length === 0 && input.intent !== "draft" && !input.autoTargets) {
     return { ok: false as const, error: "Select at least one account.", status: 400 };
   }
 
+  // Drafts too: a draft saved with another brand's account would go there once it is approved.
+  if (!input.autoTargets && (await prisma.socialAccount.count({ where: { id: { in: input.accountIds }, workspaceId: workspace.id } })) !== input.accountIds.length) {
+    return { ok: false as const, error: "One of the accounts does not belong to this brand.", status: 400 };
+  }
   const accounts = input.autoTargets ? [] : await prisma.socialAccount.findMany({
     where: { id: { in: input.accountIds }, workspaceId: workspace.id, health: { not: "DISCONNECTED" } },
   });
-  if (accounts.length !== input.accountIds.length && input.intent !== "draft" && !input.autoTargets) {
+  if (accounts.length !== input.accountIds.length && intent !== "draft" && !input.autoTargets) {
     return { ok: false as const, error: "One of the selected accounts is not connected.", status: 400 };
   }
 
@@ -60,9 +77,6 @@ export async function writePost(input: {
     ? await automaticTargetAccounts(workspace.id, media.map((item) => item.kind))
     : null;
   const accountIds = automaticAccounts?.map((account) => account.id) ?? input.accountIds;
-  const intent = !input.keepDraft && input.autoTargets && workspace.autopilotAutoApprove && input.intent === "draft" && caption.length > 0 && (input.scheduledAt || input.scheduledLocal)
-    ? "schedule"
-    : input.intent;
   if (intent !== "draft" && accountIds.length === 0) {
     return { ok: false as const, error: "No healthy connected account accepts this media type.", status: 400 };
   }
