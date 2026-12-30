@@ -89,9 +89,15 @@ Use one web service. The worker runs inside that process, so do not split it ont
 
 `pnpm build` runs `prisma generate` and `next build`.
 
+## Public API and Autopilot
+
+The REST API lives under `/api/v1` (brands, accounts, posts, schedules, analytics, media, channels, members). The OpenAPI file is at `/api/v1/openapi.json` and the reference page at `/docs`. Autopilot drafts posts for a brand from the dashboard and, when the brand approves automatic posts, schedules them.
+
+`GET /api/health` only says the process is up and is the deploy check. `GET /api/health/deep` also checks the database and scheduled posts that are overdue, and answers 503 when something is wrong.
+
 ## Not in this version
 
-The database has unused tables for a public REST API, customer webhooks, AI planner credits, referrals, CSV import, and email sequences. The marketing site has one line that API and the AI planner are coming soon. They are not wired up.
+Customer webhooks, AI planner credits, referrals, CSV import, and email sequences have tables in the database but are not wired up.
 
 ## Boilerplate and licenses
 
