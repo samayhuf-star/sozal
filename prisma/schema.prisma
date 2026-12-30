@@ -259,6 +259,8 @@ model SocialAccount {
   /// Set when a network refused a post because the login is no longer valid, even though Post for Me still says connected.
   /// Cleared by the next post that goes through, or by reconnecting.
   loginFailedAt      DateTime?
+  /// What the network answered then. Tells a dead login apart from an account the network locked.
+  loginFailedReason  String?
   /// Last live connection check against Post for Me.
   healthCheckedAt    DateTime?
   createdAt          DateTime              @default(now())

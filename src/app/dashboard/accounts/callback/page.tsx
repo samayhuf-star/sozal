@@ -64,7 +64,7 @@ export default async function AccountCallbackPage({
     try {
       await importLiveAccounts(ids, { revalidate: false });
       // A fresh sign-in: the old login failure no longer applies.
-      await prisma.socialAccount.updateMany({ where: { postformeAccountId: { in: ids } }, data: { loginFailedAt: null } });
+      await prisma.socialAccount.updateMany({ where: { postformeAccountId: { in: ids } }, data: { loginFailedAt: null, loginFailedReason: null } });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "unknown";
       console.error("[sozal] Post for Me callback import failed", { error: message.slice(0, 200), accountIdCount: ids.length, provider: provider ?? null });

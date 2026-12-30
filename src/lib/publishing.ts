@@ -3,7 +3,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import { isLoginFailure } from "@/lib/account-health";
+import { accountProblem } from "@/lib/account-health";
 import { resolveDisconnectedTargets } from "@/lib/account-replacement";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
 import { notifyWorkspace } from "@/lib/notifications";
@@ -205,10 +205,11 @@ export async function applyResults(
         ? results[0]
         : undefined);
     if (!match) continue;
+    const status = match.status === "success" ? "PUBLISHED" : match.status === "failed" ? "FAILED" : "PUBLISHING";
     await prisma.postTarget.update({
       where: { id: target.id },
       data: {
-        status: match.status === "success" ? "PUBLISHED" : match.status === "failed" ? "FAILED" : "PUBLISHING",
+        status,
         failureReason: match.status === "failed" ? (match.error?.trim() || GENERIC_FAILURE) : null,
         ...(match.platformUrl ? { platformUrl: match.platformUrl } : {}),
         ...(match.metrics
@@ -222,9 +223,13 @@ export async function applyResults(
           : {}),
       },
     });
-    const loginFailed = match.status === "failed" && isLoginFailure(match.error);
-    if (loginFailed || (match.status === "success" && target.socialAccount.loginFailedAt)) {
-      await prisma.socialAccount.update({ where: { id: target.socialAccountId }, data: { loginFailedAt: loginFailed ? new Date() : null } });
+    // Results are read again while other accounts are still pending. Only news says something about the login:
+    // an old refusal must not flag an account that was reconnected since.
+    if (status === target.status) continue;
+    if (status === "FAILED" && accountProblem(match.error)) {
+      await prisma.socialAccount.update({ where: { id: target.socialAccountId }, data: { loginFailedAt: new Date(), loginFailedReason: match.error?.slice(0, 400) } });
+    } else if (status === "PUBLISHED" && target.socialAccount.loginFailedAt) {
+      await prisma.socialAccount.update({ where: { id: target.socialAccountId }, data: { loginFailedAt: null, loginFailedReason: null } });
     }
   }
 
