@@ -78,12 +78,13 @@ export async function sendCheckedTargets(input: { postId: string; targetIds: str
     if (targets.some((target) => target.socialAccount.platform === "YOUTUBE") && !(await isPostYoutubeApproved(post.id))) return no(GATE_FAILURE_REASON);
 
     // Written before the send: from here on the tries before it no longer count for these accounts, and still do for the others.
-    const at = new Date();
+    const at = earlier.sendAt;
     const metadata: CheckedSend = {
       at: at.toISOString(),
       earlierAt: earlierAt.toISOString(),
       accounts: targets.map((target) => target.socialAccountId),
       names: targets.map((target) => accountLabel(target.socialAccount)),
+      stillHeld: post.targets.filter((target) => earlier.held.has(target.id) && !targetIds.includes(target.id)).map((target) => target.socialAccountId),
     };
     await audit({ actorId: input.actorId, action: CHECKED_SEND_ACTION, entityType: "post", entityId: post.id, metadata });
     sending = true;

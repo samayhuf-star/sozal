@@ -155,7 +155,7 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     return true;
   }
 
-  await handOver(post, usable);
+  await handOver(post, usable, earlier.sendAt);
   return true;
 }
 
@@ -165,7 +165,7 @@ const withDetails = {
 } satisfies Prisma.PostInclude;
 
 /** Hand a claimed post (PUBLISHING, no Post for Me id) to Post for Me for these targets only, and write down how it went. */
-export async function handOver(post: Prisma.PostGetPayload<{ include: typeof withDetails }>, usable: typeof post.targets, at = new Date()) {
+export async function handOver(post: Prisma.PostGetPayload<{ include: typeof withDetails }>, usable: typeof post.targets, at: Date) {
   const postId = post.id;
   const accounts = usable.map((target) => target.socialAccount);
   let handedOver = false;

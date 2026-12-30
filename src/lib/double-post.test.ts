@@ -99,6 +99,24 @@ test("an older try that failed does not clear a newer one that does not show up"
   assert.match(String(post().failureReason), /could not confirm/);
 });
 
+test("a quick Retry whose answer is lost is not mistaken for the try before it", async () => {
+  reset();
+  t.duePost("p1", "w1", ["fb"]);
+  await publish();
+  Object.assign(t.remote[0], { status: "processed", createdAt: new Date(Date.now() - 30_000), results: [no("fb")] });
+  Object.assign(post(), { status: "FAILED", sendAttemptedAt: new Date(Date.now() - 30_000) });
+  t.target("p1", "fb").status = "FAILED";
+  let tries = 0;
+  t.adapter.createPost = async () => { tries += 1; throw new Error("fetch failed"); };
+  await retry();
+  assert.equal(tries, 1);
+  for (let i = 0; i < 2; i++) {
+    assert.match(String(post().failureReason), /could not confirm/);
+    await retry();
+  }
+  assert.equal(tries, 1);
+});
+
 test("Retry holds an account the finished post says nothing about, and still sends to one that clearly failed", async () => {
   reset();
   t.duePost("p1", "w1", ["fb", "x"]);

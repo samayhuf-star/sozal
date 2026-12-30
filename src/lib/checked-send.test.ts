@@ -100,6 +100,16 @@ test("only the picked account is sent, and the others stay held whatever happens
   assert.deepEqual(sentTo(), ["spc_fb", "spc_x"]);
 });
 
+test("the others stay held when the clock at Post for Me is behind", async () => {
+  await lostPost();
+  assert.deepEqual(await press(["fb"]), { ok: true });
+  t.remote[0].createdAt = new Date((post().sendAttemptedAt as Date).getTime() - 90_000);
+  await answer(ok("fb"));
+  await everythingElse();
+  assert.deepEqual(sentTo(), ["spc_fb"]);
+  isHeld("x");
+});
+
 test("nothing is sent when no account is picked", async () => {
   await lostPost();
   await refused([], /Pick the accounts/);
@@ -244,7 +254,7 @@ test("a server stop right after confirming leaves both accounts held", async () 
   await lostPost();
   const earlierAt = attempt();
   Object.assign(post(), { status: "PUBLISHING", sendAttemptedAt: ago(20), updatedAt: ago(20) });
-  t.db.add("auditLog", { entityType: "post", entityId: "p1", action: "post.checked_send", metadata: { at: attempt(), earlierAt, accounts: ["fb"], names: [] } });
+  t.db.add("auditLog", { entityType: "post", entityId: "p1", action: "post.checked_send", metadata: { at: attempt(), earlierAt, accounts: ["fb"], names: [], stillHeld: ["x"] } });
   await everythingElse();
   assert.deepEqual(sentTo(), []);
   isHeld("fb");
@@ -261,5 +271,5 @@ test("only someone who may edit this brand can confirm, and it is written down",
   await press(["fb"]);
   const [entry] = t.db.rows("auditLog");
   assert.deepEqual([entry.actorId, entry.entityId, entry.action], ["u1", "p1", "post.checked_send"]);
-  assert.deepEqual(entry.metadata, { at: attempt(), earlierAt, accounts: ["fb"], names: ["Facebook fb"] });
+  assert.deepEqual(entry.metadata, { at: attempt(), earlierAt, accounts: ["fb"], names: ["Facebook fb"], stillHeld: ["x"] });
 });

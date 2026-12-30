@@ -20,8 +20,11 @@ export type SentPost = Post & { targets: (PostTarget & { socialAccount: SocialAc
 
 /** The audit entry for "I checked, it is not there. Send it". settleEarlierSend reads these back, so they are more than a log. */
 export const CHECKED_SEND_ACTION = "post.checked_send";
-/** `at`: the time of this send, the same as Post.sendAttemptedAt. `earlierAt`: the try before it. `accounts`: SocialAccount ids. */
-export type CheckedSend = { at: string; earlierAt: string; accounts: string[]; names: string[] };
+/**
+ * `at`: the time of this send, the same as Post.sendAttemptedAt. `earlierAt`: the try before it. `accounts`: the SocialAccount
+ * ids that were confirmed. `stillHeld`: the ones that were held too and not confirmed. They stay held whatever the clocks say.
+ */
+export type CheckedSend = { at: string; earlierAt: string; accounts: string[]; names: string[]; stillHeld: string[] };
 
 export type EarlierSend =
   /** Nobody can tell right now: do not send. */
@@ -30,9 +33,9 @@ export type EarlierSend =
   | { kind: "waiting" }
   /**
    * Accounts that already have the post are marked published. `held`: targets that may have it too, but nobody can tell.
-   * The rest may be sent.
+   * The rest may be sent, with `sendAt` as the time of that try.
    */
-  | { kind: "clear"; remoteId: string | null; errors: Map<string, string>; held: Set<string> };
+  | { kind: "clear"; remoteId: string | null; errors: Map<string, string>; held: Set<string>; sendAt: Date };
 
 function isStillSending(post: RemotePost, now: number) {
   return post.status !== "processed" && (!post.createdAt || now - post.createdAt.getTime() < STILL_SENDING_MS);
@@ -48,7 +51,7 @@ function isStillSending(post: RemotePost, now: number) {
  */
 export async function settleEarlierSend(post: SentPost): Promise<EarlierSend> {
   const open = post.targets.filter((target) => target.status !== "PUBLISHED" && target.status !== "REMINDED" && !isReminderPlatform(target.socialAccount.platform));
-  if (!post.sendAttemptedAt || open.length === 0) return { kind: "clear", remoteId: null, errors: new Map(), held: new Set() };
+  if (!post.sendAttemptedAt || open.length === 0) return { kind: "clear", remoteId: null, errors: new Map(), held: new Set(), sendAt: new Date() };
 
   let tries: { remote: RemotePost; results: RemoteResult[] }[];
   const now = Date.now();
@@ -101,6 +104,10 @@ export async function settleEarlierSend(post: SentPost): Promise<EarlierSend> {
   };
   const tryTime = (remote: RemotePost) => handoverOf(remote) ?? remote.createdAt?.getTime() ?? null;
 
+  // Late enough that no earlier try can pass for the next one, however quickly the two follow each other.
+  const newest = Math.max(0, ...tries.map(({ remote }) => remote.createdAt?.getTime() ?? 0));
+  const sendAt = new Date(Math.max(now, newest + CLOCK_SLACK_MS + 1));
+
   const held = new Set<string>();
   for (const { remote, results } of tries) {
     const answered = new Set(results.filter((result) => result.status !== "pending").map((result) => targetOf(result.accountId)));
@@ -135,15 +142,18 @@ export async function settleEarlierSend(post: SentPost): Promise<EarlierSend> {
       held.add(target.id);
     }
   }
+  for (const { at, stillHeld } of checks) {
+    for (const target of open) if (stillHeld.includes(target.socialAccountId) && !published.has(target.id) && !checkedSince(target.id, at)) held.add(target.id);
+  }
   if (held.size > 0) console.error("[sozal] not sent again: nobody can tell whether it is live", post.id, [...held]);
-  return { kind: "clear", remoteId: [...published.values()][0]?.remoteId ?? null, errors, held };
+  return { kind: "clear", remoteId: [...published.values()][0]?.remoteId ?? null, errors, held, sendAt };
 }
 
 async function checkedSends(postId: string) {
   const rows = await prisma.auditLog.findMany({ where: { entityType: "post", entityId: postId, action: CHECKED_SEND_ACTION } });
   return rows.map((row) => {
-    const { at, earlierAt, accounts } = row.metadata as unknown as CheckedSend;
-    return { at: Date.parse(at), earlierAt: Date.parse(earlierAt), accounts };
+    const { at, earlierAt, accounts, stillHeld } = row.metadata as unknown as CheckedSend;
+    return { at: Date.parse(at), earlierAt: Date.parse(earlierAt), accounts, stillHeld };
   });
 }
 
