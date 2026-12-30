@@ -99,6 +99,8 @@ export const POST = withApi(async (request: Request) => {
     scheduledAt: typeof body.scheduledAt === "string" ? body.scheduledAt : undefined,
     intent,
     ...targets,
+    // Editing a post without naming accounts keeps the ones it has.
+    keepTargets: targets.autoTargets,
     autoApprove: true,
     overrides: Array.isArray(body.overrides)
       ? body.overrides.map((row) => {
