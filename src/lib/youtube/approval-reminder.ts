@@ -64,7 +64,7 @@ async function release(key: string) {
 
 /**
  * Runs every hour. For each approver whose local time is 09:00 (their first brand's timezone): one reminder listing
- * unapproved videos due in the next 10 days, and a last warning for any still unapproved within 2 days. Nothing pending = nothing sent.
+ * unapproved Sozal posts due in the next 10 days, and a last warning for any still unapproved within 2 days. Nothing pending = nothing sent.
  */
 export async function runApprovalReminders(now = new Date()) {
   const emails = adminEmails();
@@ -77,7 +77,8 @@ export async function runApprovalReminders(now = new Date()) {
     .filter(({ timeZone }) => isReminderHour(now, timeZone));
   if (due.length === 0) return { users: 0, reminders: 0, warnings: 0 };
 
-  const pending = await loadPendingApprovals(now);
+  // Plan feed slots never trigger an email or a notification, so this job does not read the feed at all.
+  const pending = await loadPendingApprovals(now, { feed: false });
   if (pending.length === 0) return { users: due.length, reminders: 0, warnings: 0 };
   const urgent = lastWarningItems(pending, now) as ApprovalItem[];
 
