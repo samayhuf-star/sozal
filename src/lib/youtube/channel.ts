@@ -21,6 +21,8 @@ import {
   type PublicChannelInfo,
   type Visibility,
 } from "@/lib/youtube/channel-core";
+import { isSameChannel } from "@/lib/youtube/channel-keys";
+import { buildPublicVideos, channelIdInPage, parsePublicVideoPage, parseRssEntries, videoIdInUrl } from "@/lib/youtube/public-videos";
 import { parseCaption } from "@/lib/youtube/schedule-meta";
 
 export const PAYLOAD_TTL_MS = 15 * 60 * 1000;
@@ -86,6 +88,8 @@ export interface ChannelPayload {
     playlistViews: number;
   };
   videos: ChannelVideo[];
+  /** "feed": every video, from Post for Me. "public": only what YouTube lists publicly (latest videos and Shorts). */
+  videosFrom: "feed" | "public";
   playlists: ChannelPlaylist[];
   feedComplete: boolean;
   schedule: { upcoming: ScheduledItem[]; undatedDrafts: ScheduledItem[]; hasNativeOAuth: false; hasYouTubeApiKey: boolean };
@@ -168,13 +172,19 @@ export async function publicChannelInfo(base: string, channelId: string | null, 
   return { channelName: null, handle: null, subscribers: null, subscribersText: null, publicViews: null, publicViewsText: null, publicVideoCount: null, publicVideoCountText: null, avatarUrl: null };
 }
 
-async function publicListing(base: string, channelId: string | null) {
+/** What anyone can see on the channel's YouTube pages: the latest videos and Shorts, with views. */
+export async function publicListing(base: string, channelId: string | null) {
   const [shorts, videos, rss] = await Promise.all([
     ytFetch(`${base}/shorts`, PAGE_TIMEOUT_MS),
     ytFetch(`${base}/videos`, PAGE_TIMEOUT_MS),
     channelId ? ytFetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`, RSS_TIMEOUT_MS) : Promise.resolve(null),
   ]);
   return {
+    videos: buildPublicVideos({
+      videos: videos?.status === 200 ? parsePublicVideoPage(videos.text, false) : [],
+      shorts: shorts?.status === 200 ? parsePublicVideoPage(shorts.text, true) : [],
+      rss: rss?.status === 200 ? parseRssEntries(rss.text) : [],
+    }),
     shortIds: new Set(shorts?.status === 200 ? parseVideoIds(shorts.text) : []),
     listedIds: new Set([
       ...(shorts?.status === 200 ? parseVideoIds(shorts.text) : []),
@@ -417,16 +427,68 @@ function asChannelId(value: unknown): string | null {
   return typeof value === "string" && /^UC[\w-]{22}$/.test(value) ? value : null;
 }
 
+/**
+ * The channel's id when Post for Me did not give one. Only from facts about this account, never guessed from its
+ * display name: that could show another person's channel.
+ */
+async function findChannelId(workspaceId: string, account: { id: string; username: string; displayName: string }): Promise<string | null> {
+  const own = asChannelId(account.username);
+  if (own) return own;
+
+  // A video Sozal published there: YouTube says which channel it is on.
+  const posted = await prisma.postTarget.findMany({
+    where: { socialAccountId: account.id, status: "PUBLISHED", platformUrl: { not: null } },
+    orderBy: { post: { publishedAt: "desc" } },
+    select: { platformUrl: true },
+    take: 3,
+  });
+  for (const { platformUrl } of posted) {
+    const videoId = videoIdInUrl(platformUrl);
+    if (!videoId) continue;
+    const answer = await ytFetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`, OEMBED_TIMEOUT_MS);
+    if (answer?.status !== 200) continue;
+    let author: unknown;
+    try {
+      author = (JSON.parse(answer.text) as { author_url?: unknown }).author_url;
+    } catch {
+      continue;
+    }
+    if (typeof author !== "string" || !author.startsWith("https://www.youtube.com/")) continue;
+    const inLink = asChannelId(author.split("/channel/")[1]);
+    if (inLink) return inLink;
+    const page = await ytFetch(author, PAGE_TIMEOUT_MS);
+    const found = page?.status === 200 ? channelIdInPage(page.text) : null;
+    if (found) return found;
+  }
+
+  // The same channel was added by link before it was connected with Google (My Channels already treats the two as one).
+  const added = await prisma.youtubePublicChannel.findMany({ where: { workspaceId }, select: { channelId: true, handle: true, title: true } });
+  const self = { workspaceId, channelId: null, handle: /^@?[\w.\-]{3,}$/.test(account.username) ? account.username : null, name: account.displayName || account.username };
+  const same = added.filter((row) => isSameChannel(self, { workspaceId, channelId: row.channelId, handle: row.handle, name: row.title }));
+  return same.length === 1 ? same[0].channelId : null;
+}
+
 async function build(workspaceId: string, account: NonNullable<Awaited<ReturnType<typeof pickAccount>>>): Promise<ChannelPayload> {
   const apiKey = await youtubeApiKey();
-  const { rows, complete } = await readFeedRows(account.postformeAccountId!, { maxPages: 20 });
+  let feedError: unknown = null;
+  const { rows, complete } = await readFeedRows(account.postformeAccountId!, { maxPages: 20 }).catch((error: unknown) => {
+    // A full list read minutes ago is better than the short public one.
+    const last = payloadCache.get(`${workspaceId}:${account.id}`);
+    if (last && last.value.videosFrom === "feed" && Date.now() - last.at < PAYLOAD_TTL_MS) throw error;
+    feedError = error ?? new Error("The video list could not be read.");
+    return { rows: [] as Record<string, unknown>[], complete: false };
+  });
 
   const fromRows = rows
     .map((row) => (row.platform_data && typeof row.platform_data === "object" ? (row.platform_data as Record<string, unknown>) : {}))
     .map((data) => asChannelId(data.channel_id) ?? asChannelId(data.channelId))
     .find(Boolean);
   const remote = fromRows ? null : await liveAdapter.getAccount(account.postformeAccountId!).catch(() => null);
-  const channelId = fromRows ?? asChannelId(remote?.platformUserId) ?? asChannelId(remote?.externalId) ?? null;
+  const channelId =
+    fromRows ??
+    asChannelId(remote?.platformUserId) ??
+    asChannelId(remote?.externalId) ??
+    (rows.length === 0 ? await findChannelId(workspaceId, account).catch(() => null) : null);
   const handle = account.username.replace(/^@/, "");
   const base = channelId ? `https://www.youtube.com/channel/${channelId}` : `https://www.youtube.com/@${encodeURIComponent(handle)}`;
   const cacheKey = channelId ?? `handle-${handle}`;
@@ -440,7 +502,14 @@ async function build(workspaceId: string, account: NonNullable<Awaited<ReturnTyp
 
   const ids = [...new Set(rows.map((row) => String(row.platform_post_id ?? row.id ?? "")).filter(Boolean))];
   const visibility = await visibilityFor(cacheKey, ids, listing.listedIds, apiKey).catch(() => new Map<string, Visibility>());
-  const videos = normalizeFeedRows(rows, { shortIds: listing.shortIds, visibility });
+  let videos = normalizeFeedRows(rows, { shortIds: listing.shortIds, visibility });
+  // Post for Me can answer with an empty list for a channel that has videos. Show what YouTube lists publicly instead.
+  let videosFrom: ChannelPayload["videosFrom"] = "feed";
+  if (videos.length === 0 && channelId && listing.videos.length > 0) {
+    videos = listing.videos.map((video) => ({ ...video, studioUrl: `https://studio.youtube.com/video/${video.id}/edit` }));
+    videosFrom = "public";
+  }
+  if (feedError && videos.length === 0) throw feedError;
 
   const summary = summarizeVideos(videos);
   const vis = { public: 0, unlisted: 0, private: 0, unknown: 0 };
@@ -464,8 +533,9 @@ async function build(workspaceId: string, account: NonNullable<Awaited<ReturnTyp
       playlistViews: playlists.reduce((total, playlist) => total + (playlist.playlistViews ?? 0), 0),
     },
     videos,
+    videosFrom,
     playlists,
-    feedComplete: complete,
+    feedComplete: complete && videosFrom === "feed",
     schedule: { ...schedule, hasNativeOAuth: false, hasYouTubeApiKey: Boolean(apiKey) },
     syncedAt: new Date().toISOString(),
   };

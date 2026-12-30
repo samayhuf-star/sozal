@@ -5,11 +5,11 @@ import {
   getChannelData,
   loadPlaylists,
   publicChannelInfo,
+  publicListing,
   youtubeApiKey,
   ytFetch,
   PAGE_TIMEOUT_MS,
   PAYLOAD_TTL_MS,
-  RSS_TIMEOUT_MS,
   type ChannelPayload,
   type ChannelResult,
 } from "@/lib/youtube/channel";
@@ -24,7 +24,7 @@ import {
   parseChannelKey,
   type ChannelListItem,
 } from "@/lib/youtube/channel-keys";
-import { buildPublicVideos, parsePublicVideoPage, parseRssEntries } from "@/lib/youtube/public-videos";
+import { channelIdInPage } from "@/lib/youtube/public-videos";
 
 /** Channels (connected with Google and quick-added) for the brands in scope. Database only, no network: safe for the sidebar. */
 export async function listChannels(workspaces: Array<{ id: string; name: string }>): Promise<ChannelListItem[]> {
@@ -73,8 +73,6 @@ export async function listChannels(workspaces: Array<{ id: string; name: string 
 
 // ---------- adding a channel by handle / link ----------
 
-const CHANNEL_ID_IN_HTML = [/"externalId":"(UC[\w-]{22})"/, /<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})"/, /"channelId":"(UC[\w-]{22})"/];
-
 export type AddPublicResult =
   | { ok: true; channel: ChannelListItem; alreadyAdded: boolean }
   | { ok: false; error: string; code: "VALIDATION" | "NOT_FOUND" | "UPSTREAM_FAILED" | "CONFLICT" };
@@ -98,13 +96,7 @@ export async function resolvePublicChannel(raw: string): Promise<
     if (!page) return { ok: false, error: "Could not reach YouTube. Try again in a minute.", code: "UPSTREAM_FAILED" };
     if (page.status === 404) return { ok: false, error: "No YouTube channel was found for that handle or link.", code: "NOT_FOUND" };
     if (page.status !== 200) return { ok: false, error: "YouTube did not answer. Try again in a minute.", code: "UPSTREAM_FAILED" };
-    for (const pattern of CHANNEL_ID_IN_HTML) {
-      const match = pattern.exec(page.text);
-      if (match) {
-        channelId = match[1];
-        break;
-      }
-    }
+    channelId = channelIdInPage(page.text);
     if (!channelId) return { ok: false, error: "No YouTube channel was found for that handle or link.", code: "NOT_FOUND" };
   }
   const apiKey = await youtubeApiKey();
@@ -173,18 +165,11 @@ type PublicRow = { id: string; workspaceId: string; channelId: string; handle: s
 async function buildPublic(row: PublicRow): Promise<ChannelPayload> {
   const apiKey = await youtubeApiKey();
   const base = `https://www.youtube.com/channel/${row.channelId}`;
-  const [info, videosPage, shortsPage, rss, playlists] = await Promise.all([
+  const [info, { videos }, playlists] = await Promise.all([
     publicChannelInfo(base, row.channelId, apiKey),
-    ytFetch(`${base}/videos`, PAGE_TIMEOUT_MS),
-    ytFetch(`${base}/shorts`, PAGE_TIMEOUT_MS),
-    ytFetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(row.channelId)}`, RSS_TIMEOUT_MS),
+    publicListing(base, row.channelId),
     loadPlaylists(base).catch(() => [] as ChannelPlaylist[]),
   ]);
-  const videos = buildPublicVideos({
-    videos: videosPage?.status === 200 ? parsePublicVideoPage(videosPage.text, false) : [],
-    shorts: shortsPage?.status === 200 ? parsePublicVideoPage(shortsPage.text, true) : [],
-    rss: rss?.status === 200 ? parseRssEntries(rss.text) : [],
-  });
   const summary = summarizeVideos(videos);
   const vis = { public: videos.length, unlisted: 0, private: 0, unknown: 0 };
   const handle = (info.handle ?? row.handle ?? "").replace(/^@/, "") || null;
@@ -210,6 +195,7 @@ async function buildPublic(row: PublicRow): Promise<ChannelPayload> {
       playlistViews: playlists.reduce((total, playlist) => total + (playlist.playlistViews ?? 0), 0),
     },
     videos,
+    videosFrom: "public",
     playlists,
     feedComplete: false,
     schedule: { upcoming: [], undatedDrafts: [], hasNativeOAuth: false, hasYouTubeApiKey: Boolean(apiKey) },

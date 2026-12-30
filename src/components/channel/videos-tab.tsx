@@ -302,7 +302,7 @@ export function VideosTab({
         </div>
       )}
       {preview ? <VideoPreviewModal key={preview.id} video={preview} onClose={() => setPreview(null)} /> : null}
-      {!data.feedComplete ? <p className="text-xs text-muted-foreground">Only the first 20 pages of the feed were read, so the list may be incomplete.</p> : null}
+      {!data.feedComplete ? <p className="text-xs text-muted-foreground">{data.videosFrom === "public" ? "YouTube lists only the latest videos and Shorts publicly, so older ones may be missing." : "Only the first 20 pages of the feed were read, so the list may be incomplete."}</p> : null}
     </div>
   );
 }

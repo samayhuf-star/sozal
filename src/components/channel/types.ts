@@ -11,6 +11,7 @@ export interface ChannelData {
   kind: "oauth" | "public";
   workspaceId: string;
   account: { id: string; displayName: string; username: string; health: string };
+  channelId: string | null;
   channel: PublicChannelInfo;
   channelUrl: string;
   studioUrl: string;
@@ -26,6 +27,7 @@ export interface ChannelData {
     playlistViews: number;
   };
   videos: ChannelVideo[];
+  videosFrom: "feed" | "public";
   playlists: ChannelPlaylist[];
   feedComplete: boolean;
   schedule: { upcoming: ScheduledItem[]; undatedDrafts: ScheduledItem[]; hasNativeOAuth: false; hasYouTubeApiKey: boolean };
