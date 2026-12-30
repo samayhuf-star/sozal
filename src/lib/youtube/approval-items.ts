@@ -14,13 +14,14 @@ export type ApprovalItem = VideoItem & { score: number };
 /**
  * Every YouTube video due in the next 10 days that Samay has not approved: shared-feed course slots plus Sozal posts
  * that have a YouTube target. Read only. Removed videos are left out. `workspaceIds` null means every brand.
+ * `feed: false` leaves the shared feed out (the reminder job).
  */
-export async function loadPendingApprovals(now: Date, options: { workspaceIds?: string[] | null } = {}): Promise<ApprovalItem[]> {
+export async function loadPendingApprovals(now: Date, options: { workspaceIds?: string[] | null; feed?: boolean } = {}): Promise<ApprovalItem[]> {
   const until = new Date(now.getTime() + APPROVAL_WINDOW_DAYS * 86_400_000);
   const decisions = await loadDecisions();
 
   const items: VideoItem[] = [];
-  const episodes = await getYoutubeEpisodes().catch(() => null);
+  const episodes = options.feed === false ? null : await getYoutubeEpisodes().catch(() => null);
   if (episodes?.ok) {
     for (const slot of episodes.feed.slots) {
       const row = decisions.get(feedSlotKey(slot));

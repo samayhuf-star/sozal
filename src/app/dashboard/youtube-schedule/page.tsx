@@ -108,11 +108,12 @@ export default async function YoutubeSchedulePage() {
   const prepare = async (list: VideoItem[]) => withScoreContext(withSiblingTitles(await withThumbnailAnalysis(list)));
   let items = await prepare(buildItems());
 
-  // Auto-optimize: every video that was never optimized and scores under the target gets fixed once, then saved.
+  // Auto-optimize: every Sozal post that was never optimized and scores under the target gets fixed once, then saved.
   // Only for Samay (the approver), and never for removed videos or posts already handed to the publisher.
+  // Never for plan feed slots: reading the feed must not write anything. The Optimize button still works on them.
   if (userIsAdmin(user) && decisions.ok) {
     const todo = items
-      .filter((item) => item.decision !== "REMOVED" && !item.optimize && (item.kind === "feed" || ["Draft", "Scheduled in Sozal"].includes(item.sourceStatus)))
+      .filter((item) => item.kind === "post" && item.decision !== "REMOVED" && !item.optimize && ["Draft", "Scheduled in Sozal"].includes(item.sourceStatus))
       .filter((item) => scoreVideoPost(item).overall < TARGET_SCORE)
       .map((item) => item.key)
       .slice(0, 60);

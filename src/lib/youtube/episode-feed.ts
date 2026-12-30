@@ -1,11 +1,11 @@
 /**
- * Daily YouTube episode schedule from the shared feed https://home.esamay.live/youtube-schedule/schedule.json (schema_version 1.x).
+ * Daily YouTube episode schedule from the shared feed https://esamay.live/private-feeds/youtube.json (schema_version 1.x).
  * Read-only. One slot per day; slots are proposed until Samay approves them.
  */
 import { isAgenticAiEpisode } from "@/lib/youtube/approval";
 import { arr, fetchSharedFeed, num, rec, str } from "@/lib/shared-feed";
 
-export const FEED_URL = "https://home.esamay.live/youtube-schedule/schedule.json";
+export const FEED_URL = "https://esamay.live/private-feeds/youtube.json";
 export const PAGE_URL = "https://home.esamay.live/youtube-schedule/";
 
 export interface EpisodeSlot {

@@ -1,11 +1,11 @@
 /**
  * Content Marketing schedule: the next 30 days of automated Q&A / forum answers, read server-side from the shared feed
- * https://home.esamay.live/content-marketing-schedule/schedule.json (schema_version 1.x). Read-only: nothing is written there.
+ * https://esamay.live/private-feeds/marketing.json (schema_version 1.x). Read-only: nothing is written there.
  * Items come only from the feed ("never fabricated"): days with no discovered questions show their planned capacity instead.
  */
 import { arr, fetchSharedFeed, num, rec, str } from "@/lib/shared-feed";
 
-export const FEED_URL = "https://home.esamay.live/content-marketing-schedule/schedule.json";
+export const FEED_URL = "https://esamay.live/private-feeds/marketing.json";
 export const PAGE_URL = "https://home.esamay.live/content-marketing/";
 
 export interface CmItem {

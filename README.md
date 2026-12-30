@@ -53,6 +53,7 @@ Copy `.env.example`. Samay needs to provide the live values before a production 
 - `POSTFORME_API_KEY`, `POSTFORME_WEBHOOK_SECRET`
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
 - Twelve Stripe price ids: Individual, Agency, and Enterprise, each in USD and INR, monthly and yearly (`STRIPE_PRICE_*`)
+- `SCHEDULE_FEED_KEY` — server-only key for the private schedule feeds on esamay.live. Unset means "Feed not connected".
 - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`
 
 Public prices are defined once in `src/lib/pricing.ts`. Yearly is 10× monthly. The Stripe price id must match that amount.
