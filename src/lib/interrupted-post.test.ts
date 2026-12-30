@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { publisherHarness } from "./testing/publisher";
+
+const t = publisherHarness();
+const MINUTE = 60_000;
+const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
+
+/** The server stopped while sending p1. `handedOver`: Post for Me had already created the post. */
+function crash({ handedOver, minutes = 20 }: { handedOver: boolean; minutes?: number }) {
+  t.db.tables = {};
+  t.sent.length = 0;
+  t.remote.length = 0;
+  t.brand("w1");
+  t.account("fb", "w1");
+  t.duePost("p1", "w1", ["fb"], { status: "PUBLISHING", scheduledAt: ago(minutes), updatedAt: ago(minutes), sendAttemptedAt: handedOver ? ago(minutes) : null });
+  if (handedOver) {
+    t.remote.push({ id: "sp_lost", postId: "p1", status: "processed", createdAt: ago(minutes), accountIds: ["spc_fb"], results: [{ accountId: "spc_fb", status: "success", platformUrl: "https://network.test/1" }] });
+  }
+}
+
+const post = () => t.db.get("post", "p1");
+async function jobs() {
+  const { reconcileStuckTargets, sweepDuePosts } = await import("./publishing");
+  await reconcileStuckTargets();
+  await sweepDuePosts();
+}
+
+test("a post cut off before it reached Post for Me is sent, once", async () => {
+  crash({ handedOver: false });
+  await jobs();
+  await jobs();
+  assert.equal(t.sent.length, 1);
+  assert.equal(post().postformePostId, t.remote[0].id);
+});
+
+test("a post cut off after it reached Post for Me is marked published, not sent again", async () => {
+  crash({ handedOver: true });
+  await jobs();
+  assert.equal(t.sent.length, 0);
+  assert.equal(post().status, "PUBLISHED");
+  assert.equal(t.target("p1", "fb").platformUrl, "https://network.test/1");
+});
+
+test("a send that is still running is left alone", async () => {
+  crash({ handedOver: false, minutes: 5 });
+  await jobs();
+  assert.equal(t.sent.length, 0);
+  assert.equal(post().status, "PUBLISHING");
+});
+
+test("a post more than a day late is not sent by itself, but one that did go out is still recognised", async () => {
+  crash({ handedOver: false, minutes: 25 * 60 });
+  await jobs();
+  assert.equal(t.sent.length, 0);
+  assert.equal(post().status, "FAILED");
+  assert.match(String(post().failureReason), /more than a day late/);
+
+  crash({ handedOver: true, minutes: 25 * 60 });
+  await jobs();
+  assert.equal(post().status, "PUBLISHED");
+});

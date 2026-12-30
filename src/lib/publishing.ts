@@ -353,7 +353,45 @@ async function notifyPostOutcome(
   });
 }
 
+/** A send never takes this long (its slowest calls give up after 45 seconds), so a post still "being sent" was cut off. */
+const INTERRUPTED_MS = 15 * 60_000;
+/** Later than this, a post waits for a person instead of going out by itself. */
+const TOO_LATE_MS = 24 * 60 * 60_000;
+
+/**
+ * A restart or crash in the middle of a send leaves a post PUBLISHING without a Post for Me id, and nothing else looks at
+ * it. Put it back in line: publishPost first asks Post for Me whether the interrupted try went out.
+ */
+export async function recoverInterruptedPosts() {
+  const cutoff = new Date(Date.now() - INTERRUPTED_MS);
+  const interrupted = { status: "PUBLISHING", postformePostId: null, updatedAt: { lte: cutoff } } satisfies Prisma.PostWhereInput;
+  const posts = await prisma.post.findMany({ where: interrupted, select: { id: true, scheduledAt: true }, orderBy: { updatedAt: "asc" }, take: 20 });
+  let recovered = 0;
+  for (const { id, scheduledAt } of posts) {
+    const late = scheduledAt !== null && Date.now() - scheduledAt.getTime() > TOO_LATE_MS;
+    // Only one run gets the post: the write moves updatedAt past the cutoff.
+    const claimed = await prisma.post.updateMany({
+      where: { id, ...interrupted },
+      data: late ? { updatedAt: new Date() } : { status: "SCHEDULED", scheduledAt: scheduledAt ?? new Date() },
+    });
+    if (claimed.count === 0) continue;
+    console.warn("[sozal] recovered a post interrupted while sending", id, late ? "too late to send" : "back in line");
+    recovered += 1;
+    if (!late) continue;
+
+    const post = await prisma.post.findUnique({ where: { id }, include: { targets: { include: { socialAccount: true } } } });
+    if (!post) continue;
+    const earlier = await settleEarlierSend(post);
+    if (earlier.kind === "waiting") continue;
+    const open = await prisma.postTarget.findMany({ where: { postId: id }, include: { socialAccount: true } });
+    await failUnsent(open, earlier.kind === "unknown" ? earlier.reason : "Sending was interrupted, and the post is now more than a day late, so it was not sent. Press Retry to send it now.");
+    await finalizePostStatus(id, earlier.kind === "clear" ? earlier.remoteId : null);
+  }
+  return recovered;
+}
+
 export async function sweepDuePosts() {
+  const recovered = await recoverInterruptedPosts();
   const due = await prisma.post.findMany({
     where: { status: "SCHEDULED", postformePostId: null, dismissedAt: null, scheduledAt: { lte: new Date() } },
     select: { id: true },
@@ -362,7 +400,7 @@ export async function sweepDuePosts() {
   for (const post of due) {
     await publishPost(post.id);
   }
-  return due.length;
+  return due.length + recovered;
 }
 
 /** After this long without a result, ask whether Post for Me is still working on the post at all. */
