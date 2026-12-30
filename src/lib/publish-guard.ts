@@ -10,6 +10,9 @@ export function isOtherBrandTarget(post: { workspaceId: string }, target: { soci
   return target.socialAccount.workspaceId !== post.workspaceId;
 }
 
+/** Nobody can tell whether an earlier try of the post is live. It stays held until a person has looked: a second post is worse than a late one. */
+export const NOT_CONFIRMED_REASON = "Sozal could not confirm whether this was already posted, so it will not send it again. Check the network first.";
+
 /**
  * How long an account's posts are held after a network refused its login. Then one post tries again: a refusal can be a
  * one-off, and a locked account can be unlocked without Sozal hearing about it.

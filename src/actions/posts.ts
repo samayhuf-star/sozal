@@ -302,6 +302,9 @@ async function retryPostInner(postId: string) {
   await publishPost(post.id, { tryHeldAccounts: true });
   revalidatePath(`/dashboard/posts/${post.id}`);
   revalidatePath("/dashboard/calendar");
+  // Failed again on the spot (held, or refused): say why instead of "Sent again".
+  const now = await prisma.post.findUnique({ where: { id: post.id }, select: { status: true, failureReason: true } });
+  if ((now?.status === "FAILED" || now?.status === "PARTIAL") && now.failureReason) return { ok: false as const, error: now.failureReason };
   return { ok: true as const };
 }
 

@@ -43,6 +43,33 @@ test("a post cut off after it reached Post for Me is marked published, not sent 
   assert.equal(t.target("p1", "fb").platformUrl, "https://network.test/1");
 });
 
+const HELD = /could not confirm whether this was already posted.*Check the network first/;
+
+test("after a restart a post is held when its earlier try does not show up, or shows no result for the account", async () => {
+  for (const minutes of [20, 25 * 60]) {
+    for (const visible of [false, true]) {
+      crash({ handedOver: true, minutes });
+      if (visible) t.remote[0].results = [];
+      else t.remote.length = 0;
+      await jobs();
+      await jobs();
+      assert.equal(t.sent.length, 0, `${minutes} minutes, visible ${visible}`);
+      assert.equal(post().status, "FAILED");
+      assert.match(String(t.target("p1", "fb").failureReason), HELD);
+    }
+  }
+});
+
+test("after a restart an account that clearly failed is sent again while the silent one is held", async () => {
+  crash({ handedOver: true });
+  t.account("x", "w1", { platform: "X" });
+  t.db.add("postTarget", { id: "p1:x", postId: "p1", socialAccountId: "x", status: "PUBLISHING" });
+  Object.assign(t.remote[0], { accountIds: ["spc_fb", "spc_x"], results: [{ accountId: "spc_x", status: "failed", error: "Video too long" }] });
+  await jobs();
+  assert.deepEqual(t.sent.map((item) => item.accountIds), [["spc_x"]]);
+  assert.match(String(t.target("p1", "fb").failureReason), HELD);
+});
+
 test("a send that is still running is left alone", async () => {
   crash({ handedOver: false, minutes: 5 });
   await jobs();

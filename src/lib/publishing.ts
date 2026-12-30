@@ -6,13 +6,13 @@ import { prisma } from "@/lib/db";
 import { accountProblem } from "@/lib/account-health";
 import { loginWorksAgain, recordRefusedLogin, releaseHeldPosts } from "@/lib/account-login";
 import { resolveDisconnectedTargets } from "@/lib/account-replacement";
-import { settleEarlierSend, STILL_SENDING_MS, UNCONFIRMED_REASON, wasRefused } from "@/lib/earlier-send";
+import { settleEarlierSend, STILL_SENDING_MS, wasRefused } from "@/lib/earlier-send";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
 import { notifyWorkspace } from "@/lib/notifications";
 import { isReminderPlatform } from "@/lib/platforms";
 import { sameStoredPost } from "@/lib/post-match";
 import { postForMe } from "@/lib/postforme";
-import { holdReason, isHeldReason, isOtherBrandTarget, OTHER_BRAND_REASON } from "@/lib/publish-guard";
+import { holdReason, isHeldReason, isOtherBrandTarget, NOT_CONFIRMED_REASON, OTHER_BRAND_REASON } from "@/lib/publish-guard";
 import { GENERIC_FAILURE } from "@/lib/postforme/error-text";
 import { judgeStuckTarget, STUCK_GRACE_MS, type RemoteResultLike } from "@/lib/stuck-targets";
 import { sendDueReminders } from "@/lib/reminders";
@@ -107,6 +107,15 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
   let apiTargets = post.targets.filter(
     (target) => !isReminderPlatform(target.socialAccount.platform) && target.status !== "PUBLISHED" && !isOtherBrandTarget(post, target),
   );
+
+  // An earlier try may already be live on these accounts. Retry does not get around this.
+  if (earlier.held.size > 0) {
+    // A held target that was dropped as a duplicate leaves its account to another target, so then none is safe.
+    const known = [...earlier.held].every((id) => post.targets.some((target) => target.id === id));
+    const unsafe = apiTargets.filter((target) => !known || earlier.held.has(target.id));
+    await failUnsent(unsafe, NOT_CONFIRMED_REASON);
+    apiTargets = apiTargets.filter((target) => !unsafe.includes(target));
+  }
 
   // Samay Approval Gate: a YouTube target goes out only when its video is APPROVED on the YouTube Schedule page.
   // Held targets are marked failed with the reason (visible in the failed-posts review); Retry sends them once approved.
@@ -207,7 +216,7 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     const outcome = await settleEarlierSend(current);
     if (outcome.kind === "waiting") return true;
     for (const target of usable) {
-      const reason = outcome.kind === "unknown" ? UNCONFIRMED_REASON : (outcome.errors.get(target.id) ?? UNCONFIRMED_REASON);
+      const reason = (outcome.kind === "clear" && !outcome.held.has(target.id) && outcome.errors.get(target.id)) || NOT_CONFIRMED_REASON;
       await prisma.postTarget.updateMany({ where: { id: target.id, status: { not: "PUBLISHED" } }, data: { status: "FAILED", failureReason: reason } });
     }
     await finalizePostStatus(postId, outcome.kind === "clear" ? outcome.remoteId : null);
@@ -391,6 +400,7 @@ export async function recoverInterruptedPosts() {
         failureReason: earlier.kind === "unknown" ? earlier.reason : "Sending was interrupted, and the post is now more than a day late, so it was not sent. Press Retry to send it now.",
       },
     });
+    if (earlier.kind === "clear") await prisma.postTarget.updateMany({ where: { id: { in: [...earlier.held] } }, data: { failureReason: NOT_CONFIRMED_REASON } });
     await finalizePostStatus(id, earlier.kind === "clear" ? earlier.remoteId : null);
   }
   return recovered;
@@ -454,8 +464,8 @@ export async function syncPublishingPosts() {
             data: {
               status: "FAILED",
               failureReason: done
-                ? "Post for Me finished this post but gave no result for this account. Check the account on the network, then retry the post."
-                : "Post for Me was still working on this post after a day. Check the account on the network, then retry the post.",
+                ? "Post for Me finished this post without saying how it went on this account, so it may have been posted. Check the network first."
+                : "Post for Me was still working on this post after a day, so it may have been posted. Check the network first.",
             },
           });
           await finalizePostStatus(post.id, remoteId);

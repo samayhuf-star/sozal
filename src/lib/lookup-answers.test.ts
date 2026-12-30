@@ -6,7 +6,7 @@ import { publisherHarness } from "./testing/publisher";
 
 /**
  * The double-post protection with the real Post for Me client and a scripted network. A post that was tried before may
- * only be sent again when Post for Me clearly answers that the earlier try does not exist, or did not go out.
+ * only be sent again when Post for Me clearly answers that the earlier try did not go out.
  */
 const t = publisherHarness();
 stubModules({
@@ -74,8 +74,21 @@ for (const [name, answers] of UNKNOWN) {
   });
 }
 
+const HELD: [string, Parameters<typeof retryWith>[0]][] = [
+  ["the list is empty", { posts: json({ data: [] }) }],
+  ["the finished post has no results", { posts: json({ data: [own] }) }],
+  ["the finished post only has a result for another account", { posts: json({ data: [own] }), results: json({ data: [{ id: "r", post_id: "sp_1", social_account_id: "spc_x", success: false, error: "x" }] }) }],
+];
+
+for (const [name, answers] of HELD) {
+  test(`nothing is sent again when ${name}`, async () => {
+    assert.equal(await retryWith(answers), 0);
+    assert.equal(t.db.get("post", "p1").status, "FAILED");
+    assert.match(String(t.db.get("post", "p1").failureReason), /could not confirm whether this was already posted.*Check the network first/);
+  });
+}
+
 test("a clear answer still lets the post go out again", async () => {
-  assert.equal(await retryWith({ posts: json({ data: [] }) }), 1);
   const refused = { id: "r", post_id: "sp_1", social_account_id: "spc_fb", success: false, error: "Video too long" };
   assert.equal(await retryWith({ posts: json({ data: [own] }), results: json({ data: [refused] }) }), 1);
 });
