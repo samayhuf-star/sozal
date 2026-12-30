@@ -111,7 +111,7 @@ export const POST = withApi(async (request: Request) => {
     mediaIds: Array.isArray(body.mediaIds) ? body.mediaIds.map(String) : [],
   });
   if (!result.ok) return jsonError(result.error, result.status);
-  return jsonOk({ post: result.post }, result.post && !body.postId ? 201 : 200);
+  return jsonOk({ post: result.post, warnings: result.warnings }, result.post && !body.postId ? 201 : 200);
 });
 
 export const OPTIONS = corsPreflight;

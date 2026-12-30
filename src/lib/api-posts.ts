@@ -4,6 +4,7 @@ import { resolveDisconnectedTargets } from "@/lib/account-replacement";
 import { automaticTargetAccounts } from "@/lib/auto-targets";
 import { prisma } from "@/lib/db";
 import { rollUsagePeriod } from "@/lib/limits";
+import { findRepeats, REPEAT_DAYS } from "@/lib/repeat-post";
 import { publishPost, schedulePostJob } from "@/lib/publishing";
 import { zonedInputToUtc } from "@/lib/time";
 
@@ -210,5 +211,22 @@ export async function writePost(input: {
     where: { id: post.id },
     include: { targets: true, media: true },
   });
-  return { ok: true as const, post: fresh };
+  // A warning only, never a block: reposting the same text can be on purpose.
+  const warnings: string[] = [];
+  if (intent !== "draft" && caption && fresh) {
+    try {
+      const mine = fresh.targets.map((target) => target.socialAccountId);
+      const since = new Date(Date.now() - REPEAT_DAYS * 86_400_000);
+      const recent = await prisma.post.findMany({
+        where: { workspaceId: workspace.id, id: { not: post.id }, status: { in: ["SCHEDULED", "PUBLISHING", "PUBLISHED", "PARTIAL"] }, scheduledAt: { gte: since } },
+        select: { id: true, caption: true, targets: { select: { socialAccountId: true } } },
+        take: 200,
+      });
+      const repeats = findRepeats(caption, mine, recent.map((item) => ({ id: item.id, caption: item.caption, accountIds: item.targets.map((target) => target.socialAccountId) })));
+      if (repeats.length) warnings.push(`This reads almost the same as ${repeats.length === 1 ? "an earlier post" : `${repeats.length} earlier posts`} on the same account in the last ${REPEAT_DAYS} days.`);
+    } catch (error) {
+      console.error("[sozal] repeat check", error instanceof Error ? error.message : error);
+    }
+  }
+  return { ok: true as const, post: fresh, warnings };
 }
