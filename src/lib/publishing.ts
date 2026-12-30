@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { accountProblem } from "@/lib/account-health";
 import { loginWorksAgain, recordRefusedLogin, releaseHeldPosts } from "@/lib/account-login";
 import { resolveDisconnectedTargets } from "@/lib/account-replacement";
+import { settleEarlierSend, STILL_SENDING_MS, UNCONFIRMED_REASON, wasRefused } from "@/lib/earlier-send";
 import { cancelPublish, enqueuePublish } from "@/lib/jobs/queue";
 import { notifyWorkspace } from "@/lib/notifications";
 import { isReminderPlatform } from "@/lib/platforms";
@@ -60,15 +61,23 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     return false;
   }
 
-  const post = await prisma.post.findUnique({
-    where: { id: postId },
-    include: {
-      media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
-      targets: { include: { socialAccount: true } },
-    },
-  });
+  const withDetails = {
+    media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
+    targets: { include: { socialAccount: true } },
+  } satisfies Prisma.PostInclude;
+  const post = await prisma.post.findUnique({ where: { id: postId }, include: withDetails });
   if (!post) return false;
   if (post.postformePostId) return false;
+
+  // Sent before: find out what became of that first. This runs before anything can change the post's accounts.
+  const earlier = await settleEarlierSend(post);
+  if (earlier.kind === "waiting") return true;
+  if (earlier.kind === "unknown") {
+    await failUnsent(post.targets, earlier.reason);
+    await finalizePostStatus(postId, null);
+    return true;
+  }
+  if (earlier.remoteId) Object.assign(post, await prisma.post.findUnique({ where: { id: postId }, include: withDetails }));
 
   // Targets left on a disconnected account row whose network was connected again (new account row)
   // move to that live account first, so they publish instead of failing with
@@ -77,10 +86,7 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
   if (resolved.moved > 0 || resolved.removed > 0) {
     const fresh = await prisma.post.findUnique({
       where: { id: postId },
-      include: {
-        media: { include: { mediaAsset: true }, orderBy: { sortOrder: "asc" } },
-        targets: { include: { socialAccount: true } },
-      },
+      include: withDetails,
     });
     if (!fresh) return false;
     Object.assign(post, fresh);
@@ -127,7 +133,7 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     apiTargets = sendable;
   }
   if (apiTargets.length === 0) {
-    await finalizePostStatus(postId, null);
+    await finalizePostStatus(postId, earlier.remoteId);
     return true;
   }
 
@@ -145,11 +151,15 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
     return true;
   }
 
+  let handedOver = false;
   try {
     const adapter = postForMe();
     // Omit scheduled_at so Post for Me publishes immediately. Sending "now"
     // arrives in the past and is rejected with "scheduled_at must be in the future".
     const youtube = accounts.some((account) => account.platform === "YOUTUBE") ? await youtubeUploadExtras(postId) : undefined;
+    // Written down before the call: if the answer is lost, or the server stops here, the post is looked up before a resend.
+    await prisma.post.update({ where: { id: postId }, data: { sendAttemptedAt: new Date() } });
+    handedOver = true;
     const created = await adapter.createPost({
       youtube,
       postId: post.id,
@@ -165,6 +175,8 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
           .map((target) => ({ platform: target.socialAccount.platform, accountId: target.socialAccount.postformeAccountId!, override: target.captionOverride })),
       ),
     });
+
+    if (!created.id) throw new Error("Post for Me took the post but gave it no id.");
 
     await cancelPublish(post.jobId);
     await prisma.post.update({
@@ -182,14 +194,31 @@ export async function publishPost(postId: string, options?: { tryHeldAccounts?: 
       await finalizePostStatus(postId, created.id, { keepPublishing: true });
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Publishing failed.";
-    await prisma.postTarget.updateMany({
-      where: { id: { in: usable.map((target) => target.id) } },
-      data: { status: "FAILED", failureReason: message },
-    });
-    await finalizePostStatus(postId, null);
+    if (!handedOver || wasRefused(error)) {
+      // Nothing was created, so this try leaves no trace to look up.
+      await prisma.post.update({ where: { id: postId }, data: { sendAttemptedAt: post.sendAttemptedAt } });
+      await failUnsent(usable, error instanceof Error ? error.message : "Publishing failed.");
+      await finalizePostStatus(postId, null);
+      return true;
+    }
+    console.error("[sozal] send not confirmed", postId, error instanceof Error ? error.message : error);
+    const current = await prisma.post.findUnique({ where: { id: postId }, include: withDetails });
+    if (!current) return true;
+    const outcome = await settleEarlierSend(current);
+    if (outcome.kind === "waiting") return true;
+    for (const target of usable) {
+      const reason = outcome.kind === "unknown" ? UNCONFIRMED_REASON : (outcome.errors.get(target.id) ?? UNCONFIRMED_REASON);
+      await prisma.postTarget.updateMany({ where: { id: target.id, status: { not: "PUBLISHED" } }, data: { status: "FAILED", failureReason: reason } });
+    }
+    await finalizePostStatus(postId, outcome.kind === "clear" ? outcome.remoteId : null);
   }
   return true;
+}
+
+/** Fail the targets that have not gone out. Reminders are not sent through Post for Me and keep waiting. */
+async function failUnsent(targets: { id: string; status: string; socialAccount: { platform: string } }[], reason: string) {
+  const ids = targets.filter((target) => target.status !== "PUBLISHED" && target.status !== "REMINDED" && !isReminderPlatform(target.socialAccount.platform)).map((target) => target.id);
+  await prisma.postTarget.updateMany({ where: { id: { in: ids } }, data: { status: "FAILED", failureReason: reason } });
 }
 
 export async function applyResults(
@@ -336,48 +365,63 @@ export async function sweepDuePosts() {
   return due.length;
 }
 
+/** After this long without a result, ask whether Post for Me is still working on the post at all. */
+const ASK_STATUS_MS = 30 * 60_000;
+
 /**
  * Posts handed to Post for Me wait for a webhook to say how each account went. If the
  * webhook is not arriving (wrong URL after a server move, wrong secret) they would sit in
- * PUBLISHING forever, so ask Post for Me directly. Gives up after 30 minutes.
+ * PUBLISHING forever, so ask Post for Me directly. A slow post keeps waiting while Post for Me
+ * is still working on it, up to a day: calling it failed too early made people send it twice.
  */
 export async function syncPublishingPosts() {
   const pending = await prisma.post.findMany({
     where: { status: "PUBLISHING", postformePostId: { not: null }, updatedAt: { lte: new Date(Date.now() - 15_000) } },
-    select: { id: true, postformePostId: true, updatedAt: true, scheduledAt: true },
+    select: { id: true, postformePostId: true, updatedAt: true, scheduledAt: true, sendAttemptedAt: true },
     orderBy: { updatedAt: "asc" },
     take: 10,
   });
   const adapter = postForMe();
   let settledCount = 0;
   for (const post of pending) {
-    let pollFailed = false;
+    const remoteId = post.postformePostId!;
+    const waitingMs = Date.now() - (post.sendAttemptedAt ?? post.scheduledAt ?? post.updatedAt).getTime();
     try {
-      const results = await adapter.getPostResults(post.postformePostId!);
-      const settled = results.filter((result) => result.status !== "pending");
+      const settled = (await adapter.getPostResults(remoteId)).filter((result) => result.status !== "pending");
       if (settled.length > 0) {
-        await applyResults(post.id, post.postformePostId, settled);
-        settledCount += 1;
-        continue;
+        await applyResults(post.id, remoteId, settled);
+        const open = await prisma.postTarget.count({ where: { postId: post.id, status: "PUBLISHING" } });
+        if (open === 0) {
+          settledCount += 1;
+          continue;
+        }
+      }
+      if (waitingMs > ASK_STATUS_MS) {
+        const remote = (await adapter.findPosts(post.id)).find((item) => item.id === remoteId);
+        const done = remote?.status === "processed";
+        if (done || waitingMs > STILL_SENDING_MS) {
+          await prisma.postTarget.updateMany({
+            where: { postId: post.id, status: "PUBLISHING" },
+            data: {
+              status: "FAILED",
+              failureReason: done
+                ? "Post for Me finished this post but gave no result for this account. Check the account on the network, then retry the post."
+                : "Post for Me was still working on this post after a day. Check the account on the network, then retry the post.",
+            },
+          });
+          await finalizePostStatus(post.id, remoteId);
+          settledCount += 1;
+          continue;
+        }
       }
     } catch (error) {
-      pollFailed = true;
       const message = error instanceof Error ? error.message : String(error);
       console.error("[sozal] result sync", post.id, message);
       // Rate limited: stop now and let the next run continue, instead of judging posts we could not check.
       if (/\b429\b|rate.?limit/i.test(message)) break;
     }
-    // Give up only when Post for Me answered "still pending" (never after an error or a rate limit) and
-    // the post has been due for 30 minutes. Posts scheduled for later are still legitimately waiting.
-    const dueSince = Math.max(post.updatedAt.getTime(), post.scheduledAt?.getTime() ?? 0);
-    if (!pollFailed && Date.now() - dueSince > 30 * 60_000) {
-      await prisma.postTarget.updateMany({
-        where: { postId: post.id, status: "PUBLISHING" },
-        data: { status: "FAILED", failureReason: "No confirmation came back from the network within 30 minutes. Retry the post." },
-      });
-      await finalizePostStatus(post.id, post.postformePostId);
-      settledCount += 1;
-    }
+    // Still waiting: go to the back of the line, so ten slow posts cannot keep newer ones from being checked.
+    await prisma.post.update({ where: { id: post.id }, data: { updatedAt: new Date() } });
   }
   return settledCount;
 }

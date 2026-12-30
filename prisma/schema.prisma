@@ -306,6 +306,8 @@ model Post {
   publishedAt      DateTime?
   countedAt        DateTime?
   postformePostId  String?
+  /// When the post was last handed to Post for Me. Set means: look it up there before sending it again.
+  sendAttemptedAt  DateTime?
   jobId            String?
   failureReason    String?
   /// When someone pressed Approve on this post. Shown as the Approved tag in the Queue.

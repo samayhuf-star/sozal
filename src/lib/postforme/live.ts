@@ -16,6 +16,7 @@ import type {
   PostForMePlatformData,
   RemoteAccount,
   RemoteAccountStats,
+  RemotePost,
   RemoteResult,
 } from "@/lib/postforme/types";
 
@@ -261,6 +262,10 @@ export const liveAdapter: PostForMeAdapter = {
     const id = String(body.id ?? "");
     return { id, results: [] };
   },
+  async findPosts(postId) {
+    const body = await request<unknown>(`/v1/social-posts?external_id=${encodeURIComponent(postId)}&limit=100`);
+    return remotePosts(body, postId);
+  },
   async getAccountFeed(accountId, options) {
     return readAccountFeed(accountId, Math.max(1, Math.min(options?.maxPages ?? 10, 20)));
   },
@@ -324,6 +329,24 @@ export const liveAdapter: PostForMeAdapter = {
     return stats.followers === null && stats.following === null && stats.postsCount === null ? null : stats;
   },
 };
+
+/** Rows of a post lookup. An answer that is not a list, or holds other posts, cannot prove that this one was never sent. */
+export function remotePosts(body: unknown, postId: string): RemotePost[] {
+  const rows = Array.isArray(body) ? body : (body as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows)) throw new Error("Post for Me did not return a list of posts.");
+  return rows.map((row) => {
+    const record = (row ?? {}) as Record<string, unknown>;
+    if (record.external_id !== postId || typeof record.id !== "string") throw new Error("Post for Me returned a post that was not asked for.");
+    const created = Date.parse(String(record.created_at ?? ""));
+    const accounts = Array.isArray(record.social_accounts) ? record.social_accounts : [];
+    return {
+      id: record.id,
+      status: String(record.status ?? "").toLowerCase(),
+      createdAt: Number.isFinite(created) ? new Date(created) : null,
+      accountIds: accounts.map((account) => (typeof account === "string" ? account : String((account as { id?: unknown } | null)?.id ?? ""))).filter(Boolean),
+    };
+  });
+}
 
 /** First key that holds a real number (some networks send numbers as strings). */
 function firstNumber(record: Record<string, unknown>, keys: string[]) {

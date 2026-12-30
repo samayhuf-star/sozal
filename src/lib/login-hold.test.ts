@@ -12,6 +12,7 @@ function reset() {
   t.db.tables = {};
   t.sent.length = 0;
   t.emails.length = 0;
+  t.remote.length = 0;
   t.brand("w1");
   for (const [id, role] of [["owner", "OWNER"], ["editor", "EDITOR"]]) {
     t.db.add("user", { id, email: `${id}@example.test` });

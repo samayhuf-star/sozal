@@ -69,6 +69,15 @@ export interface CreatedRemotePost {
   results: RemoteResult[];
 }
 
+/** A post as Post for Me has it, found by Sozal's post id. */
+export interface RemotePost {
+  id: string;
+  /** "processed" once every account has a result; anything else is still on its way. */
+  status: string;
+  createdAt: Date | null;
+  accountIds: string[];
+}
+
 export interface AccountList {
   accounts: RemoteAccount[];
   complete: boolean;
@@ -94,6 +103,8 @@ export interface PostForMeAdapter {
   updateExternalId(id: string, externalId: string): Promise<void>;
   disconnectAccount(id: string): Promise<void>;
   createPost(input: CreateRemotePostInput): Promise<CreatedRemotePost>;
+  /** Every post created for this Sozal post, resends included. Throws when that cannot be told for sure. */
+  findPosts(postId: string): Promise<RemotePost[]>;
   getFeedMetrics(accountId: string): Promise<RemoteResult[]>;
   /** Every post on the account (including ones made outside Sozal), paged, with lifetime metrics. */
   getAccountFeed(accountId: string, options?: { maxPages?: number }): Promise<AccountFeed>;
