@@ -7,6 +7,7 @@ import { publishPost, refreshMetrics, reconcileStuckTargets, sweepDuePosts, sync
 import { syncStatsTracked } from "@/lib/stats/sync";
 import { syncWorkspaceAccounts } from "@/lib/sync-accounts";
 import { runApprovalReminders } from "@/lib/youtube/approval-reminder";
+import { shareNewVideos } from "@/lib/youtube/share";
 
 /** Job names used in JobRun.name. Keep stable: rows in the database refer to them. */
 export const JOBS = {
@@ -67,5 +68,6 @@ export function registerAllJobs() {
     { label: "Account sync", kind: "accounts" },
   );
   registerJob(JOBS.approvalReminder, async () => runApprovalReminders(), { label: "YouTube approval reminder", kind: "email", maxAttempts: 3 });
+  registerJob(JOBS.shareVideos, async () => shareNewVideos(), { label: "Share new YouTube videos", kind: "youtube" });
   registerJob(JOBS.dailySummary, async () => runDailySummary(), { label: "Daily posting summary email", kind: "email", maxAttempts: 3 });
 }
