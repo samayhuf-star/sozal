@@ -2,7 +2,7 @@ import "server-only";
 
 import type { AccountHealth } from "@prisma/client";
 
-import { REMOVED_BY_YOU, healthFromRemoteStatus } from "@/lib/account-health";
+import { MOVED_TO_ANOTHER_BRAND, REMOVED_BY_YOU, healthFromRemoteStatus } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
 import { notifyWorkspace } from "@/lib/notifications";
 import { platformById } from "@/lib/platforms";
@@ -39,8 +39,9 @@ export async function checkAccountHealth(options?: { workspaceIds?: string[]; fo
   const where = {
     postformeAccountId: { not: null },
     workspaceId: options?.workspaceIds ? { in: options.workspaceIds.filter((id) => id !== DIVI_MOOD_WORKSPACE_ID) } : { not: DIVI_MOOD_WORKSPACE_ID },
+    // Rows left behind when an account changed brand share its Post for Me id: checking them would bring them back to life.
     // A plain NOT would also drop rows whose detail is null.
-    OR: [{ healthDetail: null }, { healthDetail: { not: REMOVED_BY_YOU } }],
+    OR: [{ healthDetail: null }, { healthDetail: { notIn: [REMOVED_BY_YOU, MOVED_TO_ANOTHER_BRAND] } }],
   };
   const locals = await prisma.socialAccount.findMany({ where });
   const result: HealthCheckResult = { live: adapter.mode === "live", cached: false, checked: 0, changed: 0, disconnected: 0 };

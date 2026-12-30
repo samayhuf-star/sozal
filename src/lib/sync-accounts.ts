@@ -1,7 +1,8 @@
 import "server-only";
 
+import { placeExistingAccount } from "@/lib/account-move";
 import { remapUpcomingTargetsFromDisconnected } from "@/lib/account-replacement";
-import { healthFromRemoteStatus, syncedHealthDetail } from "@/lib/account-health";
+import { healthFromRemoteStatus } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
 import { platformFromApi, type PlatformId } from "@/lib/platforms";
 import { postForMe } from "@/lib/postforme";
@@ -64,42 +65,8 @@ async function upsertLocalAccount(targetWorkspaceId: string, remote: RemoteAccou
     disconnectedAt: health === "DISCONNECTED" ? new Date() : null,
   };
 
-  const inTarget = rows.find((row) => row.workspaceId === targetWorkspaceId);
-  if (inTarget) {
-    await prisma.socialAccount.update({
-      where: { id: inTarget.id },
-      data: { ...data, healthDetail: syncedHealthDetail(inTarget.healthDetail, health, remote.status) },
-    });
-    for (const extra of rows.filter((row) => row.id !== inTarget.id && !isDiviMood(row.workspaceId))) {
-      if (extra.health === "DISCONNECTED") continue;
-      await prisma.socialAccount.update({
-        where: { id: extra.id },
-        data: { health: "DISCONNECTED", disconnectedAt: extra.disconnectedAt ?? new Date(), healthDetail: "Moved to another brand." },
-      });
-    }
-    return "updated" as const;
-  }
-
-  if (rows.length) {
-    const [primary, ...extras] = rows.filter((row) => !isDiviMood(row.workspaceId));
-    if (!primary) return "skipped" as const;
-    await prisma.socialAccount.update({
-      where: { id: primary.id },
-      data: {
-        ...data,
-        healthDetail: syncedHealthDetail(primary.healthDetail, health, remote.status),
-        workspaceId: targetWorkspaceId,
-      },
-    });
-    for (const extra of extras) {
-      if (extra.health === "DISCONNECTED") continue;
-      await prisma.socialAccount.update({
-        where: { id: extra.id },
-        data: { health: "DISCONNECTED", disconnectedAt: extra.disconnectedAt ?? new Date(), healthDetail: "Moved to another brand." },
-      });
-    }
-    return "moved" as const;
-  }
+  const placed = await placeExistingAccount(rows, targetWorkspaceId, data);
+  if (placed) return placed;
 
   if (health === "DISCONNECTED") return "skipped" as const;
   const workspace = await prisma.workspace.findUnique({

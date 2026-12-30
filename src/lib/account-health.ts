@@ -28,6 +28,9 @@ export function shownHealth(account: { health: AccountHealth; loginFailedAt?: Da
 /** Shown on accounts that the brand's admin chose not to keep after a Facebook connect; hidden from Accounts. */
 export const REMOVED_BY_YOU = "Removed by you";
 
+/** Shown on the row a brand keeps after its account went to another brand. Scheduled posts of the old brand point at it. */
+export const MOVED_TO_ANOTHER_BRAND = "Moved to another brand.";
+
 /** Keeps "Removed by you" through a sync while the account stays disconnected, so it stays hidden. */
 export function syncedHealthDetail(current: string | null | undefined, health: AccountHealth, remoteStatus: string | null | undefined) {
   return current === REMOVED_BY_YOU && health === "DISCONNECTED" ? REMOVED_BY_YOU : (remoteStatus ?? null);

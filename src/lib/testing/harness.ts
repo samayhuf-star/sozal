@@ -67,8 +67,17 @@ export class FakeDb {
 
   add(model: string, data: Row): Row {
     const row: Row = { id: `${model}_${this.nextId++}`, ...(DEFAULTS[model]?.() ?? {}), ...data };
+    this.checkUnique(model, row, row);
     this.rows(model).push(row);
     return row;
+  }
+
+  /** The one constraint the publisher depends on: a post targets an account once. */
+  private checkUnique(model: string, row: Row, next: Row) {
+    if (model !== "postTarget") return;
+    if (this.rows(model).some((other) => other !== row && other.postId === next.postId && other.socialAccountId === next.socialAccountId)) {
+      throw new Error("Unique constraint failed on the fields: (`postId`,`socialAccountId`)");
+    }
   }
 
   get(model: string, id: string): Row {
@@ -147,7 +156,8 @@ export class FakeDb {
     return out;
   }
 
-  private write(row: Row, data: Row) {
+  private write(model: string, row: Row, data: Row) {
+    this.checkUnique(model, row, { ...row, ...data });
     if ("updatedAt" in row) row.updatedAt = new Date();
     for (const [key, value] of Object.entries(data)) {
       if (value === undefined) continue;
@@ -174,12 +184,12 @@ export class FakeDb {
       update: async (args: Args) => {
         const row = find(args)[0];
         if (!row) throw new Error(`FakeDb: no ${model} to update`);
-        this.write(row, args.data as Row);
+        this.write(model, row, args.data as Row);
         return this.load(model, row, args);
       },
       updateMany: async (args: Args) => {
         const rows = find(args);
-        for (const row of rows) this.write(row, args.data as Row);
+        for (const row of rows) this.write(model, row, args.data as Row);
         return { count: rows.length };
       },
       delete: async (args: Args) => {
