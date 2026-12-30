@@ -286,24 +286,7 @@ export const liveAdapter: PostForMeAdapter = {
   },
   async getPostResults(remotePostId) {
     const body = await request<unknown>(`/v1/social-post-results?post_id=${encodeURIComponent(remotePostId)}&limit=100`);
-    const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-    const rows = Array.isArray(body) ? body : Array.isArray(root.data) ? root.data : Array.isArray(root.results) ? root.results : [];
-    const out: RemoteResult[] = [];
-    for (const row of rows) {
-      if (!row || typeof row !== "object") continue;
-      const record = row as Record<string, unknown>;
-      const info = (record.platform_data ?? record.post_info ?? {}) as Record<string, unknown>;
-      const success = record.success;
-      const error = failureText(record.error, record.error_message, record.details, record.message);
-      out.push({
-        accountId: typeof record.social_account_id === "string" ? record.social_account_id : null,
-        status: success === true ? "success" : success === false ? "failed" : "pending",
-        error: success === false ? (error ?? GENERIC_FAILURE) : null,
-        platformUrl: typeof info.url === "string" ? info.url : null,
-        platformPostId: typeof info.id === "string" ? info.id : null,
-      });
-    }
-    return out;
+    return remoteResults(body, remotePostId);
   },
   async getAccountStats(accountId) {
     const body = await request<unknown>(`/v1/social-account-feeds/${accountId}?expand=metrics`);
@@ -346,6 +329,30 @@ export function remotePosts(body: unknown, postId: string): RemotePost[] {
       accountIds: accounts.map((account) => (typeof account === "string" ? account : String((account as { id?: unknown } | null)?.id ?? ""))).filter(Boolean),
     };
   });
+}
+
+/** Results of one post. Read as "no result yet", a wrong answer would let a post that went out be sent again. */
+export function remoteResults(body: unknown, remotePostId: string): RemoteResult[] {
+  const root = body as { data?: unknown; results?: unknown } | null | undefined;
+  const rows = [body, root?.data, root?.results].find(Array.isArray) as unknown[] | undefined;
+  if (!rows) throw new Error("Post for Me did not return a list of results.");
+  const out: RemoteResult[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    if (typeof record.post_id === "string" && record.post_id !== remotePostId) throw new Error("Post for Me returned results of another post.");
+    const info = (record.platform_data ?? record.post_info ?? {}) as Record<string, unknown>;
+    const success = record.success;
+    const error = failureText(record.error, record.error_message, record.details, record.message);
+    out.push({
+      accountId: typeof record.social_account_id === "string" ? record.social_account_id : null,
+      status: success === true ? "success" : success === false ? "failed" : "pending",
+      error: success === false ? (error ?? GENERIC_FAILURE) : null,
+      platformUrl: typeof info.url === "string" ? info.url : null,
+      platformPostId: typeof info.id === "string" ? info.id : null,
+    });
+  }
+  return out;
 }
 
 /** First key that holds a real number (some networks send numbers as strings). */
