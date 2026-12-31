@@ -2,7 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import rulesFile from "@/lib/posting-limits/rules.json";
-import { parseRules, type PostFacts, type Rules } from "@/lib/posting-limits/core";
+import { parseRules } from "@/lib/posting-limits/core";
 import { guardedCreatePost, type GuardDeps } from "@/lib/posting-limits/guard-core";
 import type { CreateRemotePostInput, PostForMeAdapter } from "@/lib/postforme/types";
 
