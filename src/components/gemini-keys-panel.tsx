@@ -131,9 +131,9 @@ export function GeminiKeysPanel({ initialKeys }: { initialKeys: KeyView[] }) {
   return (
     <section id="gemini-keys" className="scroll-mt-20 space-y-4 rounded-xl border border-border bg-card p-4 shadow-card sm:p-5">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold tracking-[-0.02em]">Gemini API Keys (Default &amp; Only AI)</h2>
+        <h2 className="text-lg font-semibold tracking-[-0.02em]">Gemini API Keys (first choice)</h2>
         <p className="text-sm text-muted-foreground">
-          Sozal uses Gemini exclusively for all AI features. Requests use Key #1 first and automatically switch to Key #2, #3, etc. when a key hits its free-tier limit.
+          Sozal uses Gemini first. Groq, then OpenRouter, write text when Gemini can&apos;t; their keys go in the boxes above, in Admin &gt; Integrations. Requests use Key #1 first and automatically switch to Key #2, #3, etc. when a key hits its free-tier limit.
         </p>
         <p className="text-xs text-muted-foreground">Usage is counted per free-tier quota day, which resets at midnight Pacific time. Saved keys are shown masked only.</p>
       </div>

@@ -36,6 +36,8 @@ function video(partial: Partial<ChannelVideo> & { id: string }): ChannelVideo {
     subscribersLost: 0,
     videosAddedToPlaylists: 0,
     isShort: false,
+    durationSec: null,
+    formKnown: false,
     visibility: "public",
     ...partial,
   };
@@ -68,11 +70,11 @@ test("counts and sorting", () => {
 });
 
 test("CSV export quotes cells and neutralises formulas", () => {
-  const csv = videosToCsv([video({ id: "x", title: 'He said "hi", ok', views: 5 }), video({ id: "y", title: "=SUM(A1)", isShort: true })]);
+  const csv = videosToCsv([video({ id: "x", title: 'He said "hi", ok', views: 5 }), video({ id: "y", title: "=SUM(A1)", isShort: true, durationSec: 18 })]);
   const lines = csv.split("\r\n");
-  assert.equal(lines[0], "Video ID,Title,Type,Visibility,Published,Views,Likes,Comments,Shares,Watch URL,Studio URL");
-  assert.equal(lines[1], 'x,"He said ""hi"", ok",Video,public,2025-01-01T00:00:00Z,5,0,0,0,https://www.youtube.com/watch?v=x,https://studio.youtube.com/video/x/edit');
-  assert.ok(lines[2].startsWith("y,'=SUM(A1),Short,"));
+  assert.equal(lines[0], "Video ID,Title,Type,Duration (seconds),Visibility,Published,Views,Likes,Comments,Shares,Watch URL,Studio URL");
+  assert.equal(lines[1], 'x,"He said ""hi"", ok",Video,,public,2025-01-01T00:00:00Z,5,0,0,0,https://www.youtube.com/watch?v=x,https://studio.youtube.com/video/x/edit');
+  assert.ok(lines[2].startsWith("y,'=SUM(A1),Short,18,public,"));
 });
 
 test("normalizes feed rows, de-dupes and detects Shorts", () => {

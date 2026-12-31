@@ -21,6 +21,10 @@ export interface ChannelVideo {
   subscribersLost: number;
   videosAddedToPlaylists: number;
   isShort: boolean;
+  /** Null until YouTube has been asked (always for private videos). */
+  durationSec: number | null;
+  /** False while isShort is only a guess from the title, link and listing page. */
+  formKnown: boolean;
   visibility: Visibility;
 }
 
@@ -119,6 +123,8 @@ export function normalizeFeedRow(
     subscribersLost: num(metrics, ["subscribers_lost", "subscribersLost"]),
     videosAddedToPlaylists: num(metrics, ["videos_added_to_playlists", "videosAddedToPlaylists"]),
     isShort,
+    durationSec: null,
+    formKnown: isShort,
     visibility: options.visibility?.get(id) ?? fromRow ?? "unknown",
   };
 }
@@ -359,13 +365,13 @@ function csvCell(value: string | number | boolean | null) {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export const CSV_HEADERS = ["Video ID", "Title", "Type", "Visibility", "Published", "Views", "Likes", "Comments", "Shares", "Watch URL", "Studio URL"] as const;
+export const CSV_HEADERS = ["Video ID", "Title", "Type", "Duration (seconds)", "Visibility", "Published", "Views", "Likes", "Comments", "Shares", "Watch URL", "Studio URL"] as const;
 
 export function videosToCsv(videos: ChannelVideo[]): string {
   const lines = [CSV_HEADERS.join(",")];
   for (const v of videos) {
     lines.push(
-      [v.id, v.title, v.isShort ? "Short" : "Video", v.visibility, v.postedAt, v.views, v.likes, v.comments, v.shares, v.url, v.studioUrl].map(csvCell).join(","),
+      [v.id, v.title, v.isShort ? "Short" : "Video", v.durationSec, v.visibility, v.postedAt, v.views, v.likes, v.comments, v.shares, v.url, v.studioUrl].map(csvCell).join(","),
     );
   }
   return lines.join("\r\n");

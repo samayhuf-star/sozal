@@ -1,7 +1,9 @@
 import "server-only";
 
+import { askBackup, backupConfigured } from "@/lib/ai-backup";
+import { toChatMessages } from "@/lib/ai-backup-core";
 import { env } from "@/lib/env";
-import { geminiGenerate, geminiPoolSize } from "@/lib/gemini-pool";
+import { geminiGenerate, geminiPoolSize, type GeminiPart } from "@/lib/gemini-pool";
 import type { CaptionProvider } from "@/lib/autopilot/types";
 
 export class AutopilotSetupError extends Error {}
@@ -11,7 +13,7 @@ export function autopilotMock() {
   return process.env.AUTOPILOT_MOCK === "1";
 }
 
-/** Sozal uses Gemini exclusively for all AI features (Settings > Integrations key pool). */
+/** Sozal writes with Gemini (Settings > Integrations key pool); Groq and OpenRouter stand in when it can't answer. */
 export function defaultCaptionProvider(): CaptionProvider {
   return "GEMINI";
 }
@@ -28,15 +30,40 @@ function parsePlanJson<T>(raw: string): T {
   }
 }
 
-async function writeJsonGemini<T>(prompt: string, model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash"): Promise<T> {
-  const parts = await gemini(model, {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0.9 },
-  });
-  return parsePlanJson<T>(parts.map((part) => part.text ?? "").join("").trim());
+type Contents = { role: string; parts: GeminiPart[] }[];
+
+/** Run a Gemini text request; when it fails, ask Groq and then OpenRouter. Pictures and clips stay on Gemini. */
+async function textOr(contents: Contents, run: () => Promise<GeminiPart[]>, json: boolean): Promise<string> {
+  try {
+    return (await run()).map((part) => part.text ?? "").join("");
+  } catch (cause) {
+    const messages = (await backupConfigured()) ? toChatMessages(json ? "Reply with only the JSON that is asked for, with no other text." : null, contents) : null;
+    if (!messages) throw cause;
+    try {
+      return (await askBackup({ messages, usable: json ? readable : undefined })).text;
+    } catch (error) {
+      console.warn("[sozal] backup writers failed:", error instanceof Error ? error.message : error);
+      throw cause;
+    }
+  }
 }
 
-/** Ask Gemini (key pool) for JSON and parse it. Gemini is the only AI provider in Sozal. */
+function readable(text: string) {
+  try {
+    parsePlanJson(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function writeJsonGemini<T>(prompt: string, model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash"): Promise<T> {
+  const contents: Contents = [{ role: "user", parts: [{ text: prompt }] }];
+  const text = await textOr(contents, () => gemini(model, { contents, generationConfig: { responseMimeType: "application/json", temperature: 0.9 } }), true);
+  return parsePlanJson<T>(text.trim());
+}
+
+/** Ask Gemini (key pool) for JSON and parse it, with Groq and OpenRouter as backups. */
 export async function writeJson<T>(prompt: string, _provider?: CaptionProvider): Promise<T> {
   void _provider;
   return writeJsonGemini<T>(prompt);
@@ -65,7 +92,8 @@ export async function writeJsonBest<T>(prompt: string, media: { mimeType: string
       console.warn(`[sozal] ${model} could not answer:`, error instanceof Error ? error.message.slice(0, 160) : error);
     }
   }
-  throw last;
+  // Every Gemini model failed: the backups get one try before the work stops.
+  return parsePlanJson<T>((await textOr(contents, () => Promise.reject(last), true)).trim());
 }
 
 /** One AI picture, returned as image bytes. */
@@ -93,11 +121,8 @@ export async function falConfigured() {
 /** Ask the Gemini key pool for SVG scene artwork (text output), returned as raw reply text. */
 export async function writeSceneSvg(prompt: string) {
   const model = env("AUTOPILOT_SVG_MODEL") ?? env("AUTOPILOT_TEXT_MODEL") ?? "gemini-3.5-flash-lite";
-  const parts = await gemini(model, {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.9, maxOutputTokens: 20000 },
-  });
-  return parts.map((part) => part.text ?? "").join("");
+  const contents: Contents = [{ role: "user", parts: [{ text: prompt }] }];
+  return textOr(contents, () => gemini(model, { contents, generationConfig: { temperature: 0.9, maxOutputTokens: 20000 } }), false);
 }
 
 /** fal.ai video clips are disabled: Sozal uses Gemini exclusively. AI video is rendered from Gemini scenes. */
@@ -110,9 +135,7 @@ export async function generateVideoClip(_prompt: string, _seconds: 5 | 10): Prom
 /** Ask Gemini for JSON about real media (audio and still frames sent inline). Used to describe a video from what is in it. */
 export async function writeJsonFromMedia<T>(prompt: string, media: { mimeType: string; body: Buffer }[]): Promise<T> {
   const model = env("AUTOPILOT_TEXT_MODEL") ?? "gemini-2.5-flash";
-  const parts = await gemini(model, {
-    contents: [{ role: "user", parts: [...media.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.body.toString("base64") } })), { text: prompt }] }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0.5 },
-  });
-  return parsePlanJson<T>(parts.map((part) => part.text ?? "").join("").trim());
+  const contents: Contents = [{ role: "user", parts: [...media.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.body.toString("base64") } })), { text: prompt }] }];
+  const text = await textOr(contents, () => gemini(model, { contents, generationConfig: { responseMimeType: "application/json", temperature: 0.5 } }), true);
+  return parsePlanJson<T>(text.trim());
 }

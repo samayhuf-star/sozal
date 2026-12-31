@@ -1,10 +1,11 @@
 "use client";
 
-import { Copy, Download, ExternalLink, LayoutGrid, List, Search, Sparkles, X } from "lucide-react";
+import { Clock, Copy, Download, ExternalLink, LayoutGrid, List, Search, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { fmt, fmtDate, type ChannelData, type ScheduledItem } from "@/components/channel/types";
 import { PreviewButton, PreviewThumb, VideoPreviewModal } from "@/components/channel/video-preview-modal";
+import { formatDuration, formTag, videoForm } from "@/lib/youtube/video-form";
 import {
   countBy,
   EMPTY_FILTERS,
@@ -30,8 +31,24 @@ function whenText(value: string | null) {
   return Number.isNaN(date.getTime()) ? "No date" : date.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 }
 
-function UpcomingBadge() {
-  return <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">Upcoming</span>;
+function FormBadge({ tag, seconds }: { tag: "Short" | "Long" | "Video" | null; seconds: number | null }) {
+  const length = formatDuration(seconds);
+  return (
+    <>
+      {tag ? <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${tag === "Short" ? "border-primary/30 bg-primary/10 text-primary" : tag === "Long" ? "border-violet-200 bg-violet-50 text-violet-800" : "border-border bg-secondary text-ink-secondary"}`}>{tag}</span> : null}
+      {length ? <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink-secondary"><Clock className="size-3" aria-hidden /><span className="sr-only">Duration </span>{length}</span> : null}
+    </>
+  );
+}
+
+function UpcomingBadges({ item }: { item: ScheduledItem }) {
+  const video = item.media.find((m) => m.durationSec !== null);
+  return (
+    <span className="flex flex-wrap gap-1">
+      <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">Upcoming</span>
+      {video ? <FormBadge tag={formTag({ isShort: videoForm(video.resolution, video.durationSec) === "short", durationSec: video.durationSec, formKnown: true })} seconds={video.durationSec} /> : null}
+    </span>
+  );
 }
 
 function UpcomingThumb({ item }: { item: ScheduledItem }) {
@@ -68,7 +85,7 @@ function Badges({ video }: { video: ChannelVideo }) {
   return (
     <span className="flex flex-wrap gap-1">
       <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${VIS_BADGE[video.visibility]}`}>{video.visibility === "unknown" ? "Unchecked" : video.visibility}</span>
-      {video.isShort ? <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Short</span> : null}
+      <FormBadge tag={formTag(video)} seconds={video.durationSec} />
     </span>
   );
 }
@@ -241,7 +258,7 @@ export function VideosTab({
                       <UpcomingThumb item={item} />
                       <div className="min-w-0 space-y-1">
                         <p className="line-clamp-2 font-medium text-foreground">{item.episode ?? item.title}</p>
-                        <UpcomingBadge />
+                        <UpcomingBadges item={item} />
                       </div>
                     </div>
                   </td>
@@ -279,7 +296,7 @@ export function VideosTab({
               <div className="bg-secondary [&>*]:w-full [&>*]:rounded-none"><UpcomingThumb item={item} /></div>
               <div className="space-y-2 p-3">
                 <p className="line-clamp-2 text-sm font-medium text-foreground">{item.episode ?? item.title}</p>
-                <UpcomingBadge />
+                <UpcomingBadges item={item} />
                 <p className="text-xs text-ink-secondary">Scheduled {whenText(item.scheduledAt)}</p>
               </div>
             </div>

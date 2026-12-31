@@ -1,5 +1,6 @@
 import type { ScheduledItem as ServerScheduledItem } from "@/lib/youtube/channel";
 import type { ChannelVideo, ChannelPlaylist, Insights, PublicChannelInfo } from "@/lib/youtube/channel-core";
+import type { ChannelTrends } from "@/lib/youtube/channel-trend";
 
 export type { ScheduledMedia } from "@/lib/youtube/channel";
 export type ScheduledItem = ServerScheduledItem;
@@ -30,6 +31,8 @@ export interface ChannelData {
   feedComplete: boolean;
   schedule: { upcoming: ScheduledItem[]; undatedDrafts: ScheduledItem[]; hasNativeOAuth: false; hasYouTubeApiKey: boolean };
   syncedAt: string;
+  /** Change since yesterday; null when history could not be read. */
+  trends: ChannelTrends | null;
 }
 
 export type InsightsResult = Insights & { source: "ai" | "fallback"; analyzed: number; scope: "selected" | "channel" };

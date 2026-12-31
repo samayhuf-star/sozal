@@ -246,6 +246,7 @@ Now: ${dayKey(now, zone)} ${timeInZone(now, zone)} (${zone}). Brands: ${membersh
   if (failure) throw failure;
   return {
     provider: input.provider,
+    via: session.via?.() ?? null,
     text: text || (pending.length ? "Please confirm below." : "Done."),
     pending: pending.map(({ action, label }): PendingAction => ({ label, token: signAction(input.userId, { ...action, taskId }) })),
   };

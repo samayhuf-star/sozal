@@ -10,6 +10,7 @@ import { runTracked, sweepJobRuns } from "@/lib/jobs/orchestrator";
 import { syncStatsTracked } from "@/lib/stats/sync";
 import { runApprovalReminders } from "@/lib/youtube/approval-reminder";
 import { REMINDER_CRON, REMINDER_QUEUE } from "@/lib/youtube/approval-window";
+import { syncAllChannels } from "@/lib/youtube/channels";
 import { shareNewVideos } from "@/lib/youtube/share";
 
 export const STATS_QUEUE = "social-stats-daily";
@@ -25,6 +26,11 @@ export const HEALTH_CRON = "0 3 * * *";
 /** Every 10 minutes: new long videos on channels with link sharing on. */
 export const SHARE_QUEUE = "youtube-share-new-videos";
 export const SHARE_CRON = "*/10 * * * *";
+
+/** Every day 18:10 UTC (11:40 PM India time): the end-of-day reading that tomorrow's My Channels arrows compare with. */
+export const CHANNEL_DAILY_QUEUE = "youtube-channel-daily";
+export const CHANNEL_DAILY_CRON = "10 18 * * *";
+const CHANNEL_DAILY_BUDGET_MS = 10 * 60_000;
 
 export const JOB_SWEEP_QUEUE = "job-orchestrator-sweep";
 export const JOB_SWEEP_CRON = "* * * * *";
@@ -66,6 +72,20 @@ export async function startStatsSchedule(boss: PgBoss) {
   await boss.schedule(SHARE_QUEUE, SHARE_CRON, {}, { tz: "UTC" });
   await boss.work(SHARE_QUEUE, async () => {
     await runTracked({ name: JOBS.shareVideos, kind: "youtube", handler: () => shareNewVideos(), isNoop: (r) => r.shared === 0 && r.skipped === 0 });
+  });
+
+  await boss.createQueue(CHANNEL_DAILY_QUEUE);
+  await boss.schedule(CHANNEL_DAILY_QUEUE, CHANNEL_DAILY_CRON, {}, { tz: "UTC" });
+  await boss.work(CHANNEL_DAILY_QUEUE, async () => {
+    await runTracked({
+      name: JOBS.channelDaily,
+      kind: "stats",
+      maxAttempts: 1,
+      handler: async () => {
+        const results = await syncAllChannels(Date.now() + CHANNEL_DAILY_BUDGET_MS);
+        return { synced: results.filter((r) => r.connected).length, failed: results.filter((r) => r.error || r.skipped).length };
+      },
+    });
   });
 
   await boss.createQueue(JOB_SWEEP_QUEUE);
