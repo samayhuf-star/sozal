@@ -12,7 +12,7 @@ export const FILE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif",
 
 /** A change that waits for a click. The token is signed and names exactly what will happen. */
 export type PendingAction = { token: string; label: string };
-export type AssistantReply = { text: string; pending: PendingAction[]; provider: AssistantProvider };
+export type AssistantReply = { text: string; pending: PendingAction[]; provider: AssistantProvider; /** The backup that answered in place of Gemini. */ via?: string | null };
 
 export const TASK_STATUSES = ["PENDING", "IN_PROGRESS", "DONE", "FAILED", "CANCELED"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];

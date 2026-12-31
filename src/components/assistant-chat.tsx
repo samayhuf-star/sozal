@@ -93,9 +93,9 @@ export function AssistantChat() {
     let reply: Message;
     try {
       const response = await fetch("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const json = (await response.json().catch(() => null)) as { text?: string; pending?: PendingAction[]; provider?: AssistantProvider; error?: { message?: string } } | null;
+      const json = (await response.json().catch(() => null)) as { text?: string; pending?: PendingAction[]; provider?: AssistantProvider; via?: string | null; error?: { message?: string } } | null;
       reply = response.ok && json?.text
-        ? { role: "assistant", text: json.text, quote, pending: json.pending, by: json.provider ? PROVIDER_LABELS[json.provider] : undefined }
+        ? { role: "assistant", text: json.text, quote, pending: json.pending, by: json.via ?? (json.provider ? PROVIDER_LABELS[json.provider] : undefined) }
         : { role: "assistant", text: json?.error?.message ?? "Sozal could not answer. Check the task list before trying again.", quote, error: true };
     } catch {
       reply = { role: "assistant", text: "The connection dropped. Check the task list before sending it again: the work may have been done.", quote, error: true };

@@ -165,6 +165,7 @@ export async function saveGeminiKeys(entries: GeminiKeyInput[]) {
     const typed = (e.apiKey ?? "").trim();
     const apiKey = typed || prev?.apiKey || "";
     if (!apiKey) return; // empty new box: ignore
+    if (/^(gsk_|sk-)/.test(apiKey) && typed) throw new GeminiPoolError(`Key #${index + 1} is not a Gemini key. Groq and OpenRouter keys have their own boxes in Admin > Integrations.`);
     if (!/^[A-Za-z0-9_.\-]{20,200}$/.test(apiKey)) throw new GeminiPoolError(`Key #${index + 1} does not look like a Gemini API key.`);
     if (seen.has(apiKey)) return; // duplicate: keep first
     seen.add(apiKey);

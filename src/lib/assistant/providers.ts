@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { AssistantProvider, ChatFile, ChatTurn } from "@/lib/assistant/types";
+import { askBackup, backupConfigured } from "@/lib/ai-backup";
+import { toChatMessages } from "@/lib/ai-backup-core";
 import { env } from "@/lib/env";
 import { geminiGenerate, geminiPoolSize } from "@/lib/gemini-pool";
 import { loadSettings } from "@/lib/settings";
@@ -11,7 +13,7 @@ type Step = { text: string; calls: ToolCall[] };
 type Json = Record<string, unknown>;
 
 /** One provider conversation. `next` asks the model; `results` hands back what the tools returned. */
-type Session = { next: () => Promise<Step>; results: (items: { call: ToolCall; output: string }[]) => void };
+type Session = { via?: () => string | null; next: () => Promise<Step>; results: (items: { call: ToolCall; output: string }[]) => void };
 
 const KEYS = { claude: "ANTHROPIC_API_KEY", chatgpt: "OPENAI_API_KEY", grok: "XAI_API_KEY" } as const;
 
@@ -27,8 +29,8 @@ export class AssistantError extends Error {}
 
 export async function availableProviders(): Promise<AssistantProvider[]> {
   await loadSettings();
-  // Sozal uses Gemini only.
-  if ((await geminiPoolSize()) > 0) return ["gemini"];
+  // Gemini first; Groq and OpenRouter answer in its place when it can't.
+  if ((await geminiPoolSize()) > 0 || (await backupConfigured())) return ["gemini"];
   return [];
 }
 
@@ -67,8 +69,29 @@ const slowUntil = new Map<string, number>();
 function gemini(system: string, turns: ChatTurn[], files: ChatFile[], tools: ToolSpec[]): Session {
   const contents: { role: string; parts: Json[] }[] = turns.map((turn) => ({ role: turn.role === "user" ? "user" : "model", parts: [{ text: turn.text }] }));
   contents[contents.length - 1].parts.push(...files.map((file) => (isText(file) ? { text: asText(file) } : { inlineData: { mimeType: file.mimeType, data: file.data } })));
+  let via: string | null = null;
+
+  /** Groq, then OpenRouter, with the whole conversation so far. Keeps the first error when they can't help either. */
+  async function backup(cause: unknown): Promise<Step> {
+    const messages = toChatMessages(system, contents);
+    if (!messages) throw cause;
+    try {
+      const reply = await askBackup({ messages, tools });
+      via = reply.via;
+      contents.push({ role: "model", parts: [...(reply.text || !reply.calls.length ? [{ text: reply.text }] : []), ...reply.calls.map((call) => ({ functionCall: { name: call.name, args: call.args } }))] });
+      return { text: reply.text, calls: reply.calls.map((call, i) => ({ ...call, id: `call-${i}` })) };
+    } catch (error) {
+      console.error("[sozal] assistant backups failed", error instanceof Error ? error.message : error);
+      throw cause ?? new AssistantError("The backup AI stopped answering. Try again in a minute.");
+    }
+  }
+
   return {
+    via: () => via,
     async next() {
+      // Gemini refuses tool calls it did not sign itself, so once a backup has taken over it finishes the job.
+      if (via) return backup(null);
+      const hasBackup = await backupConfigured();
       const request = { systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools }] };
       // A chat can't wait a minute per step: a model that is slow or overloaded is dropped for the next one,
       // and left out for a few minutes. The last one is the slow fallback and gets the full time.
@@ -79,17 +102,21 @@ function gemini(system: string, turns: ChatTurn[], files: ChatFile[], tools: Too
       let lastError: unknown;
       for (const model of models) {
         try {
-          parts = (await geminiGenerate(model, request, model === models[models.length - 1] ? 120_000 : FAST_MS)) as Json[];
+          parts = (await geminiGenerate(model, request, model === models[models.length - 1] && !hasBackup ? 120_000 : FAST_MS)) as Json[];
           break;
         } catch (error) {
           lastError = error;
           const message = error instanceof Error ? error.message : "";
           // Try the next Gemini model when this one is overloaded, retired, or out of quota.
-          if (!/503|404|no longer available|exhausted|quota|rate-limited|high demand|timeout|aborted/i.test(message)) throw error;
+          if (!/503|404|no longer available|exhausted|quota|rate-limited|high demand|timeout|aborted/i.test(message)) break;
           if (/503|high demand|timeout|aborted/i.test(message)) slowUntil.set(model, Date.now() + 3 * 60_000);
         }
       }
-      if (!parts) throw lastError instanceof Error ? lastError : new AssistantError("Gemini could not answer. Try again.");
+      if (!parts) {
+        const cause = lastError instanceof Error ? lastError : new AssistantError("Gemini could not answer. Try again.");
+        if (hasBackup) return backup(cause);
+        throw cause;
+      }
       // Sent back untouched: Gemini needs its own thought signatures on later turns.
       contents.push({ role: "model", parts: parts.length ? parts : [{ text: "" }] });
       return {
