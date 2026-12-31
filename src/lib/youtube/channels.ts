@@ -25,6 +25,7 @@ import {
   parseChannelKey,
   type ChannelListItem,
 } from "@/lib/youtube/channel-keys";
+import { withVideoLengths } from "@/lib/youtube/video-lengths";
 import { buildPublicVideos, parsePublicVideoPage, parseRssEntries } from "@/lib/youtube/public-videos";
 
 /** Channels (connected with Google and quick-added) for the brands in scope. Database only, no network: safe for the sidebar. */
@@ -181,11 +182,11 @@ async function buildPublic(row: PublicRow): Promise<ChannelPayload> {
     ytFetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(row.channelId)}`, RSS_TIMEOUT_MS),
     loadPlaylists(base).catch(() => [] as ChannelPlaylist[]),
   ]);
-  const videos = buildPublicVideos({
+  const videos = await withVideoLengths(buildPublicVideos({
     videos: videosPage?.status === 200 ? parsePublicVideoPage(videosPage.text, false) : [],
     shorts: shortsPage?.status === 200 ? parsePublicVideoPage(shortsPage.text, true) : [],
     rss: rss?.status === 200 ? parseRssEntries(rss.text) : [],
-  });
+  }), apiKey);
   const summary = summarizeVideos(videos);
   const vis = { public: videos.length, unlisted: 0, private: 0, unknown: 0 };
   const handle = (info.handle ?? row.handle ?? "").replace(/^@/, "") || null;

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { buildTrends, channelMetrics, formatPercent, trend, type ChannelMetrics } from "@/lib/youtube/channel-trend";
 
-const source = { kind: "oauth" as const, feedComplete: true, channel: { subscribers: 5240, publicViews: 22627 }, kpis: { totalVideos: 274, totalLikes: 4315, totalComments: 63, shortsCount: 64, playlistCount: 7 } };
+const source = { kind: "oauth" as const, feedComplete: true, videos: [{ visibility: "public", formKnown: true }, { visibility: "private", formKnown: false }], channel: { subscribers: 5240, publicViews: 22627 }, kpis: { totalVideos: 274, totalLikes: 4315, totalComments: 63, shortsCount: 64, playlistCount: 7 } };
 
 test("a full sync gives every number", () => {
   assert.deepEqual(channelMetrics(source), { subscribers: 5240, totalViews: 22627, totalVideos: 274, shorts: 64, playlists: 7, engagement: 4378 });
@@ -35,4 +35,8 @@ test("trends say which day they compare with", () => {
 
 test("percent text", () => {
   assert.deepEqual([0.04, 0.19, -2.35, 12.4, 0].map(formatPercent), ["<0.1%", "0.2%", "2.4%", "12%", "0%"]);
+});
+
+test("the Shorts count is not compared while video types are still being confirmed", () => {
+  assert.equal(channelMetrics({ ...source, videos: [{ visibility: "public", formKnown: false }] }).shorts, null);
 });

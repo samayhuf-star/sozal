@@ -16,3 +16,13 @@ CREATE TABLE "YoutubeChannelDaily" (
 );
 
 CREATE UNIQUE INDEX "YoutubeChannelDaily_channelKey_day_key" ON "YoutubeChannelDaily"("channelKey", "day");
+
+-- Length and Short/long type per YouTube video, looked up once (additive only).
+CREATE TABLE "YoutubeVideoLength" (
+    "videoId" TEXT NOT NULL,
+    "seconds" INTEGER NOT NULL,
+    "isShort" BOOLEAN NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "YoutubeVideoLength_pkey" PRIMARY KEY ("videoId")
+);

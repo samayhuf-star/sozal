@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { feedItem, postItem, videoForm, type DecisionView } from "@/lib/youtube/video-items";
+import { formatDuration, formTag, parseIsoDuration, videoForm, watchHtmlSeconds } from "@/lib/youtube/video-form";
+import { feedItem, postItem, type DecisionView } from "@/lib/youtube/video-items";
 import { scoreVideoPost } from "@/lib/youtube/post-score";
 import type { EpisodeSlot } from "@/lib/youtube/episode-feed";
 
@@ -48,4 +49,18 @@ test("each video lands on the right YouTube Schedule tab", () => {
   assert.equal(videoForm("1080x1920", 240), "long");
   assert.equal(videoForm("1920x1080", 60), "long");
   assert.equal(videoForm(null, null), "short");
+});
+
+test("lengths are read and written the way YouTube shows them", () => {
+  assert.deepEqual([18, 60, 754, 3725, 0, null].map(formatDuration), ["0:18", "1:00", "12:34", "1:02:05", null, null]);
+  assert.deepEqual(["PT18S", "PT12M34S", "PT1H2M5S", "P0D", "x", null].map(parseIsoDuration), [18, 754, 3725, null, null, null]);
+  assert.equal(watchHtmlSeconds('{"videoDetails":{"lengthSeconds":"381"}}'), 381);
+  assert.equal(watchHtmlSeconds("<html></html>"), null);
+});
+
+test("a video is only tagged when its type is known", () => {
+  assert.equal(formTag({ isShort: true, durationSec: null, formKnown: false }), "Short");
+  assert.equal(formTag({ isShort: false, durationSec: 381, formKnown: true }), "Long");
+  assert.equal(formTag({ isShort: false, durationSec: 12, formKnown: true }), "Video");
+  assert.equal(formTag({ isShort: false, durationSec: null, formKnown: false }), null);
 });

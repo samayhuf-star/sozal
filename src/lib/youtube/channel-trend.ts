@@ -25,6 +25,7 @@ export interface ChannelTrends {
 interface MetricSource {
   kind: "oauth" | "public";
   feedComplete: boolean;
+  videos: Array<{ visibility: string; formKnown: boolean }>;
   channel: { subscribers: number | null; publicViews: number | null };
   kpis: { totalVideos: number; totalLikes: number; totalComments: number; shortsCount: number; playlistCount: number };
 }
@@ -36,11 +37,15 @@ interface MetricSource {
 export function channelMetrics(data: MetricSource): ChannelMetrics {
   // Quick-added channels only list their latest videos, so their video totals are never comparable.
   const full = data.kind === "oauth" && data.feedComplete && data.kpis.totalVideos > 0;
+  // Until nearly every readable video is confirmed, the Shorts count still moves because of us, not the channel.
+  // A few (premieres, live streams) may never be readable, so 2% may stay open.
+  const open = data.videos.filter((video) => !video.formKnown && video.visibility !== "private").length;
+  const settled = open <= data.videos.length * 0.02;
   return {
     subscribers: data.channel.subscribers,
     totalViews: data.channel.publicViews,
     totalVideos: full ? data.kpis.totalVideos : null,
-    shorts: full ? data.kpis.shortsCount : null,
+    shorts: full && settled ? data.kpis.shortsCount : null,
     playlists: data.kpis.playlistCount > 0 ? data.kpis.playlistCount : null,
     engagement: full ? data.kpis.totalLikes + data.kpis.totalComments : null,
   };

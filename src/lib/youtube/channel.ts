@@ -22,6 +22,7 @@ import {
   type PublicChannelInfo,
   type Visibility,
 } from "@/lib/youtube/channel-core";
+import { withVideoLengths } from "@/lib/youtube/video-lengths";
 import { parseCaption } from "@/lib/youtube/schedule-meta";
 
 export const PAYLOAD_TTL_MS = 15 * 60 * 1000;
@@ -441,7 +442,7 @@ async function build(workspaceId: string, account: NonNullable<Awaited<ReturnTyp
 
   const ids = [...new Set(rows.map((row) => String(row.platform_post_id ?? row.id ?? "")).filter(Boolean))];
   const visibility = await visibilityFor(cacheKey, ids, listing.listedIds, apiKey).catch(() => new Map<string, Visibility>());
-  const videos = normalizeFeedRows(rows, { shortIds: listing.shortIds, visibility });
+  const videos = await withVideoLengths(normalizeFeedRows(rows, { shortIds: listing.shortIds, visibility }), apiKey);
 
   const summary = summarizeVideos(videos);
   const vis = { public: 0, unlisted: 0, private: 0, unknown: 0 };

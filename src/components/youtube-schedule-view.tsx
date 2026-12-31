@@ -11,7 +11,8 @@ import { VideoPreviewDialog } from "@/components/video-preview";
 import { fitTags, youtubeChecklist } from "@/lib/youtube/metadata-rules";
 import type { Decision } from "@/lib/youtube/approval";
 import { resolveAnalysis, type ThumbnailAnalysis } from "@/lib/youtube/thumbnail-analysis";
-import type { VideoForm, VideoItem } from "@/lib/youtube/video-items";
+import type { VideoForm } from "@/lib/youtube/video-form";
+import type { VideoItem } from "@/lib/youtube/video-items";
 
 export interface EpisodeMeta {
   ok: boolean;

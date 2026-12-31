@@ -5,6 +5,7 @@ import { ExternalLink, Lock, Play, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { fmt, fmtDate } from "@/components/channel/types";
+import { formatDuration, formTag } from "@/lib/youtube/video-form";
 import type { ChannelVideo } from "@/lib/youtube/channel-core";
 import { canEmbedVideo, previewAspect, youtubeEmbedUrl } from "@/lib/youtube/channel-preview";
 
@@ -127,7 +128,7 @@ export function VideoPreviewModal({ video, onClose }: { video: ChannelVideo; onC
             <p className="text-sm font-semibold text-foreground">{video.title}</p>
             <div className="flex flex-wrap gap-1">
               <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${VIS_BADGE[video.visibility]}`}>{video.visibility === "unknown" ? "Unchecked" : video.visibility}</span>
-              <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${video.isShort ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-secondary text-ink-secondary"}`}>{video.isShort ? "Short" : "Video"}</span>
+              <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${video.isShort ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-secondary text-ink-secondary"}`}>{formTag(video) ?? "Video"}{formatDuration(video.durationSec) ? " · " + formatDuration(video.durationSec) : ""}</span>
               <span className="rounded-full border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-ink-secondary">{aspect}</span>
             </div>
             <dl className="grid grid-cols-3 gap-2 text-center">

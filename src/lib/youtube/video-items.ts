@@ -6,6 +6,7 @@ import type { ScheduledItem } from "@/lib/youtube/channel";
 import { applyOverrides, DEFAULT_DECISION, feedSlotKey, postSlotKey, splitCaption, toBdtLocal, type Decision } from "@/lib/youtube/approval";
 import { courseVideoUrl } from "@/lib/youtube/course-videos";
 import { parseTags, SHORT_MAX_SECONDS } from "@/lib/youtube/metadata-rules";
+import { videoForm, type VideoForm } from "@/lib/youtube/video-form";
 import type { EpisodeSlot } from "@/lib/youtube/episode-feed";
 import type { ThumbnailAnalysis } from "@/lib/youtube/thumbnail-analysis";
 import type { SimilarPerformance } from "@/lib/youtube/post-score";
@@ -35,8 +36,6 @@ export interface OptimizeSummary {
   /** The last action was Undo. */
   restored?: boolean;
 }
-
-export type VideoForm = "long" | "short";
 
 export interface VideoItem {
   key: string;
@@ -159,16 +158,6 @@ export function postItem(item: ScheduledItem & { brand: string }, row?: Decision
 function isShortVideo(resolution: string | null | undefined, seconds: number | null | undefined) {
   const [w, h] = (resolution ?? "").split("x").map(Number);
   return Boolean(w && h && h > w) && (seconds === null || seconds === undefined || seconds <= SHORT_MAX_SECONDS);
-}
-
-/**
- * YouTube makes a Short out of any square or vertical video up to 3 minutes. A file that has not been measured yet counts
- * as short, because Sozal's own posts are Shorts unless they are known to be longer or landscape.
- */
-export function videoForm(resolution: string | null | undefined, seconds: number | null | undefined): VideoForm {
-  const [w, h] = (resolution ?? "").split("x").map(Number);
-  if (w && h && w > h) return "long";
-  return typeof seconds === "number" && seconds > SHORT_MAX_SECONDS ? "long" : "short";
 }
 
 function formatSeconds(seconds: number) {

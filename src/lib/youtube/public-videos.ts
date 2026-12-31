@@ -160,6 +160,8 @@ export function buildPublicVideos(input: { videos: PublicVideoItem[]; shorts: Pu
       subscribersLost: 0,
       videosAddedToPlaylists: 0,
       isShort,
+      durationSec: null,
+      formKnown: isShort,
       visibility: "public" as const,
     };
   });

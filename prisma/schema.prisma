@@ -765,6 +765,14 @@ model YoutubeChannelDaily {
   @@unique([channelKey, day])
 }
 
+/// Length and type of a YouTube video, looked up once per video because neither ever changes.
+model YoutubeVideoLength {
+  videoId   String   @id
+  seconds   Int
+  isShort   Boolean
+  createdAt DateTime @default(now())
+}
+
 /// Personal API tokens created by a user in Settings -> API Integrations, used by external apps on /api/v1/*.
 /// Only the SHA-256 hash of the token is stored; the raw token is shown once at creation.
 model ApiToken {
