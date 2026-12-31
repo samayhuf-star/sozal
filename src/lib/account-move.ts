@@ -42,13 +42,16 @@ export async function placeExistingAccount(rows: SocialAccount[], workspaceId: s
 /**
  * Give the account row to another brand. Its history and numbers go with it, but the old brand's unsent posts must not:
  * they are left on a disconnected copy of the account in the old brand, so they stop with a clear reason unless the account
- * comes back, and the old brand is told. False when another run moved the row first.
+ * comes back, and the old brand is told. When the account comes back, the unsent posts on that copy return to it.
+ * False when another run moved the row first.
  */
 async function moveToBrand(row: SocialAccount, workspaceId: string, data: RemoteAccountData) {
   const from = row.workspaceId;
   const waiting = await prisma.$transaction(async (tx) => {
     const claimed = await tx.socialAccount.updateMany({ where: { id: row.id, workspaceId: from }, data: { ...data, workspaceId } });
     if (claimed.count === 0) return null;
+
+    await bringBackUnsentPosts(tx, row, workspaceId);
 
     const targets = await tx.postTarget.findMany({
       // A post being sent right now keeps its account, so its result can still be matched.
@@ -86,4 +89,36 @@ async function moveToBrand(row: SocialAccount, workspaceId: string, data: Remote
     });
   }
   return true;
+}
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/**
+ * The account is coming back to `workspaceId`: that brand's unsent posts, parked on the disconnected copy when it left,
+ * go back to the account. A post that already points at the account keeps that one, and the copy's duplicate goes.
+ */
+async function bringBackUnsentPosts(tx: Tx, row: SocialAccount, workspaceId: string) {
+  const copies = await tx.socialAccount.findMany({
+    where: { workspaceId, platform: row.platform, username: row.username, postformeAccountId: null, healthDetail: MOVED_TO_ANOTHER_BRAND },
+    select: { id: true },
+  });
+  if (copies.length === 0) return;
+  const parked = await tx.postTarget.findMany({
+    where: { socialAccountId: { in: copies.map((copy) => copy.id) }, status: { in: ["PENDING", "SCHEDULED", "FAILED"] }, post: { workspaceId, status: { not: "PUBLISHING" } } },
+    select: { id: true, postId: true },
+  });
+  if (parked.length === 0) return;
+  const onAccount = await tx.postTarget.findMany({ where: { socialAccountId: row.id, postId: { in: parked.map((target) => target.postId) } }, select: { postId: true } });
+  const doubled = new Set(onAccount.map((target) => target.postId));
+  const back: string[] = [];
+  const drop: string[] = [];
+  for (const target of parked) {
+    if (doubled.has(target.postId)) drop.push(target.id);
+    else {
+      doubled.add(target.postId); // two copies can hold the same post: bring back one
+      back.push(target.id);
+    }
+  }
+  await tx.postTarget.deleteMany({ where: { id: { in: drop } } });
+  await tx.postTarget.updateMany({ where: { id: { in: back } }, data: { socialAccountId: row.id } });
 }
