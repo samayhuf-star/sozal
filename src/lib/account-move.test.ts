@@ -62,18 +62,29 @@ for (const [name, move] of Object.entries(movers)) {
   });
 }
 
-test("an account that comes back gets its posts back, without leftover copies", async () => {
-  reset();
-  const sync = movers["account sync"];
-  for (const brand of ["wb", "wa", "wb", "wa"]) {
-    serve(brand);
-    await sync();
-    assert.deepEqual(crossBrand(), []);
-  }
-  assert.equal(t.target("next", "page").socialAccountId, "page");
-  assert.equal(t.db.rows("socialAccount").length, 2);
-  assert.equal(t.db.rows("postTarget").filter((target) => target.postId === "next").length, 1);
-});
+// Account sync also repoints scheduled and draft posts from a disconnected copy on its own, so only connecting the account
+// shows that the move itself brings every unsent post back, failed ones included.
+for (const [name, move] of Object.entries(movers)) {
+  test(`${name}: an account that comes back gets its unsent posts back, without leftover copies`, async () => {
+    reset();
+    t.duePost("failed", "wa", ["page"], { status: "FAILED", scheduledAt: null });
+    t.target("failed", "page").status = "FAILED";
+    const unsent = ["next", "failed"];
+    for (const brand of ["wb", "wa", "wb", "wa"]) {
+      serve(brand);
+      await move();
+      assert.deepEqual(crossBrand(), []);
+      assert.equal(t.target("sent", "page").socialAccountId, "page", "history stays with the account");
+      for (const id of unsent) {
+        const rows = t.db.rows("postTarget").filter((target) => target.postId === id);
+        assert.equal(rows.length, 1, `${id} keeps exactly one target`);
+        if (brand === "wb") assert.notEqual(rows[0].socialAccountId, "page", `${id} does not go with the account`);
+        else assert.equal(rows[0].socialAccountId, "page", `${id} returns with the account`);
+      }
+    }
+    assert.equal(t.db.rows("socialAccount").length, 2);
+  });
+}
 
 test("a post already pointing at the old copy does not break the move", async () => {
   reset();
