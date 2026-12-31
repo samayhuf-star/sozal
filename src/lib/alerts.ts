@@ -1,6 +1,6 @@
 import "server-only";
 
-import { REMOVED_BY_YOU } from "@/lib/account-health";
+import { MOVED_TO_ANOTHER_BRAND, REMOVED_BY_YOU } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
 import { checkQuota } from "@/lib/limits";
 import { platformById } from "@/lib/platforms";
@@ -19,7 +19,7 @@ export type DashboardAlert = {
   dismissPersists?: boolean;
 };
 
-const USER_DISCONNECTED = new Set(["Disconnected", REMOVED_BY_YOU, "Moved to another brand.", "Reminders by email"]);
+const USER_DISCONNECTED = new Set(["Disconnected", REMOVED_BY_YOU, MOVED_TO_ANOTHER_BRAND, "Reminders by email"]);
 const DAY = 86_400_000;
 
 /**

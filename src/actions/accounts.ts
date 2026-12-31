@@ -3,7 +3,8 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 
-import { healthFromRemoteStatus, REMOVED_BY_YOU, syncedHealthDetail } from "@/lib/account-health";
+import { healthFromRemoteStatus, REMOVED_BY_YOU } from "@/lib/account-health";
+import { placeExistingAccount } from "@/lib/account-move";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { BRAND_RETURN_COOKIE, CHANNEL_RETURN_COOKIE } from "@/lib/brand-return";
@@ -296,6 +297,7 @@ export async function importLiveAccounts(accountIds: string[], options?: { reval
 
     const health = healthFromRemoteStatus(remote.status);
     const data = {
+      platform: platform.id,
       displayName: remote.displayName,
       username: remote.username,
       avatarUrl: remote.avatarUrl,
@@ -303,28 +305,11 @@ export async function importLiveAccounts(accountIds: string[], options?: { reval
       healthDetail: remote.status,
       disconnectedAt: health === "DISCONNECTED" ? new Date() : null,
     };
-    const existing = await prisma.socialAccount.findFirst({
+    const rows = await prisma.socialAccount.findMany({
       where: { postformeAccountId: id, workspaceId: { not: DIVI_MOOD_WORKSPACE_ID } },
     });
-    if (existing) {
-      await prisma.socialAccount.update({
-        where: { id: existing.id },
-        data: {
-          ...data,
-          healthDetail: syncedHealthDetail(existing.healthDetail, health, remote.status),
-          workspaceId: targetWorkspaceId,
-          platform: platform.id,
-        },
-      });
-    } else {
-      await prisma.socialAccount.create({
-        data: {
-          workspaceId: targetWorkspaceId,
-          platform: platform.id,
-          postformeAccountId: id,
-          ...data,
-        },
-      });
+    if (!(await placeExistingAccount(rows, targetWorkspaceId, data))) {
+      await prisma.socialAccount.create({ data: { workspaceId: targetWorkspaceId, postformeAccountId: id, ...data } });
     }
     imported += 1;
   }

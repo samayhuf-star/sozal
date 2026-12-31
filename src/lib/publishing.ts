@@ -10,6 +10,7 @@ import { notifyWorkspace } from "@/lib/notifications";
 import { isReminderPlatform } from "@/lib/platforms";
 import { sameStoredPost } from "@/lib/post-match";
 import { postForMe } from "@/lib/postforme";
+import { isOtherBrandTarget, OTHER_BRAND_REASON } from "@/lib/publish-guard";
 import { GENERIC_FAILURE } from "@/lib/postforme/error-text";
 import { judgeStuckTarget, STUCK_GRACE_MS, type RemoteResultLike } from "@/lib/stuck-targets";
 import { sendDueReminders } from "@/lib/reminders";
@@ -84,12 +85,19 @@ export async function publishPost(postId: string) {
     if (resolved.removed > 0 && fresh.status === "PUBLISHED") return true;
   }
 
+  // Never post one brand's content on another brand's page. Applies to reminders too, so it runs before them.
+  const foreign = post.targets.filter((target) => target.status !== "PUBLISHED" && target.status !== "REMINDED" && isOtherBrandTarget(post, target));
+  if (foreign.length > 0) {
+    await prisma.postTarget.updateMany({ where: { id: { in: foreign.map((target) => target.id) } }, data: { status: "FAILED", failureReason: OTHER_BRAND_REASON } });
+    console.error("[sozal] target blocked: the account belongs to another brand", { postId, accounts: foreign.map((target) => target.socialAccountId) });
+  }
+
   // Networks with no posting API (Quora) never go to Post for Me: their author gets an
   // email with the text instead, and the target waits as REMINDED until marked posted.
   await sendDueReminders(postId);
 
   let apiTargets = post.targets.filter(
-    (target) => !isReminderPlatform(target.socialAccount.platform) && target.status !== "PUBLISHED",
+    (target) => !isReminderPlatform(target.socialAccount.platform) && target.status !== "PUBLISHED" && !isOtherBrandTarget(post, target),
   );
 
   // Samay Approval Gate: a YouTube target goes out only when its video is APPROVED on the YouTube Schedule page.
