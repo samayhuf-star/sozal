@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "requireApproval": true,
+  "maxPostsPerAccountPerDay": 1,
+  "minHoursBetweenPostsPerAccount": 4,
+  "sendWindow": { "startHour": 9, "endHour": 21, "utcOffsetMinutes": 330, "label": "IST" },
+  "blockedBrandTerms": ["CryptoGold"]
+}
