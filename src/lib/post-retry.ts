@@ -36,7 +36,7 @@ export async function retryFailedPostById(postId: string): Promise<{ ok: true; s
     where: { postId: post.id, status: "FAILED" },
     data: { status: "SCHEDULED", failureReason: null },
   });
-  await publishPost(post.id);
+  await publishPost(post.id, { tryHeldAccounts: true });
   const fresh = await prisma.post.findUnique({ where: { id: post.id }, select: { status: true } });
   return { ok: true, status: fresh?.status ?? "SCHEDULED" };
 }

@@ -23,8 +23,6 @@ export const STANDALONE_BRAND_NAMES = new Set([
   "test brand two",
 ]);
 
-const ROLE_RANK: Record<string, number> = { VIEWER: 0, EDITOR: 1, ADMIN: 2, OWNER: 3 };
-
 export function isStandaloneBrandName(name: string) {
   return STANDALONE_BRAND_NAMES.has(name.trim().toLowerCase());
 }
@@ -112,105 +110,5 @@ export async function switcherForEmail(email: string) {
       slug: m.workspace.slug,
       role: m.role,
     })),
-  };
-}
-
-export async function consolidateAppBrands(opts: { dryRun?: boolean } = {}) {
-  const workspaces = await prisma.workspace.findMany({
-    include: { members: true, _count: { select: { accounts: true, posts: true, media: true } } },
-    orderBy: { createdAt: "asc" },
-  });
-  const plan = classifyWorkspaces(workspaces);
-  if (!plan.survivorId) {
-    return { ok: false as const, error: "Shared Klenzer Apps workspace was not found.", plan };
-  }
-  const survivor = workspaces.find((w) => w.id === plan.survivorId)!;
-  const sources = workspaces.filter((w) => plan.merge.some((m) => m.id === w.id));
-
-  if (opts.dryRun) {
-    return {
-      ok: true as const,
-      dryRun: true,
-      plan,
-      renameTo: SHARED_APP_BRAND_NAME,
-      move: sources.map((s) => ({
-        id: s.id,
-        name: s.name,
-        accounts: s._count.accounts,
-        posts: s._count.posts,
-        media: s._count.media,
-        members: s.members.length,
-      })),
-    };
-  }
-
-  const moved = await prisma.$transaction(async (tx) => {
-    const summary: { id: string; name: string; accounts: number; posts: number; media: number; members: number }[] = [];
-
-    for (const source of sources) {
-      const [accounts, posts, media] = await Promise.all([
-        tx.socialAccount.updateMany({ where: { workspaceId: source.id }, data: { workspaceId: survivor.id } }),
-        tx.post.updateMany({ where: { workspaceId: source.id }, data: { workspaceId: survivor.id } }),
-        tx.mediaAsset.updateMany({ where: { workspaceId: source.id }, data: { workspaceId: survivor.id } }),
-      ]);
-      await Promise.all([
-        tx.apiKey.updateMany({ where: { workspaceId: source.id }, data: { workspaceId: survivor.id } }),
-        tx.customerWebhook.updateMany({ where: { workspaceId: source.id }, data: { workspaceId: survivor.id } }),
-        tx.creditLedger.updateMany({ where: { workspaceId: source.id }, data: { workspaceId: survivor.id } }),
-        tx.importJob.updateMany({ where: { workspaceId: source.id }, data: { workspaceId: survivor.id } }),
-      ]);
-
-      const existing = await tx.workspaceMember.findMany({ where: { workspaceId: survivor.id } });
-      const existingByUser = new Map(existing.map((m) => [m.userId, m]));
-      for (const member of source.members) {
-        const current = existingByUser.get(member.userId);
-        if (!current) {
-          await tx.workspaceMember.create({
-            data: { workspaceId: survivor.id, userId: member.userId, role: member.role },
-          });
-          continue;
-        }
-        const nextRole =
-          (ROLE_RANK[member.role] ?? 0) > (ROLE_RANK[current.role] ?? 0) ? member.role : current.role;
-        if (nextRole !== current.role) {
-          await tx.workspaceMember.update({ where: { id: current.id }, data: { role: nextRole } });
-        }
-      }
-
-      await tx.workspace.delete({ where: { id: source.id } });
-      summary.push({
-        id: source.id,
-        name: source.name,
-        accounts: accounts.count,
-        posts: posts.count,
-        media: media.count,
-        members: source.members.length,
-      });
-    }
-
-    await tx.workspace.update({
-      where: { id: survivor.id },
-      data: { name: SHARED_APP_BRAND_NAME },
-    });
-
-    return summary;
-  }, { timeout: 60_000 });
-
-  const [after, switcher] = await Promise.all([
-    prisma.workspace.findMany({
-      select: { id: true, name: true, slug: true },
-      orderBy: { createdAt: "asc" },
-    }),
-    switcherForEmail("samayhuf@gmail.com"),
-  ]);
-
-  return {
-    ok: true as const,
-    dryRun: false,
-    plan,
-    renamed: { id: survivor.id, from: survivor.name, to: SHARED_APP_BRAND_NAME, slug: survivor.slug },
-    moved,
-    remaining: after,
-    switcher,
   };
 }

@@ -1,5 +1,5 @@
 /** Test-only: the real publisher on an in-memory database, with a scripted Post for Me and recorded notifications. */
-import type { CreateRemotePostInput, CreatedRemotePost, PostForMeAdapter } from "@/lib/postforme/types";
+import type { CreateRemotePostInput, CreatedRemotePost, PostForMeAdapter, RemotePost, RemoteResult } from "@/lib/postforme/types";
 
 import { FakeDb, stubModules } from "./harness";
 
@@ -7,15 +7,22 @@ export function publisherHarness() {
   const db = new FakeDb();
   const sent: CreateRemotePostInput[] = [];
   const emails: { to: string; subject: string; text: string }[] = [];
+  /** What Post for Me has. Tests change status and results to play the network's answer. */
+  const remote: (RemotePost & { postId: string; results: RemoteResult[] })[] = [];
   let remoteId = 1;
   const adapter: Partial<PostForMeAdapter> & { mode: "live" } = {
     mode: "live",
     async createPost(input): Promise<CreatedRemotePost> {
       sent.push(input);
-      return { id: `sp_${remoteId++}`, results: [] };
+      const id = `sp_${remoteId++}`;
+      remote.push({ id, postId: input.postId, status: "processing", createdAt: new Date(), accountIds: input.accountIds, results: [] });
+      return { id, results: [] };
     },
-    async getPostResults() {
-      return [];
+    async getPostResults(id) {
+      return remote.find((post) => post.id === id)?.results ?? [];
+    },
+    async findPosts(postId) {
+      return remote.filter((post) => post.postId === postId);
     },
   };
   stubModules({
@@ -39,5 +46,5 @@ export function publisherHarness() {
     for (const socialAccountId of accountIds) db.add("postTarget", { id: `${id}:${socialAccountId}`, postId: id, socialAccountId, status: "SCHEDULED" });
   };
   const target = (postId: string, accountId: string) => db.get("postTarget", `${postId}:${accountId}`);
-  return { db, adapter, sent, emails, brand, account, duePost, target };
+  return { db, adapter, remote, sent, emails, brand, account, duePost, target };
 }

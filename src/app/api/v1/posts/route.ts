@@ -1,6 +1,6 @@
 import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth, workspaceFilter, workspaceScope, workspaceWhere } from "@/lib/api-auth";
-import { writePost, type PostIntent } from "@/lib/api-posts";
+import { requestedAccounts, writePost, type PostIntent } from "@/lib/api-posts";
 import { prisma } from "@/lib/db";
 import { withApi } from "@/lib/api-error";
 
@@ -86,6 +86,8 @@ export const POST = withApi(async (request: Request) => {
     return jsonError("Personal API tokens can create draft or scheduled posts only. Publishing now stays in the Sozal app.", 400);
   }
 
+  const targets = requestedAccounts(body.accountIds);
+  if ("error" in targets) return jsonError(targets.error, 400);
   const result = await writePost({
     workspaceId: brandId,
     authorId: auth.principal.source === "token" ? auth.principal.userId ?? null : undefined,
@@ -96,8 +98,10 @@ export const POST = withApi(async (request: Request) => {
     scheduledLocal: typeof body.scheduledLocal === "string" ? body.scheduledLocal : undefined,
     scheduledAt: typeof body.scheduledAt === "string" ? body.scheduledAt : undefined,
     intent,
-    autoTargets: true,
-    accountIds: Array.isArray(body.accountIds) ? body.accountIds.map(String) : [],
+    ...targets,
+    // Editing a post without naming accounts keeps the ones it has.
+    keepTargets: targets.autoTargets,
+    autoApprove: true,
     overrides: Array.isArray(body.overrides)
       ? body.overrides.map((row) => {
           const item = row as { accountId?: string; caption?: string };

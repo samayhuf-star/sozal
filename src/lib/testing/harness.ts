@@ -41,7 +41,7 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
 
 const DEFAULTS: Record<string, () => Row> = {
   post: () => ({
-    title: null, caption: "", status: "DRAFT", timezone: "UTC", scheduledAt: null, publishedAt: null, countedAt: null, postformePostId: null, jobId: null,
+    title: null, caption: "", status: "DRAFT", timezone: "UTC", scheduledAt: null, publishedAt: null, countedAt: null, postformePostId: null, sendAttemptedAt: null, jobId: null,
     failureReason: null, dismissedAt: null, failureDismissedAt: null, authorId: null, createdAt: new Date(), updatedAt: new Date(),
   }),
   postTarget: () => ({ captionOverride: null, linkUrl: null, status: "PENDING", failureReason: null, platformUrl: null }),
@@ -173,6 +173,11 @@ export class FakeDb {
     };
     return {
       findUnique: first,
+      findUniqueOrThrow: async (args: Args) => {
+        const row = await first(args);
+        if (!row) throw new Error(`FakeDb: no ${model} found`);
+        return row;
+      },
       findFirst: first,
       findMany: async (args: Args = {}) => find(args).slice(0, (args.take as number) ?? undefined).map((row) => this.load(model, row, args)),
       count: async (args: Args = {}) => find(args).length,

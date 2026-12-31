@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { cancelPublish } from "@/lib/jobs/queue";
 import { failedScope, listFailedPosts, undismissedFailedWhere } from "@/lib/failed-posts";
+import { sendCheckedTargets } from "@/lib/checked-send";
 import { recordApproval } from "@/lib/post-approval";
 import { schedulePostJob } from "@/lib/publishing";
 import { zonedInputToUtc } from "@/lib/time";
@@ -85,10 +86,22 @@ export async function retryFailedPost(postId: string) {
     return { ok: false as const, error: "Only Samay can approve YouTube videos, so this one was not sent." };
   }
   const result = await retryPost(post.id);
-  if (!result.ok) return { ok: false as const, error: message(result.error) };
+  // Also when nothing was sent: the page must show the new reason, on a post that was hidden before too.
   await prisma.post.update({ where: { id: post.id }, data: { failureDismissedAt: null } });
   refresh();
+  if (!result.ok) return { ok: false as const, error: message(result.error) };
   return { ok: true as const };
+}
+
+/** "I checked, it is not there. Send it": sends to the held accounts the person picked, and no others. */
+export async function sendCheckedAccounts(postId: string, input: { targetIds: string[]; attemptAt: string }) {
+  const { user, post } = await editableFailedPost(postId);
+  if (!post) return { ok: false as const, error: "Post not found, or you have view-only access to this brand." };
+  const targetIds = Array.isArray(input?.targetIds) ? input.targetIds.map(String) : [];
+  const result = await sendCheckedTargets({ postId: post.id, targetIds, attemptAt: String(input?.attemptAt ?? ""), actorId: user.id });
+  revalidatePath(`/dashboard/posts/${post.id}`);
+  refresh();
+  return result;
 }
 
 /** Retry every undismissed failed post in the current scope. Reports per-post errors (e.g. account needs reconnecting). */

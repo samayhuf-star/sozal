@@ -12,7 +12,7 @@ export const POST = withApi(async (request: Request, ctx: { params: Promise<{ id
   const { id } = await ctx.params;
   const existing = await prisma.post.findUnique({
     where: { id },
-    include: { targets: true, media: true },
+    include: { media: { orderBy: { sortOrder: "asc" } } },
   });
   if (!existing) return jsonError("Post not found.", 404);
   const scope = workspaceScope(auth.principal, existing.workspaceId);
@@ -34,11 +34,10 @@ export const POST = withApi(async (request: Request, ctx: { params: Promise<{ id
     scheduledLocal: typeof body.scheduledLocal === "string" ? body.scheduledLocal : undefined,
     scheduledAt: typeof body.scheduledAt === "string" ? body.scheduledAt : undefined,
     intent,
+    // Moving a post must not change where it goes. Automatic targeting is only for a post that has no accounts yet.
+    keepTargets: true,
     autoTargets: true,
-    accountIds: existing.targets.map((t) => t.socialAccountId),
-    overrides: existing.targets
-      .filter((t) => t.captionOverride)
-      .map((t) => ({ accountId: t.socialAccountId, caption: t.captionOverride as string })),
+    accountIds: [],
     mediaIds: existing.media.map((m) => m.mediaAssetId),
   });
   if (!result.ok) return jsonError(result.error, result.status);

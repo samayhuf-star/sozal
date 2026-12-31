@@ -16,6 +16,7 @@ import type {
   PostForMePlatformData,
   RemoteAccount,
   RemoteAccountStats,
+  RemotePost,
   RemoteResult,
 } from "@/lib/postforme/types";
 
@@ -261,6 +262,10 @@ export const liveAdapter: PostForMeAdapter = {
     const id = String(body.id ?? "");
     return { id, results: [] };
   },
+  async findPosts(postId) {
+    const body = await retryRateLimited(() => request<unknown>(`/v1/social-posts?external_id=${encodeURIComponent(postId)}&limit=100`));
+    return remotePosts(body, postId);
+  },
   async getAccountFeed(accountId, options) {
     return readAccountFeed(accountId, Math.max(1, Math.min(options?.maxPages ?? 10, 20)));
   },
@@ -281,24 +286,7 @@ export const liveAdapter: PostForMeAdapter = {
   },
   async getPostResults(remotePostId) {
     const body = await request<unknown>(`/v1/social-post-results?post_id=${encodeURIComponent(remotePostId)}&limit=100`);
-    const root = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-    const rows = Array.isArray(body) ? body : Array.isArray(root.data) ? root.data : Array.isArray(root.results) ? root.results : [];
-    const out: RemoteResult[] = [];
-    for (const row of rows) {
-      if (!row || typeof row !== "object") continue;
-      const record = row as Record<string, unknown>;
-      const info = (record.platform_data ?? record.post_info ?? {}) as Record<string, unknown>;
-      const success = record.success;
-      const error = failureText(record.error, record.error_message, record.details, record.message);
-      out.push({
-        accountId: typeof record.social_account_id === "string" ? record.social_account_id : null,
-        status: success === true ? "success" : success === false ? "failed" : "pending",
-        error: success === false ? (error ?? GENERIC_FAILURE) : null,
-        platformUrl: typeof info.url === "string" ? info.url : null,
-        platformPostId: typeof info.id === "string" ? info.id : null,
-      });
-    }
-    return out;
+    return remoteResults(body, remotePostId);
   },
   async getAccountStats(accountId) {
     const body = await request<unknown>(`/v1/social-account-feeds/${accountId}?expand=metrics`);
@@ -324,6 +312,48 @@ export const liveAdapter: PostForMeAdapter = {
     return stats.followers === null && stats.following === null && stats.postsCount === null ? null : stats;
   },
 };
+
+/** Rows of a post lookup. An answer that is not a list, or holds other posts, cannot prove that this one was never sent. */
+export function remotePosts(body: unknown, postId: string): RemotePost[] {
+  const rows = Array.isArray(body) ? body : (body as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows)) throw new Error("Post for Me did not return a list of posts.");
+  return rows.map((row) => {
+    const record = (row ?? {}) as Record<string, unknown>;
+    if (record.external_id !== postId || typeof record.id !== "string") throw new Error("Post for Me returned a post that was not asked for.");
+    const created = Date.parse(String(record.created_at ?? ""));
+    const accounts = Array.isArray(record.social_accounts) ? record.social_accounts : [];
+    return {
+      id: record.id,
+      status: String(record.status ?? "").toLowerCase(),
+      createdAt: Number.isFinite(created) ? new Date(created) : null,
+      accountIds: accounts.map((account) => (typeof account === "string" ? account : String((account as { id?: unknown } | null)?.id ?? ""))).filter(Boolean),
+    };
+  });
+}
+
+/** Results of one post. Read as "no result yet", a wrong answer would let a post that went out be sent again. */
+export function remoteResults(body: unknown, remotePostId: string): RemoteResult[] {
+  const root = body as { data?: unknown; results?: unknown } | null | undefined;
+  const rows = [body, root?.data, root?.results].find(Array.isArray) as unknown[] | undefined;
+  if (!rows) throw new Error("Post for Me did not return a list of results.");
+  const out: RemoteResult[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    if (typeof record.post_id === "string" && record.post_id !== remotePostId) throw new Error("Post for Me returned results of another post.");
+    const info = (record.platform_data ?? record.post_info ?? {}) as Record<string, unknown>;
+    const success = record.success;
+    const error = failureText(record.error, record.error_message, record.details, record.message);
+    out.push({
+      accountId: typeof record.social_account_id === "string" ? record.social_account_id : null,
+      status: success === true ? "success" : success === false ? "failed" : "pending",
+      error: success === false ? (error ?? GENERIC_FAILURE) : null,
+      platformUrl: typeof info.url === "string" ? info.url : null,
+      platformPostId: typeof info.id === "string" ? info.id : null,
+    });
+  }
+  return out;
+}
 
 /** First key that holds a real number (some networks send numbers as strings). */
 function firstNumber(record: Record<string, unknown>, keys: string[]) {

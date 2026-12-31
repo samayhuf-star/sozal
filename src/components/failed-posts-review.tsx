@@ -17,6 +17,7 @@ import {
   retryFailedPost,
 } from "@/actions/failed-posts";
 import type { FailedPostView } from "@/lib/failed-posts";
+import { CheckedSend } from "@/components/checked-send";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const OPEN_FAILED_REVIEW_EVENT = "sozal:open-failed-review";
@@ -250,6 +251,15 @@ export function FailedPostsReview() {
                 ) : (
                   <p className="mt-2 text-[12px] text-muted-foreground">View-only access to this brand.</p>
                 )}
+
+                {post.canEdit && post.attemptAt && post.targets.some((target) => target.canConfirm) ? (
+                  <CheckedSend
+                    postId={post.id}
+                    attemptAt={post.attemptAt}
+                    accounts={post.targets.filter((target) => target.canConfirm).map((target) => ({ id: target.id, label: `${target.platformLabel} ${target.account}` }))}
+                    onDone={() => void reload(showDismissed)}
+                  />
+                ) : null}
 
                 {rescheduleFor === post.id ? (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-md bg-muted/50 p-2">

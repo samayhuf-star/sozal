@@ -1,6 +1,6 @@
 import { AccountManager } from "@/components/account-manager";
 import { InlineError } from "@/components/inline-error";
-import { REMOVED_BY_YOU, shownHealth } from "@/lib/account-health";
+import { problemText, REMOVED_BY_YOU, shownHealth } from "@/lib/account-health";
 import { hasRole, requireUser, resolveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { load } from "@/lib/load";
@@ -83,7 +83,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
         displayName: account.displayName,
         avatarUrl: account.avatarUrl,
         health: shownHealth(account),
-        healthDetail: account.loginFailedAt ? "The network refused the last post: this login is no longer valid. Reconnect it." : account.healthDetail,
+        healthDetail: problemText(account) ?? account.healthDetail,
       }))}
     />
   );

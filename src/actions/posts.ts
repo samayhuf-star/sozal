@@ -299,9 +299,12 @@ async function retryPostInner(postId: string) {
     where: { postId: post.id, status: "FAILED" },
     data: { status: "SCHEDULED", failureReason: null },
   });
-  await publishPost(post.id);
+  await publishPost(post.id, { tryHeldAccounts: true });
   revalidatePath(`/dashboard/posts/${post.id}`);
   revalidatePath("/dashboard/calendar");
+  // Failed again on the spot (held, or refused): say why instead of "Sent again".
+  const now = await prisma.post.findUnique({ where: { id: post.id }, select: { status: true, failureReason: true } });
+  if ((now?.status === "FAILED" || now?.status === "PARTIAL") && now.failureReason) return { ok: false as const, error: now.failureReason };
   return { ok: true as const };
 }
 
@@ -346,7 +349,7 @@ export async function approveQueuePost(postId: string) {
     if (post.status === "SCHEDULED") await recordApproval(user, post.id);
     if (post.dismissedAt) await prisma.post.update({ where: { id: post.id }, data: { dismissedAt: null } });
     await audit({ actorId: user.id, action: "post.approve", entityType: "post", entityId: post.id, metadata: { result: "published_now", from: post.status } });
-    await publishPost(post.id);
+    await publishPost(post.id, { tryHeldAccounts: true });
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/calendar");
     return { ok: true as const };

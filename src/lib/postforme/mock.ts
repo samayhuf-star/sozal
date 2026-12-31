@@ -2,12 +2,15 @@ import "server-only";
 
 import { createHash } from "crypto";
 
-import type { CreateRemotePostInput, PostForMeAdapter, RemoteResult } from "@/lib/postforme/types";
+import type { CreateRemotePostInput, PostForMeAdapter, RemotePost, RemoteResult } from "@/lib/postforme/types";
 
 function metric(seed: string, span: number) {
   const hash = createHash("sha256").update(seed).digest();
   return hash[0] % span;
 }
+
+/** Demo posts of this process, so Retry can look an earlier try up like the live adapter does. */
+const demoPosts = new Map<string, { post: RemotePost; results: RemoteResult[] }>();
 
 export const mockAdapter: PostForMeAdapter = {
   mode: "mock",
@@ -44,7 +47,13 @@ export const mockAdapter: PostForMeAdapter = {
         },
       };
     });
-    return { id: `mock_${input.postId}`, results };
+    const id = `mock_${input.postId}`;
+    demoPosts.set(id, { post: { id, status: "processed", createdAt: new Date(), accountIds: input.accountIds }, results });
+    return { id, results };
+  },
+  async findPosts(postId) {
+    const demo = demoPosts.get(`mock_${postId}`);
+    return demo ? [demo.post] : [];
   },
   async getFeedMetrics() {
     return [];
@@ -71,8 +80,8 @@ export const mockAdapter: PostForMeAdapter = {
     });
     return { posts, complete: true };
   },
-  async getPostResults() {
-    return [];
+  async getPostResults(id) {
+    return demoPosts.get(id)?.results ?? [];
   },
   async getAccountStats() {
     return null;

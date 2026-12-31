@@ -1,5 +1,6 @@
 import { corsPreflight } from "@/lib/api-auth";
 import { jsonError, jsonOk, requireApiAuth, workspaceFilter, workspaceWhere } from "@/lib/api-auth";
+import { currentProblem } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
 import { withApi } from "@/lib/api-error";
 
@@ -25,6 +26,8 @@ export const GET = withApi(async (request: Request) => {
       displayName: true,
       health: true,
       healthDetail: true,
+      loginFailedAt: true,
+      loginFailedReason: true,
       connectedAt: true,
       disconnectedAt: true,
       workspace: { select: { name: true, slug: true } },
@@ -41,6 +44,9 @@ export const GET = withApi(async (request: Request) => {
       displayName: account.displayName,
       health: account.health,
       healthDetail: account.healthDetail,
+      // login: reconnect it. locked: unlock it on the network. Null when the network accepts its posts.
+      problem: currentProblem(account),
+      loginFailedAt: account.loginFailedAt,
       connectedAt: account.connectedAt,
       disconnected: Boolean(account.disconnectedAt),
     })),

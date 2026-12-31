@@ -1,6 +1,6 @@
 import "server-only";
 
-import { MOVED_TO_ANOTHER_BRAND, REMOVED_BY_YOU } from "@/lib/account-health";
+import { currentProblem, MOVED_TO_ANOTHER_BRAND, REMOVED_BY_YOU } from "@/lib/account-health";
 import { prisma } from "@/lib/db";
 import { checkQuota } from "@/lib/limits";
 import { platformById } from "@/lib/platforms";
@@ -73,16 +73,19 @@ export async function dashboardAlerts(input: { workspaceIds: string[]; brandName
     const network = platformById(account.platform)?.label ?? account.platform;
     const handle = account.username.startsWith("@") ? account.username : `@${account.username}`;
     const expiring = !account.loginFailedAt && (account.health === "EXPIRING" || (account.health === "HEALTHY" && account.tokenExpiresAt));
+    const locked = currentProblem(account) === "locked";
     const expiresOn = account.tokenExpiresAt ? account.tokenExpiresAt.toISOString().slice(0, 10) : null;
     alerts.push({
       id: `account:${account.id}:${account.loginFailedAt ? "LOGIN" : account.health}`,
       level: expiring ? "warning" : "error",
       message: expiring
         ? `${network} ${handle}${brandSuffix(account.workspaceId)} access expires${expiresOn ? ` on ${expiresOn}` : " soon"}.`
-        : account.loginFailedAt
-          ? `${network} ${handle}${brandSuffix(account.workspaceId)} needs reconnecting. The network is refusing its posts.`
-          : `${network} ${handle}${brandSuffix(account.workspaceId)} is disconnected. Posts to it will fail.`,
-      actionLabel: "Reconnect",
+        : locked
+          ? `${network} ${handle}${brandSuffix(account.workspaceId)} is locked by the network. Log in there and unlock it.`
+          : account.loginFailedAt
+            ? `${network} ${handle}${brandSuffix(account.workspaceId)} needs reconnecting. The network is refusing its posts.`
+            : `${network} ${handle}${brandSuffix(account.workspaceId)} is disconnected. Posts to it will fail.`,
+      actionLabel: locked ? "See account" : "Reconnect",
       actionUrl: "/dashboard/accounts",
     });
   }

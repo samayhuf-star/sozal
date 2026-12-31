@@ -23,9 +23,9 @@ export function judgeStuckTarget(
   const hit = target.accountId ? results.find((result) => result.accountId === target.accountId) : undefined;
   if (hit && hit.status !== "pending") return { kind: "result", result: hit };
   if (hit && ctx.dueForMs < STUCK_PENDING_GIVE_UP_MS) return { kind: "wait" };
-  if (hit) return { kind: "fail", reason: "Post for Me was still processing this post 24 hours after it was due. Retry the post." };
+  if (hit) return { kind: "fail", reason: "Post for Me was still processing this post 24 hours after it was due, so it may have been posted. Check the network first." };
   if (results.length > 0 || ctx.dueForMs >= STUCK_PENDING_GIVE_UP_MS) {
-    return { kind: "fail", reason: "Post for Me returned no result for this account. Check the account on the network, then retry the post." };
+    return { kind: "fail", reason: "Post for Me returned no result for this account, so it may have been posted. Check the network first." };
   }
   return { kind: "wait" };
 }
