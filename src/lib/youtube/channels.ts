@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { recordChannelDay } from "@/lib/youtube/channel-history";
 import {
   getChannelData,
   loadPlaylists,
@@ -225,8 +226,9 @@ export async function getPublicChannelData(row: PublicRow, options: { refresh?: 
   const pending = publicInflight.get(row.id);
   if (pending) return pending;
   const job = buildPublic(row)
-    .then((value) => {
+    .then(async (value) => {
       publicCache.set(row.id, { at: Date.now(), value });
+      await recordChannelDay(value);
       return value;
     })
     .finally(() => publicInflight.delete(row.id));

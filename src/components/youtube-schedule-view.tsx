@@ -11,7 +11,7 @@ import { VideoPreviewDialog } from "@/components/video-preview";
 import { fitTags, youtubeChecklist } from "@/lib/youtube/metadata-rules";
 import type { Decision } from "@/lib/youtube/approval";
 import { resolveAnalysis, type ThumbnailAnalysis } from "@/lib/youtube/thumbnail-analysis";
-import type { VideoItem } from "@/lib/youtube/video-items";
+import type { VideoForm, VideoItem } from "@/lib/youtube/video-items";
 
 export interface EpisodeMeta {
   ok: boolean;
@@ -26,6 +26,10 @@ export interface EpisodeMeta {
 }
 
 const RANGES = [14, 15, 30] as const;
+const FORMS: Array<{ id: VideoForm; label: string }> = [
+  { id: "long", label: "Long videos" },
+  { id: "short", label: "Shorts" },
+];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 
@@ -367,7 +371,7 @@ function PreviewItem({ item, onClose }: { item: VideoItem; onClose: () => void }
 
 type ModalState = null | { type: "edit"; key: string } | { type: "schedule"; keys: string[] } | { type: "preview"; key: string };
 
-export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecide }: { episodes: EpisodeMeta; items: VideoItem[]; widened: boolean; nowIso: string; canDecide: boolean }) {
+export function YoutubeScheduleView({ episodes, items: allItems, widened, nowIso, canDecide }: { episodes: EpisodeMeta; items: VideoItem[]; widened: boolean; nowIso: string; canDecide: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [range, setRange] = useState<(typeof RANGES)[number]>(14);
@@ -380,6 +384,9 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
   const now = new Date(nowIso).getTime();
   const today = dhakaDay(now);
   const lastDay = dhakaDay(now + (range - 1) * DAY_MS);
+  // Opens on the tab that has something coming up; long videos first when both do.
+  const [form, setForm] = useState<VideoForm>(() => (allItems.some((item) => item.form === "long" && item.decision !== "REMOVED" && (!item.publishAt || dhakaDay(item.publishAt) >= today)) ? "long" : "short"));
+  const items = allItems.filter((item) => item.form === form);
 
   // Counts follow the chosen 14/15/30-day window, so they always match the list below.
   const inRange = (item: VideoItem) => !item.publishAt || (dhakaDay(item.publishAt) >= today && dhakaDay(item.publishAt) <= lastDay);
@@ -390,12 +397,14 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
     else if (item.publishAt && dhakaDay(item.publishAt) > lastDay) later[item.decision] += 1;
   }
 
-  const visible = items.filter((item) => {
-    if (filter === "active" ? item.decision === "REMOVED" : item.decision !== filter) return false;
-    if (!item.publishAt) return true;
-    const day = dhakaDay(item.publishAt);
-    return day >= today && day <= lastDay;
-  });
+  const matches = (item: VideoItem) => (filter === "active" ? item.decision !== "REMOVED" : item.decision === filter) && inRange(item);
+  const visible = items.filter(matches);
+  // Bulk actions must never touch videos on the tab that is not showing.
+  const switchForm = (next: VideoForm) => {
+    if (next === form) return;
+    setForm(next);
+    setSelected(new Set());
+  };
   const byKey = new Map(items.map((item) => [item.key, item]));
   const visibleKeys = visible.map((item) => item.key);
   const allSelected = visibleKeys.length > 0 && visibleKeys.every((key) => selected.has(key));
@@ -534,6 +543,15 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
 
       {message ? <p role={message.tone === "error" ? "alert" : "status"} className={"rounded-lg border px-3 py-2 text-sm " + (message.tone === "error" ? "border-danger-border bg-danger-soft text-danger-ink" : "border-emerald-300 bg-emerald-50 text-emerald-900")}>{message.text}</p> : null}
 
+      <div role="tablist" aria-label="Video type" className="flex gap-1 border-b border-border">
+        {FORMS.map(({ id, label }) => (
+          <button key={id} id={"yt-tab-" + id} role="tab" type="button" aria-selected={form === id} aria-controls="yt-schedule-panel" disabled={busy} onClick={() => switchForm(id)} className={"-mb-px shrink-0 border-b-2 px-4 py-2 text-sm font-medium transition-colors " + (form === id ? "border-primary text-foreground" : "border-transparent text-ink-secondary hover:text-foreground")}>
+            {label} ({allItems.filter((item) => item.form === id && matches(item)).length})
+          </button>
+        ))}
+      </div>
+
+      <div id="yt-schedule-panel" role="tabpanel" aria-labelledby={"yt-tab-" + form} className="space-y-6">
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {([["Pending Approval", counts.PENDING, "PENDING"], ["Approved", counts.APPROVED, "APPROVED"], ["Removed", counts.REMOVED, "REMOVED"]] as const).map(([label, value, key]) => (
           <button key={key} type="button" onClick={() => setFilter(filter === key ? "active" : key)} aria-pressed={filter === key} className={"rounded-xl border p-3 text-left " + (filter === key ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-secondary/50")}>
@@ -575,7 +593,7 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
         </div>
       ) : null}
 
-      <section aria-label="Daily episode schedule" className="space-y-4">
+      {form === "long" ? <section aria-label="Daily episode schedule" className="space-y-4">
         <h2 className="text-sm font-semibold text-foreground">Daily episode schedule (next {range} days)</h2>
         {!episodes.ok ? (
           <div role="alert" className="rounded-xl border border-danger-border bg-danger-soft p-4 text-sm text-danger-ink">
@@ -596,16 +614,17 @@ export function YoutubeScheduleView({ episodes, items, widened, nowIso, canDecid
             </p>
           </>
         )}
-      </section>
+      </section> : null}
 
       <section aria-label="Scheduled in Sozal" className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">Already scheduled in Sozal ({postItems.length} in the next {range} days)</h2>
+        <h2 className="text-sm font-semibold text-foreground">{form === "long" ? "Long videos" : "Shorts"} scheduled in Sozal ({postItems.length} in the next {range} days)</h2>
         {widened ? <p className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-ink-secondary">The selected brand has no YouTube channel, so this shows the brand that does.</p> : null}
-        {postItems.length === 0 ? <p className="rounded-xl border border-border bg-card p-4 text-sm text-ink-secondary">No Sozal YouTube posts match this view for the next {range} days.</p> : renderGroup(postItems)}
+        {postItems.length === 0 ? <p className="rounded-xl border border-border bg-card p-4 text-sm text-ink-secondary">No {form === "long" ? "long videos" : "Shorts"} scheduled in Sozal match this view for the next {range} days.</p> : renderGroup(postItems)}
         <p className="text-xs text-muted-foreground">
           Sozal posts also need approval: a YouTube upload is held until its video is Approved (other networks on the same post are not held). Add or edit posts in <Link href="/dashboard" className="font-medium text-primary hover:underline">Publish</Link>; drafts without a date are under <Link href="/dashboard/channel" className="font-medium text-primary hover:underline">My Channel</Link>.
         </p>
       </section>
+      </div>
 
       {modal?.type === "edit" && modalItem ? (
         <Modal title={"Edit: " + modalItem.title} onClose={() => setModal(null)} wide>

@@ -3,6 +3,7 @@ import "server-only";
 import { readFile, writeFile } from "node:fs/promises";
 
 import { prisma } from "@/lib/db";
+import { recordChannelDay } from "@/lib/youtube/channel-history";
 import { probeMedia } from "@/lib/youtube/media-probe";
 import { env } from "@/lib/env";
 import { liveAdapter, readFeedRows } from "@/lib/postforme/live";
@@ -495,8 +496,9 @@ export async function getChannelData(workspaceId: string, options: { refresh?: b
   const pending = inflight.get(key);
   if (pending) return pending;
   const job = build(workspaceId, account)
-    .then((value) => {
+    .then(async (value) => {
       payloadCache.set(key, { at: Date.now(), value });
+      await recordChannelDay(value);
       return value;
     })
     .finally(() => inflight.delete(key));

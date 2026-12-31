@@ -36,6 +36,8 @@ export interface OptimizeSummary {
   restored?: boolean;
 }
 
+export type VideoForm = "long" | "short";
+
 export interface VideoItem {
   key: string;
   kind: "feed" | "post";
@@ -49,6 +51,8 @@ export interface VideoItem {
   tags: string[];
   /** Vertical and up to 3 minutes. */
   isShort: boolean;
+  /** Which YouTube Schedule tab the video belongs to. */
+  form: VideoForm;
   durationSec: number | null;
   thumbnailUrl: string | null;
   customThumbnail: boolean;
@@ -98,6 +102,7 @@ export function feedItem(slot: EpisodeSlot, row?: DecisionView | null): VideoIte
     customThumbnail: merged.customThumbnail,
     tags: parseTags(row?.youtubeTags),
     isShort: false,
+    form: "long",
     durationSec: null,
     videoUrl: slot.videoUrl ?? courseVideoUrl(slot.courseName, slot.episodeNumber),
     duration: slot.duration,
@@ -133,6 +138,7 @@ export function postItem(item: ScheduledItem & { brand: string }, row?: Decision
     customThumbnail: merged.customThumbnail,
     tags: parseTags(row?.youtubeTags),
     isShort: isShortVideo(media?.resolution, media?.durationSec),
+    form: videoForm(media?.resolution, media?.durationSec),
     durationSec: media?.durationSec ?? null,
     videoUrl: media && media.contentType.startsWith("video/") ? "/api/media/file/" + media.id : null,
     duration: media?.durationSec !== null && media?.durationSec !== undefined ? formatSeconds(media.durationSec) : null,
@@ -153,6 +159,16 @@ export function postItem(item: ScheduledItem & { brand: string }, row?: Decision
 function isShortVideo(resolution: string | null | undefined, seconds: number | null | undefined) {
   const [w, h] = (resolution ?? "").split("x").map(Number);
   return Boolean(w && h && h > w) && (seconds === null || seconds === undefined || seconds <= SHORT_MAX_SECONDS);
+}
+
+/**
+ * YouTube makes a Short out of any square or vertical video up to 3 minutes. A file that has not been measured yet counts
+ * as short, because Sozal's own posts are Shorts unless they are known to be longer or landscape.
+ */
+export function videoForm(resolution: string | null | undefined, seconds: number | null | undefined): VideoForm {
+  const [w, h] = (resolution ?? "").split("x").map(Number);
+  if (w && h && w > h) return "long";
+  return typeof seconds === "number" && seconds > SHORT_MAX_SECONDS ? "long" : "short";
 }
 
 function formatSeconds(seconds: number) {

@@ -2,11 +2,17 @@ import { NextResponse } from "next/server";
 
 import { apiError, withApi } from "@/lib/api-error";
 import { getCurrentUser, resolveWorkspace } from "@/lib/auth";
-import { getChannelData, resolveYoutubeWorkspaceId } from "@/lib/youtube/channel";
+import { getChannelData, resolveYoutubeWorkspaceId, type ChannelResult } from "@/lib/youtube/channel";
+import { loadChannelTrends } from "@/lib/youtube/channel-history";
 import { getChannelPayloadByKey } from "@/lib/youtube/channels";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
+
+async function reply(data: ChannelResult) {
+  const body = data.connected ? { ...data, trends: await loadChannelTrends(data) } : data;
+  return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
+}
 
 /**
  * The signed-in brand's YouTube channel hub data. `?refresh=1` re-syncs instead of using the 15 minute cache.
@@ -24,8 +30,8 @@ export const GET = withApi(async (request: Request) => {
   if (channel) {
     const picked = await getChannelPayloadByKey(channel, scope.map((m) => m.workspaceId), { refresh });
     if (!picked) return apiError("NOT_FOUND", "That channel is not available. Pick another one from My Channels.");
-    return NextResponse.json(picked, { headers: { "Cache-Control": "private, no-store" } });
+    return reply(picked);
   }
   const data = await getChannelData(workspaceId, { refresh });
-  return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
+  return reply(data);
 });

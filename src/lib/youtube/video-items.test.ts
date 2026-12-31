@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { feedItem, postItem, type DecisionView } from "@/lib/youtube/video-items";
+import { feedItem, postItem, videoForm, type DecisionView } from "@/lib/youtube/video-items";
 import { scoreVideoPost } from "@/lib/youtube/post-score";
 import type { EpisodeSlot } from "@/lib/youtube/episode-feed";
 
@@ -39,4 +39,13 @@ test("Sozal posts show their real caption split into text and hashtags, and a sa
   assert.equal(item.description, "Land in Primary Inbox\nSet up SPF.");
   assert.equal(item.duration, "0:20");
   assert.equal(item.decision, "PENDING");
+});
+
+test("each video lands on the right YouTube Schedule tab", () => {
+  assert.equal(feedItem(slot).form, "long");
+  assert.equal(videoForm("1080x1920", 18), "short");
+  assert.equal(videoForm("1080x1080", 20), "short");
+  assert.equal(videoForm("1080x1920", 240), "long");
+  assert.equal(videoForm("1920x1080", 60), "long");
+  assert.equal(videoForm(null, null), "short");
 });

@@ -746,6 +746,25 @@ model YoutubePublicChannel {
   @@index([workspaceId])
 }
 
+/// One row per My Channels channel per India day: the last full sync of that day. Feeds the "since yesterday" arrows.
+/// A number the sync could not read is left null, never stored as 0.
+model YoutubeChannelDaily {
+  id          String   @id @default(cuid())
+  /// acct:<SocialAccount.id> or pub:<YoutubePublicChannel.id>.
+  channelKey  String
+  day         DateTime @db.Date
+  subscribers Int?
+  totalViews  Int?
+  totalVideos Int?
+  shorts      Int?
+  playlists   Int?
+  engagement  Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([channelKey, day])
+}
+
 /// Personal API tokens created by a user in Settings -> API Integrations, used by external apps on /api/v1/*.
 /// Only the SHA-256 hash of the token is stored; the raw token is shown once at creation.
 model ApiToken {
